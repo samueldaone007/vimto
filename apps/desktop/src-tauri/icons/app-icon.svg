@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Vimto">
+  <title>Vimto</title>
+  <!-- Cordial Ink app icon (docs/design/DESIGN_TOKENS.md §3.3):
+       flat warm-ink field (#1D1915), cream (#F4EEE3) Fraunces-style V with high
+       thick/thin contrast and WONK-leaning apex, one Cordial (#B02042) dot as the
+       only accent. No gradients, glows, rings, or drop shadows. -->
+  <rect width="512" height="512" rx="113" fill="#1D1915"/>
+  <circle cx="430" cy="78" r="20.5" fill="#B02042"/>
+  <path
+    fill="#F4EEE3"
+    d="M104 120 H224 V140 H200 L258 324 L314 140 H290 V120 H404 V140 H372 L250 404 L128 140 H104 Z"
+  />
+</svg>

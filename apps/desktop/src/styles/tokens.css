@@ -1,0 +1,740 @@
+/* Generated from docs/design/DESIGN_TOKENS.md — Cordial Ink. Keep in sync. */
+
+/* ==========================================================================
+   Bundled display face — Fraunces (SIL Open Font License 1.1)
+   Latin subset, normal style, variable axes opsz 9–144, wght 100–900,
+   SOFT 0–100, WONK 0–1. Local file only: no CDN, no runtime network request.
+   License shipped alongside: src/assets/fonts/OFL.txt.
+   UI text stays on the OS-provided stack (--font-ui).
+   ========================================================================== */
+
+@font-face {
+  font-family: "Fraunces";
+  src: url("../assets/fonts/fraunces-latin-full-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ==========================================================================
+   1. Primitives (theme-independent) — §2.1–§2.3
+   Only semantic/component tokens consume these.
+   ========================================================================== */
+
+:root {
+  /* Cordial — ruby-carmine red brand scale */
+  --primitive-cordial-50: #FDF4F4;
+  --primitive-cordial-100: #FBE4E7;
+  --primitive-cordial-200: #F6C8CF;
+  --primitive-cordial-300: #EE9EAE;
+  --primitive-cordial-400: #E16B82;
+  --primitive-cordial-500: #CD3D5B;
+  --primitive-cordial-600: #B02042;
+  --primitive-cordial-700: #941634;
+  --primitive-cordial-800: #7B122D;
+  --primitive-cordial-900: #631028;
+  --primitive-cordial-950: #45101E;
+  --primitive-cordial-975: #35181D;
+
+  /* Oat & Ash — warm low-chroma neutrals */
+  --primitive-neutral-0: #FFFFFF;
+  --primitive-neutral-10: #FFFDF8;
+  --primitive-neutral-25: #FBF7EF;
+  --primitive-neutral-50: #F4EEE3;
+  --primitive-neutral-100: #EDE5D6;
+  --primitive-neutral-125: #EBE2D2;
+  --primitive-neutral-150: #E3D9C7;
+  --primitive-neutral-200: #D6C8B3;
+  --primitive-neutral-300: #C0B19B;
+  --primitive-neutral-400: #A79782;
+  --primitive-neutral-450: #877664;
+  --primitive-neutral-500: #7A6A5B;
+  --primitive-neutral-600: #63564A;
+  --primitive-neutral-700: #4E433A;
+  --primitive-neutral-800: #393029;
+  --primitive-neutral-850: #322A22;
+  --primitive-neutral-875: #2E2720;
+  --primitive-neutral-900: #29221C;
+  --primitive-neutral-925: #27211B;
+  --primitive-neutral-950: #1D1915;
+  --primitive-neutral-975: #171411;
+  --primitive-neutral-1000: #11100D;
+
+  /* Green — success & online presence */
+  --primitive-green-50: #EFF9F2;
+  --primitive-green-100: #D9F1E0;
+  --primitive-green-200: #B0E2C2;
+  --primitive-green-300: #7FD3A0;
+  --primitive-green-400: #4DBE7E;
+  --primitive-green-500: #2F9F63;
+  --primitive-green-600: #1F8050;
+  --primitive-green-700: #196642;
+  --primitive-green-800: #145237;
+  --primitive-green-900: #0F2A1D;
+  --primitive-green-950: #0A1D14;
+
+  /* Honey — warning & in-voice presence */
+  --primitive-honey-50: #FEF8E7;
+  --primitive-honey-100: #FCEDC8;
+  --primitive-honey-200: #F8DA97;
+  --primitive-honey-300: #F2C15C;
+  --primitive-honey-400: #E8A93A;
+  --primitive-honey-500: #D08B16;
+  --primitive-honey-600: #9A600A;
+  --primitive-honey-700: #85520A;
+  --primitive-honey-800: #68400A;
+  --primitive-honey-900: #30240E;
+  --primitive-honey-950: #20180A;
+
+  /* Vermilion — danger, destructive actions, errors */
+  --primitive-vermilion-50: #FEF4EF;
+  --primitive-vermilion-100: #FDE4DA;
+  --primitive-vermilion-150: #FBD5C7;
+  --primitive-vermilion-200: #FAC6B5;
+  --primitive-vermilion-300: #F59E82;
+  --primitive-vermilion-400: #E97454;
+  --primitive-vermilion-500: #D95333;
+  --primitive-vermilion-600: #C04324;
+  --primitive-vermilion-700: #A8321D;
+  --primitive-vermilion-800: #8A2817;
+  --primitive-vermilion-850: #6F2012;
+  --primitive-vermilion-875: #4A2015;
+  --primitive-vermilion-900: #3D1B12;
+  --primitive-vermilion-950: #2A120C;
+
+  /* Teal — info & in-call presence */
+  --primitive-teal-50: #EFF8F9;
+  --primitive-teal-100: #D6EEF1;
+  --primitive-teal-200: #AEDCE2;
+  --primitive-teal-300: #7AC3CC;
+  --primitive-teal-400: #48A6B2;
+  --primitive-teal-500: #288894;
+  --primitive-teal-600: #1D6D7A;
+  --primitive-teal-700: #1A5965;
+  --primitive-teal-800: #154852;
+  --primitive-teal-900: #10282E;
+  --primitive-teal-950: #0A1A1E;
+
+  /* ---------- Typography — §3.1 ---------- */
+
+  --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "Roboto Mono", Consolas, "Liberation Mono", monospace;
+
+  /*
+   * Type roles — §3.2. Each role is a `font` shorthand (`--type-{role}`) plus
+   * a tracking token (`--type-{role}-tracking`), used together as:
+   *   font: var(--type-body-md);
+   *   letter-spacing: var(--type-body-md-tracking);
+   */
+  --type-display-lg: 600 32px/38px var(--font-display);
+  --type-display-lg-tracking: -0.02em;
+  --type-display-sm: 600 28px/34px var(--font-display);
+  --type-display-sm-tracking: -0.015em;
+  --type-heading-xl: 700 24px/30px var(--font-ui);
+  --type-heading-xl-tracking: -0.01em;
+  --type-heading-lg: 600 20px/28px var(--font-ui);
+  --type-heading-lg-tracking: -0.01em;
+  --type-heading-md: 600 18px/26px var(--font-ui);
+  --type-heading-md-tracking: 0;
+  --type-heading-sm: 600 16px/24px var(--font-ui);
+  --type-heading-sm-tracking: 0;
+  --type-body-lg: 400 16px/24px var(--font-ui);
+  --type-body-lg-tracking: 0;
+  --type-body-md: 400 14px/22px var(--font-ui);
+  --type-body-md-tracking: 0;
+  --type-body-sm: 400 14px/20px var(--font-ui);
+  --type-body-sm-tracking: 0;
+  --type-label-md: 600 14px/20px var(--font-ui);
+  --type-label-md-tracking: 0;
+  --type-label-sm: 600 12px/16px var(--font-ui);
+  --type-label-sm-tracking: 0.01em;
+  --type-caption: 400 12px/16px var(--font-ui);
+  --type-caption-tracking: 0.01em;
+  --type-overline: 700 12px/16px var(--font-ui);
+  --type-overline-tracking: 0.08em;
+  --type-mono-md: 500 14px/20px var(--font-mono);
+  --type-mono-md-tracking: 0.06em;
+  --type-mono-sm: 400 12px/16px var(--font-mono);
+  --type-mono-sm-tracking: 0.02em;
+
+  /* ---------- Spacing — §4 (base unit 4px) ---------- */
+
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+
+  --space-page-mobile: 24px;
+  --space-pane-pad: 16px;
+  --space-list-row-pad-x: 12px;
+  --space-list-row-pad-y: 8px;
+  --space-message-gap: 2px; /* 2px within a group; 8px before a new group */
+  --space-control-gap: 8px;
+  --space-section-gap: 24px;
+
+  /* ---------- Radii — §5 ---------- */
+
+  --radius-none: 0;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-full: 9999px;
+
+  /* ---------- Borders — §6 ---------- */
+
+  --border-width-0: 0;
+  --border-width-1: 1px;
+  --border-width-2: 2px;
+  --border-width-3: 3px;
+  --border-width-4: 4px;
+
+  /* ---------- Z-index layers — §8 ---------- */
+
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky: 20;
+  --z-shell: 100;
+  --z-banner: 200;
+  --z-voice-bar: 300;
+  --z-scrim: 400;
+  --z-sheet: 410;
+  --z-modal: 420;
+  --z-call-overlay: 500;
+  --z-menu: 600;
+  --z-toast: 700;
+  --z-tooltip: 800;
+  --z-debug: 900;
+
+  /* ---------- Layout — §9 ---------- */
+  /* Breakpoints are constants for @media conditions (custom properties do not
+     work inside media queries); reuse these exact px values there. */
+  --bp-compact-min: 768px;
+  --bp-desktop-min: 1024px;
+  --bp-wide-min: 1280px;
+  --bp-phone-landscape-guard: (pointer: coarse) and (max-height: 480px);
+
+  --layout-rail-w: 72px;
+  --layout-rail-w-compact: 64px;
+  --layout-sidebar-w: 240px;
+  --layout-member-list-w: 240px;
+  --layout-member-drawer-w: 280px;
+  --layout-header-h: 56px;
+  --layout-user-panel-h: 64px;
+  --layout-voice-bar-h: 64px;
+  --layout-voice-mini-h: 56px;
+  --layout-tabbar-h: 56px;
+  --layout-composer-min-h: 56px;
+  --layout-composer-max-h: 160px;
+  --layout-content-min-w: 360px;
+  --layout-auth-card-w: 420px;
+  --layout-settings-w: 720px;
+  --layout-settings-h: 560px;
+  --layout-community-settings-w: 760px;
+  --layout-community-settings-h: 580px;
+  --layout-modal-gutter: 48px;
+  --layout-touch-min: 44px;
+  --layout-control-sm: 32px;
+  --layout-control-md: 40px;
+  --layout-control-lg: 48px;
+  --layout-icon-btn-desktop: 36px;
+  --layout-safe-top: env(safe-area-inset-top, 0px);
+  --layout-safe-right: env(safe-area-inset-right, 0px);
+  --layout-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --layout-safe-left: env(safe-area-inset-left, 0px);
+
+  /* ---------- Motion — §11 ---------- */
+
+  --duration-instant: 0ms;
+  --duration-fast: 90ms;
+  --duration-normal: 140ms;
+  --duration-moderate: 180ms;
+  --duration-slow: 240ms;
+  --easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --easing-decelerate: cubic-bezier(0, 0, 0.2, 1);
+  --easing-accelerate: cubic-bezier(0.4, 0, 1, 1);
+  --motion-ring-pulse: 2000ms ease-in-out infinite;
+  --motion-typing-dot: 1200ms ease-in-out infinite; /* staggered 150ms */
+}
+
+/* ==========================================================================
+   2. Semantic tokens — dark (default) — §2.4
+   ========================================================================== */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --color-bg-canvas: #171411; /* neutral-975 */
+  --color-bg-sunken: #11100D; /* neutral-1000 */
+  --color-bg-surface-1: #1D1915; /* neutral-950 */
+  --color-bg-surface-2: #27211B; /* neutral-925 */
+  --color-bg-surface-3: #322A22; /* neutral-850 */
+  --color-bg-hover: #2E2720; /* neutral-875 */
+  --color-bg-pressed: #29221C; /* neutral-900 */
+  --color-bg-selected: #35181D; /* cordial-975 */
+  --color-bg-overlay: rgba(12, 9, 7, 0.74);
+  --color-bg-tooltip: #F4EEE3; /* neutral-50 */
+  --color-bg-skeleton: #322A22; /* neutral-850 */
+  --color-bg-danger-subtle-hover: #4A2015; /* vermilion-875 */
+
+  /* Stage — fixed, identical in both themes */
+  --color-stage-bg: #11100D; /* neutral-1000 */
+  --color-stage-surface: rgba(39, 33, 27, 0.82); /* opaque fallback #27211B */
+  --color-stage-text: #F4EEE3; /* neutral-50 */
+  --color-stage-text-secondary: #D6C8B3; /* neutral-200 */
+  --color-stage-text-muted: #C0B19B; /* neutral-300 */
+  --color-stage-border: rgba(244, 238, 227, 0.16);
+  --color-stage-scrim: linear-gradient(to bottom, rgba(17, 16, 13, 0.72), rgba(17, 16, 13, 0) 32%, rgba(17, 16, 13, 0) 62%, rgba(17, 16, 13, 0.86));
+  --color-stage-focus: #F4EEE3;
+
+  /* Text */
+  --color-text-primary: #F4EEE3; /* neutral-50 */
+  --color-text-secondary: #D6C8B3; /* neutral-200 */
+  --color-text-muted: #A79782; /* neutral-400 */
+  --color-text-on-brand: #FFFFFF; /* neutral-0 */
+  --color-text-on-status: #FFFFFF; /* neutral-0 */
+  --color-text-brand: #F6C8CF; /* cordial-200 */
+  --color-text-tooltip: #1D1915; /* neutral-950 */
+  --color-text-disabled: #A79782; /* neutral-400 */
+  --color-text-inverse: #1D1915; /* neutral-950 */
+
+  /* Brand */
+  --color-brand-solid: #B02042; /* cordial-600 */
+  --color-brand-solid-hover: #CD3D5B; /* cordial-500 */
+  --color-brand-solid-active: #941634; /* cordial-700 */
+  --color-brand-text: #F6C8CF; /* cordial-200 */
+  --color-brand-on-solid: #FFFFFF; /* neutral-0 */
+  --color-brand-subtle-bg: #35181D; /* cordial-975 */
+  --color-brand-border: #941634; /* cordial-700 */
+  --color-brand-indicator: #EE9EAE; /* cordial-300 */
+
+  /* Borders and dividers */
+  --color-border-subtle: #393029; /* neutral-800 */
+  --color-border-default: #4E433A; /* neutral-700 */
+  --color-border-strong: #877664; /* neutral-450 */
+  --color-border-focus: #F4EEE3; /* neutral-50 */
+  --color-border-inverse: #7A6A5B; /* neutral-500 */
+
+  /* Status — success */
+  --color-success-fg: #7FD3A0; /* green-300 */
+  --color-success-bg-subtle: #0F2A1D; /* green-900 */
+  --color-success-border: #145237; /* green-800 */
+  --color-success-solid: #1F8050; /* green-600 */
+  --color-success-solid-hover: #196642; /* green-700 */
+  --color-success-solid-active: #145237; /* green-800 */
+
+  /* Status — warning */
+  --color-warning-fg: #F2C15C; /* honey-300 */
+  --color-warning-bg-subtle: #30240E; /* honey-900 */
+  --color-warning-border: #68400A; /* honey-800 */
+  --color-warning-solid: #9A600A; /* honey-600 */
+  --color-warning-solid-hover: #85520A; /* honey-700 */
+  --color-warning-solid-active: #68400A; /* honey-800 */
+
+  /* Status — danger */
+  --color-danger-fg: #F59E82; /* vermilion-300 */
+  --color-danger-bg-subtle: #3D1B12; /* vermilion-900 */
+  --color-danger-bg-subtle-hover: #4A2015; /* vermilion-875 */
+  --color-danger-border: #8A2817; /* vermilion-800 */
+  --color-danger-solid: #A8321D; /* vermilion-700 */
+  --color-danger-solid-hover: #C04324; /* vermilion-600 */
+  --color-danger-solid-active: #8A2817; /* vermilion-800 */
+
+  /* Status — info */
+  --color-info-fg: #7AC3CC; /* teal-300 */
+  --color-info-bg-subtle: #10282E; /* teal-900 */
+  --color-info-border: #154852; /* teal-800 */
+  --color-info-solid: #1D6D7A; /* teal-600 */
+  --color-info-solid-hover: #1A5965; /* teal-700 */
+  --color-info-solid-active: #154852; /* teal-800 */
+
+  /* Presence */
+  --color-presence-online: #7FD3A0; /* green-300 */
+  --color-presence-offline: #A79782; /* neutral-400 */
+  --color-presence-voice: #F2C15C; /* honey-300 */
+  --color-presence-call: #7AC3CC; /* teal-300 */
+  --color-presence-ring: #1D1915; /* neutral-950 */
+  --color-presence-speaking: #EE9EAE; /* cordial-300 */
+
+  /* Focus */
+  --color-focus-ring: #F4EEE3; /* neutral-50 */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: 2px solid var(--color-focus-ring);
+
+  /* Elevation — §7 */
+  --shadow-0: none;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --shadow-2: 0 8px 20px rgba(0, 0, 0, 0.38);
+  --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.48);
+  --shadow-4: 0 24px 64px rgba(0, 0, 0, 0.56);
+  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-focus-ring);
+}
+
+/* ==========================================================================
+   3. Semantic tokens — light overrides — §2.4, §2.6, §7
+   Activated with data-theme="light". Never fork component styles or invert
+   primitives; switch at the semantic boundary only.
+   ========================================================================== */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surfaces */
+  --color-bg-canvas: #F4EEE3; /* neutral-50 */
+  --color-bg-sunken: #FBF7EF; /* neutral-25 */
+  --color-bg-surface-1: #FFFDF8; /* neutral-10 */
+  --color-bg-surface-2: #EDE5D6; /* neutral-100 */
+  --color-bg-surface-3: #E3D9C7; /* neutral-150 */
+  --color-bg-hover: #EBE2D2; /* neutral-125 */
+  --color-bg-pressed: #E3D9C7; /* neutral-150 */
+  --color-bg-selected: #FBE4E7; /* cordial-100 */
+  --color-bg-overlay: rgba(41, 32, 25, 0.44);
+  --color-bg-tooltip: #393029; /* neutral-800 */
+  --color-bg-skeleton: #E3D9C7; /* neutral-150 */
+  --color-bg-danger-subtle-hover: #FBD5C7; /* vermilion-150 */
+
+  /* Text */
+  --color-text-primary: #29221C; /* neutral-900 */
+  --color-text-secondary: #4E433A; /* neutral-700 */
+  --color-text-muted: #63564A; /* neutral-600 */
+  --color-text-on-brand: #FFFFFF; /* neutral-0 */
+  --color-text-on-status: #FFFFFF; /* neutral-0 */
+  --color-text-brand: #941634; /* cordial-700 */
+  --color-text-tooltip: #FFFDF8; /* neutral-10 */
+  --color-text-disabled: #63564A; /* neutral-600 */
+  --color-text-inverse: #FFFDF8; /* neutral-10 */
+
+  /* Brand */
+  --color-brand-solid: #941634; /* cordial-700 */
+  --color-brand-solid-hover: #7B122D; /* cordial-800 */
+  --color-brand-solid-active: #631028; /* cordial-900 */
+  --color-brand-text: #941634; /* cordial-700 */
+  --color-brand-on-solid: #FFFFFF; /* neutral-0 */
+  --color-brand-subtle-bg: #FBE4E7; /* cordial-100 */
+  --color-brand-border: #EE9EAE; /* cordial-300 */
+  --color-brand-indicator: #941634; /* cordial-700 */
+
+  /* Borders and dividers */
+  --color-border-subtle: #E3D9C7; /* neutral-150 */
+  --color-border-default: #D6C8B3; /* neutral-200 */
+  --color-border-strong: #7A6A5B; /* neutral-500 */
+  --color-border-focus: #941634; /* cordial-700 */
+  --color-border-inverse: #877664; /* neutral-450 */
+
+  /* Status — success */
+  --color-success-fg: #196642; /* green-700 */
+  --color-success-bg-subtle: #D9F1E0; /* green-100 */
+  --color-success-border: #B0E2C2; /* green-200 */
+  --color-success-solid: #196642; /* green-700 */
+  --color-success-solid-hover: #1F8050; /* green-600 */
+  --color-success-solid-active: #145237; /* green-800 */
+
+  /* Status — warning */
+  --color-warning-fg: #85520A; /* honey-700 */
+  --color-warning-bg-subtle: #FCEDC8; /* honey-100 */
+  --color-warning-border: #F8DA97; /* honey-200 */
+  --color-warning-solid: #85520A; /* honey-700 */
+  --color-warning-solid-hover: #9A600A; /* honey-600 */
+  --color-warning-solid-active: #68400A; /* honey-800 */
+
+  /* Status — danger */
+  --color-danger-fg: #8A2817; /* vermilion-800 */
+  --color-danger-bg-subtle: #FDE4DA; /* vermilion-100 */
+  --color-danger-bg-subtle-hover: #FBD5C7; /* vermilion-150 */
+  --color-danger-border: #FAC6B5; /* vermilion-200 */
+  --color-danger-solid: #A8321D; /* vermilion-700 */
+  --color-danger-solid-hover: #8A2817; /* vermilion-800 */
+  --color-danger-solid-active: #6F2012; /* vermilion-850 */
+
+  /* Status — info */
+  --color-info-fg: #1A5965; /* teal-700 */
+  --color-info-bg-subtle: #D6EEF1; /* teal-100 */
+  --color-info-border: #AEDCE2; /* teal-200 */
+  --color-info-solid: #1A5965; /* teal-700 */
+  --color-info-solid-hover: #154852; /* teal-800 */
+  --color-info-solid-active: #10282E; /* teal-900 */
+
+  /* Presence */
+  --color-presence-online: #196642; /* green-700 */
+  --color-presence-offline: #63564A; /* neutral-600 */
+  --color-presence-voice: #85520A; /* honey-700 */
+  --color-presence-call: #1A5965; /* teal-700 */
+  --color-presence-ring: #FFFDF8; /* neutral-10 */
+  --color-presence-speaking: #941634; /* cordial-700 */
+
+  /* Focus */
+  --color-focus-ring: #941634; /* cordial-700 */
+
+  /* Elevation — §7 (light values add a slightly stronger shadow) */
+  --shadow-0: none;
+  --shadow-1: 0 1px 2px rgba(41, 32, 25, 0.08);
+  --shadow-2: 0 8px 20px rgba(41, 32, 25, 0.12);
+  --shadow-3: 0 20px 48px rgba(41, 32, 25, 0.18);
+  --shadow-4: 0 24px 64px rgba(41, 32, 25, 0.22);
+  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-focus-ring);
+}
+
+/* ==========================================================================
+   4. Component-tier tokens — §12
+   Declared across all theme scopes so var() aliases re-resolve inside any
+   nested [data-theme] scope. Only literals that differ per theme are
+   overridden under [data-theme="light"] below.
+   ========================================================================== */
+
+:root,
+[data-theme="dark"],
+[data-theme="light"] {
+  /* ---------- 12.1 Button ---------- */
+  --button-height-sm: 32px;
+  --button-height-md: 40px;
+  --button-height-lg: 48px;
+  --button-radius: var(--radius-md);
+  --button-pad-x-sm: 12px;
+  --button-pad-x-md: 16px;
+  --button-pad-x-lg: 20px;
+  --button-gap: 8px;
+  --button-font-md: var(--type-label-md);
+  --button-font-lg: 600 16px/24px var(--font-ui); /* body-lg at 600 */
+  --button-primary-bg: var(--color-brand-solid);
+  --button-primary-bg-hover: var(--color-brand-solid-hover);
+  --button-primary-bg-active: var(--color-brand-solid-active);
+  --button-primary-fg: var(--color-brand-on-solid);
+  --button-secondary-bg: var(--color-bg-surface-2);
+  --button-secondary-bg-hover: var(--color-bg-surface-3);
+  --button-secondary-bg-active: var(--color-bg-surface-3);
+  --button-secondary-fg: var(--color-text-primary);
+  --button-secondary-border: var(--color-border-default);
+  --button-ghost-bg: transparent;
+  --button-ghost-bg-hover: var(--color-bg-hover);
+  --button-ghost-bg-active: var(--color-bg-pressed);
+  --button-ghost-fg: var(--color-text-primary);
+  --button-danger-bg: var(--color-danger-solid);
+  --button-danger-bg-hover: var(--color-danger-solid-hover);
+  --button-danger-bg-active: var(--color-danger-solid-active);
+  --button-danger-fg: var(--color-text-on-status);
+  --button-danger-outline-bg: var(--color-danger-bg-subtle);
+  --button-danger-outline-bg-hover: var(--color-danger-bg-subtle-hover);
+  --button-danger-outline-fg: var(--color-danger-fg);
+  --button-danger-outline-border: var(--color-danger-border);
+  --button-disabled-bg: var(--color-bg-surface-3);
+  --button-disabled-fg: var(--color-text-disabled);
+  --button-disabled-border: transparent;
+
+  /* ---------- 12.2 TextField / Textarea / Composer ---------- */
+  --field-bg: var(--color-bg-sunken);
+  --field-bg-hover: var(--color-bg-sunken);
+  --field-bg-focus: var(--color-bg-sunken);
+  --field-bg-disabled: var(--color-bg-surface-3);
+  --field-border: var(--color-border-strong);
+  --field-border-hover: var(--color-border-strong);
+  --field-border-focus: var(--color-border-focus);
+  --field-border-error: var(--color-danger-fg);
+  --field-fg: var(--color-text-primary);
+  --field-placeholder: var(--color-text-muted);
+  --field-helper-fg: var(--color-text-muted);
+  --field-error-fg: var(--color-danger-fg);
+  --field-radius: var(--radius-md);
+  --field-height-md: 40px;
+  --field-height-touch: 48px;
+  --field-pad-x: 12px;
+  --field-pad-y: 10px;
+  --field-font: var(--type-body-md); /* desktop; Android uses body-lg (16/24) */
+  --composer-bg: var(--color-bg-surface-2);
+  --composer-field-bg: var(--color-bg-sunken);
+  --composer-radius: var(--radius-lg);
+  --composer-pad: 8px;
+  --composer-send-size: 40px; /* touch: 44px */
+
+  /* ---------- 12.3 IconButton, Avatar, Badge, Presence ---------- */
+  --icon-btn-size-md: 36px; /* touch: 44px */
+  --icon-btn-size-sm: 32px;
+  --icon-btn-radius: var(--radius-md);
+  --icon-btn-fg: var(--color-text-secondary);
+  --icon-btn-fg-active: var(--color-text-primary);
+  --icon-btn-bg-hover: var(--color-bg-hover);
+  --icon-btn-danger-fg: var(--color-danger-fg);
+  --avatar-radius: var(--radius-full);
+  --avatar-size-xs: 20px;
+  --avatar-size-sm: 28px;
+  --avatar-size-md: 40px;
+  --avatar-size-lg: 48px;
+  --avatar-size-xl: 80px;
+  --avatar-size-2xl: 112px;
+  --avatar-presence-dot: 12px; /* 10px on avatars smaller than 40px */
+  --avatar-presence-badge: 18px; /* 14px on avatars smaller than 40px */
+  --badge-height-sm: 18px;
+  --badge-height-md: 24px;
+  --badge-radius: var(--radius-sm); /* count badges use --radius-full */
+  --badge-bg-neutral: var(--color-bg-surface-3);
+  --badge-fg-neutral: var(--color-text-secondary);
+  --badge-bg-brand: var(--color-brand-subtle-bg);
+  --badge-fg-brand: var(--color-text-brand);
+  --badge-bg-danger: var(--color-danger-bg-subtle);
+  --badge-fg-danger: var(--color-danger-fg);
+  --presence-dot-size: 10px;
+  --presence-icon-size: 16px;
+  --presence-label-font: var(--type-caption);
+
+  /* Generated avatar palette (v1, identical in both themes) */
+  --avatar-bg-cordial: #B02042;
+  --avatar-bg-ruby: #941634;
+  --avatar-bg-brick: #A8321D;
+  --avatar-bg-honey: #85520A;
+  --avatar-bg-pine: #196642;
+  --avatar-bg-teal: #1A5965;
+  --avatar-bg-olive: #5D642A;
+  --avatar-bg-ink: #4E433A;
+
+  /* ---------- 12.4 Navigation: Rail, ChannelListItem, Tabs, Menu ---------- */
+  --rail-bg: var(--color-bg-sunken);
+  --rail-item-size: 48px;
+  --rail-item-radius: var(--radius-lg);
+  --rail-item-bg: var(--color-bg-surface-2);
+  --rail-item-bg-hover: var(--color-bg-surface-3);
+  --rail-item-bg-active: var(--color-brand-subtle-bg);
+  --rail-item-fg: var(--color-text-secondary);
+  --rail-item-fg-active: var(--color-text-primary);
+  --rail-indicator: var(--color-brand-indicator);
+  --sidebar-bg: var(--color-bg-surface-1);
+  --sidebar-width: var(--layout-sidebar-w);
+  --sidebar-header-h: var(--layout-header-h);
+  --channel-row-height: 36px; /* touch: 48px */
+  --channel-row-radius: var(--radius-md);
+  --channel-row-bg-hover: var(--color-bg-hover);
+  --channel-row-bg-selected: var(--color-bg-selected);
+  --channel-row-fg: var(--color-text-secondary);
+  --channel-row-fg-selected: var(--color-text-primary);
+  --channel-unread-dot: 8px; /* dot size; color --color-text-primary */
+  --channel-unread-count-bg: var(--color-bg-surface-3);
+  --tab-height: 40px; /* touch: 44px */
+  --tab-fg: var(--color-text-secondary);
+  --tab-fg-active: var(--color-text-primary);
+  --tab-indicator: var(--color-brand-indicator);
+  --tab-bg-hover: var(--color-bg-hover);
+  --menu-bg: var(--color-bg-surface-2);
+  --menu-border: var(--color-border-subtle);
+  --menu-radius: var(--radius-lg);
+  --menu-shadow: var(--shadow-2);
+  --menu-item-height: 36px; /* touch: 44px */
+  --menu-item-radius: var(--radius-md);
+  --menu-item-bg-hover: var(--color-bg-surface-3);
+  --menu-item-fg: var(--color-text-primary);
+  --menu-item-fg-danger: var(--color-danger-fg);
+
+  /* ---------- 12.5 Overlays: Modal, BottomSheet, Toast, Tooltip ---------- */
+  --modal-bg: var(--color-bg-surface-2);
+  --modal-border: var(--color-border-subtle);
+  --modal-radius: var(--radius-xl);
+  --modal-shadow: var(--shadow-3);
+  --modal-pad: 24px;
+  --modal-max-w-sm: 400px;
+  --modal-max-w-md: 420px;
+  --modal-max-w-lg: 720px;
+  --modal-max-w-xl: 760px;
+  --sheet-bg: var(--color-bg-surface-2);
+  --sheet-radius: var(--radius-xl);
+  --sheet-shadow: var(--shadow-3);
+  --sheet-handle: 36px 4px; /* drag handle size; color --color-border-strong, radius full */
+  --sheet-max-h: 80dvh;
+  --sheet-pad-bottom: calc(16px + var(--layout-safe-bottom));
+  --toast-bg: var(--color-bg-surface-2);
+  --toast-border: var(--color-border-subtle);
+  --toast-radius: var(--radius-lg);
+  --toast-shadow: var(--shadow-2);
+  --toast-pad: 12px 16px;
+  --toast-fg: var(--color-text-primary);
+  --toast-accent-danger: var(--color-danger-fg);
+  --toast-accent-success: var(--color-success-fg);
+  --tooltip-bg: var(--color-bg-tooltip);
+  --tooltip-fg: var(--color-text-tooltip);
+  --tooltip-radius: var(--radius-sm);
+  --tooltip-pad: 6px 8px;
+  --tooltip-font: var(--type-caption);
+  --tooltip-shadow: var(--shadow-1);
+
+  /* ---------- 12.6 Messages, Composer, Banners, Empty/Error states ---------- */
+  --message-row-pad-x: 16px;
+  --message-row-pad-y: 2px;
+  --message-hover-bg: rgba(244, 238, 227, 0.04);
+  --message-author-fg: var(--color-text-primary);
+  --message-body-fg: var(--color-text-primary);
+  --message-time-fg: var(--color-text-muted);
+  --message-tombstone-fg: var(--color-text-muted);
+  --message-highlight-bg: var(--color-brand-subtle-bg);
+  --message-new-divider: var(--color-brand-text);
+  --date-divider-line: var(--color-border-subtle);
+  --date-divider-fg: var(--color-text-muted);
+  --typing-fg: var(--color-text-muted);
+  --banner-bg: var(--color-warning-bg-subtle);
+  --banner-fg: var(--color-warning-fg);
+  --banner-border: var(--color-warning-border);
+  --banner-height: 40px; /* min; wraps up to 2 lines on mobile */
+  --banner-pad-x: 16px; /* mobile: 12px */
+  --empty-state-icon-bg: var(--color-bg-surface-2);
+  --empty-state-title-fg: var(--color-text-primary);
+  --empty-state-body-fg: var(--color-text-secondary);
+  --error-state-bg: var(--color-danger-bg-subtle); /* inline; full-screen uses surface-2 */
+  --error-state-fg: var(--color-danger-fg);
+
+  /* ---------- 12.7 Voice and calls ---------- */
+  --voice-bar-bg: var(--color-bg-surface-2);
+  --voice-bar-border: var(--color-border-subtle);
+  --voice-bar-h: 64px; /* mobile: 56px */
+  --voice-bar-pad-x: 16px; /* mobile: 8px */
+  --voice-bar-shadow: var(--shadow-2); /* mobile mini-bar only */
+  --voice-connected-accent: var(--color-presence-voice);
+  --voice-tile-bg: var(--color-bg-surface-2);
+  --voice-tile-border: var(--color-border-subtle);
+  --voice-tile-radius: var(--radius-lg);
+  --voice-tile-speaking-ring: var(--color-presence-speaking); /* 2–3 px ring; static under reduced motion */
+  --voice-tile-muted-fg: var(--color-text-secondary);
+  --call-overlay-bg: var(--color-stage-bg);
+  --call-card-bg: var(--color-stage-surface);
+  --call-card-border: var(--color-stage-border);
+  --call-card-fg: var(--color-stage-text);
+  --call-card-fg-secondary: var(--color-stage-text-secondary);
+  --call-card-radius: var(--radius-xl);
+  --call-control-size: 52px; /* mobile: 56px */
+  --call-end-size: 52px; /* mobile: 60px */
+  --call-control-bg: #27211B; /* neutral-925 */
+  --call-control-fg: var(--color-stage-text);
+  --call-control-active-bg: var(--color-brand-solid);
+  --call-control-off-bg: var(--color-bg-surface-3);
+  --call-end-bg: var(--color-danger-solid);
+  --call-decline-bg: var(--color-danger-bg-subtle);
+  --call-duration-fg: var(--color-stage-text-muted);
+  --call-selfview-border: 2px solid rgba(244, 238, 227, 0.72);
+  --call-scrim: var(--color-stage-scrim);
+
+  /* ---------- 12.8 Community settings / Invite code ---------- */
+  --invite-code-bg: var(--color-bg-sunken);
+  --invite-code-fg: var(--color-text-primary);
+  --invite-code-border: var(--color-border-strong);
+  --invite-code-radius: var(--radius-md);
+  --invite-code-height: 48px;
+  --danger-zone-bg: var(--color-danger-bg-subtle);
+  --danger-zone-border: var(--color-danger-border);
+  --danger-zone-fg: var(--color-danger-fg);
+  --danger-zone-radius: var(--radius-lg);
+  --settings-nav-width: 184px;
+  --settings-row-min-h: 56px;
+}
+
+/* Component literals whose values differ in light theme (§12.6). */
+[data-theme="light"] {
+  --message-hover-bg: rgba(41, 32, 25, 0.04);
+}

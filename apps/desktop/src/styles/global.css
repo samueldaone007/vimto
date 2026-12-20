@@ -1,0 +1,336 @@
+/* Vimto global styles — Phase 0 shell, Cordial Ink.
+   Consumes semantic / component tokens from tokens.css only. No raw hex values. */
+
+/* ---------- Reset-ish ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+* {
+  margin: 0;
+}
+
+html {
+  /* Tokens default to the dark ink canvas, so there is no white flash while
+     the bundled stylesheet loads. */
+  background-color: var(--color-bg-canvas);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  font: var(--type-body-md);
+  letter-spacing: var(--type-body-md-tracking);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-canvas);
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+h1,
+h2,
+h3,
+p {
+  overflow-wrap: anywhere;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.94em;
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+/* ---------- Focus & accessibility helpers ---------- */
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Layout ---------- */
+
+.app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  /* Support small windows/devices down to 320px, comfortable from 360px. */
+  min-width: 320px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: calc(clamp(var(--space-8), 8vh, var(--space-16)) + var(--layout-safe-top));
+  padding-right: calc(var(--space-6) + var(--layout-safe-right));
+  padding-bottom: calc(var(--space-10) + var(--layout-safe-bottom));
+  padding-left: calc(var(--space-6) + var(--layout-safe-left));
+}
+
+.app__main {
+  width: 100%;
+  /* Auth-card measure plus breathing room; keeps the Phase 0 shell compact. */
+  max-width: calc(var(--layout-auth-card-w) + var(--space-16));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+/* ---------- Brand: wordmark in Fraunces, tagline in UI type ---------- */
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.brand__mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background-color: var(--color-brand-solid);
+  color: var(--color-text-primary); /* cream V on ink in dark */
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variation-settings: 'opsz' 144, 'wght' 700, 'SOFT' 60, 'WONK' 1;
+  user-select: none;
+}
+
+[data-theme='light'] .brand__mark {
+  color: var(--color-brand-on-solid); /* white V on light Cordial solid */
+}
+
+.brand__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.brand__wordmark {
+  /* display-lg role + §3.3 wordmark axes (opsz 120, SOFT 80, WONK 1). */
+  font: var(--type-display-lg);
+  letter-spacing: var(--type-display-lg-tracking);
+  font-variation-settings: 'opsz' 120, 'wght' 620, 'SOFT' 80, 'WONK' 1;
+  color: var(--color-text-primary); /* cream on ink */
+}
+
+[data-theme='light'] .brand__wordmark {
+  color: var(--color-brand-text); /* Cordial on paper */
+}
+
+.brand__tagline {
+  font: var(--type-body-lg);
+  letter-spacing: var(--type-body-lg-tracking);
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Card: flat surface-1 with hairline border ---------- */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: var(--border-width-1) solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-bg-surface-1);
+  box-shadow: var(--shadow-0);
+}
+
+.card__title {
+  font: var(--type-heading-md);
+  letter-spacing: var(--type-heading-md-tracking);
+  color: var(--color-text-primary);
+}
+
+.card__actions {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* ---------- Status callout: tonal, icon + label + text ---------- */
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: calc(var(--space-8) + var(--space-10));
+  padding: var(--space-4);
+  border: var(--border-width-1) solid transparent;
+  border-radius: var(--radius-md);
+}
+
+.status--checking {
+  background-color: var(--color-info-bg-subtle);
+  border-color: var(--color-info-border);
+  color: var(--color-info-fg);
+}
+
+.status--connected {
+  background-color: var(--color-success-bg-subtle);
+  border-color: var(--color-success-border);
+  color: var(--color-success-fg);
+}
+
+.status--unreachable {
+  background-color: var(--color-danger-bg-subtle);
+  border-color: var(--color-danger-border);
+  color: var(--color-danger-fg);
+}
+
+.status__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+}
+
+.status__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.status__label {
+  font: var(--type-label-md);
+  letter-spacing: var(--type-label-md-tracking);
+}
+
+.status__detail {
+  font: var(--type-body-md);
+  letter-spacing: var(--type-body-md-tracking);
+}
+
+.status__detail--error {
+  font-weight: 600;
+}
+
+/* ---------- Button (primary action only) ---------- */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--button-gap);
+  min-height: var(--button-height-md);
+  padding: 0 var(--button-pad-x-md);
+  border: var(--border-width-1) solid transparent;
+  border-radius: var(--button-radius);
+  font: var(--button-font-md);
+  letter-spacing: var(--type-label-md-tracking);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    border-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.button--primary {
+  background-color: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+}
+
+.button--primary:hover:not(:disabled) {
+  background-color: var(--button-primary-bg-hover);
+}
+
+.button--primary:active:not(:disabled) {
+  background-color: var(--button-primary-bg-active);
+}
+
+.button:disabled {
+  background-color: var(--button-disabled-bg);
+  border-color: var(--button-disabled-border);
+  color: var(--button-disabled-fg);
+  cursor: not-allowed;
+}
+
+/* ---------- Footnote ---------- */
+
+.footnote {
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* ---------- Motion preferences ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- Forced colors (Windows High Contrast) ---------- */
+
+@media (forced-colors: active) {
+  .card,
+  .status,
+  .button {
+    border-color: CanvasText;
+  }
+
+  .brand__mark {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+
+  .button--primary {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}

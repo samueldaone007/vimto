@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Tauri / Rust
+src-tauri/target/
+# Only generated capability schemas are ignored; src-tauri/gen/android and gen/apple
+# are committed once initialized by `tauri android init` / `tauri ios init`.
+src-tauri/gen/schemas/
+
+# Local env files (keep the committed example)
+.env
+.env.local
+.env.*.local
+*.local
+!.env.example
+
+# Editor / OS noise
+.DS_Store
+Thumbs.db
+*.log

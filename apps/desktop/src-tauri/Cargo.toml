@@ -1,0 +1,25 @@
+[package]
+name = "vimto-desktop"
+version = "0.1.0"
+description = "Vimto desktop client (Tauri 2 shell for the React frontend)"
+authors = ["Vimto"]
+edition = "2021"
+rust-version = "1.77.2"
+
+# The Tauri shell is compiled as a library so desktop and (later) mobile
+# entry points can share the same `run()` function.
+[lib]
+name = "vimto_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# Keep this crate standalone: it is NOT a member of the repository-root Rust
+# workspace (Cargo would otherwise try to include it in the root workspace).
+[workspace]

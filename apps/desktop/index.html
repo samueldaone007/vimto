@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#171411" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4EEE3" />
+    <meta name="description" content="Vimto — private communication, without the bloat." />
+    <title>Vimto</title>
+    <script>
+      // Cordial Ink is dark-first. Follow the OS light preference by switching
+      // at the semantic token boundary (Phase 0 has no theme toggle UI).
+      try {
+        if (window.matchMedia('(prefers-color-scheme: light)').matches) {
+          document.documentElement.dataset.theme = 'light';
+        }
+      } catch (_) {}
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

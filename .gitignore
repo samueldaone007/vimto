@@ -1,0 +1,27 @@
+# Environment files (keep examples; never commit real secrets)
+.env
+.env.*
+!.env.example
+!apps/desktop/.env.example
+
+# Rust
+target/
+apps/desktop/src-tauri/target/
+
+# Tauri generated capability schemas (gen/android, gen/apple are committed once initialized)
+apps/desktop/src-tauri/gen/schemas/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Logs
+*.log
+
+# OS and IDE noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# SQLx offline query data (.sqlx/) is intentionally committed.

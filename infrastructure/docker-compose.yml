@@ -1,0 +1,27 @@
+# Development-only stack. Run from the repository root:
+#   docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
+# The root .env is not auto-loaded because this file lives in infrastructure/.
+
+name: vimto-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: vimto-dev-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vimto
+      POSTGRES_USER: vimto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in root .env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - vimto-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vimto -d vimto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  vimto-postgres:
