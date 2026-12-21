@@ -24,6 +24,9 @@ fn test_config() -> Config {
         "DATABASE_URL" => Some(UNREACHABLE_DATABASE_URL.to_owned()),
         "VIMTO_REGISTRATION_CODE" => Some("test-registration-code".to_owned()),
         "VIMTO_JWT_SECRET" => Some("0123456789abcdef0123456789abcdef".to_owned()),
+        "LIVEKIT_URL" => Some("ws://127.0.0.1:7880".to_owned()),
+        "LIVEKIT_API_KEY" => Some("devkey".to_owned()),
+        "LIVEKIT_API_SECRET" => Some("vimto_dev_livekit_secret_0123456789abcdef".to_owned()),
         _ => None,
     })
     .expect("test configuration should be valid")

@@ -355,11 +355,14 @@ impl CommunitiesService {
     }
 
     /// Delete a community (owner only). Memberships and channels cascade.
+    ///
+    /// Returns the user ids of the members that belonged to the community
+    /// before deletion (internal orchestration helper for realtime events).
     pub async fn delete_community(
         &self,
         actor_id: Uuid,
         community_id: Uuid,
-    ) -> Result<(), CommunitiesError> {
+    ) -> Result<Vec<Uuid>, CommunitiesError> {
         let mut tx = self.pool.begin().await?;
         let exists: Option<Uuid> =
             sqlx::query_scalar("SELECT id FROM communities WHERE id = $1 FOR UPDATE")
@@ -382,12 +385,78 @@ impl CommunitiesService {
             ));
         }
 
+        let member_ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT user_id FROM community_members WHERE community_id = $1 ORDER BY user_id",
+        )
+        .bind(community_id)
+        .fetch_all(&mut *tx)
+        .await?;
+
         sqlx::query("DELETE FROM communities WHERE id = $1")
             .bind(community_id)
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
-        Ok(())
+        Ok(member_ids)
+    }
+
+    /// List all member user ids of a community (internal orchestration helper
+    /// for realtime fan-out; callers must perform their own authorization when
+    /// exposing anything derived from this).
+    pub async fn member_ids(&self, community_id: Uuid) -> Result<Vec<Uuid>, CommunitiesError> {
+        let ids = sqlx::query_scalar(
+            "SELECT user_id FROM community_members WHERE community_id = $1 ORDER BY user_id",
+        )
+        .bind(community_id)
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids)
+    }
+
+    /// Fetch a channel by id without authorizing a caller (internal
+    /// orchestration helper for message/read/typing checks performed by
+    /// `server/api`).
+    pub async fn get_channel(
+        &self,
+        channel_id: Uuid,
+    ) -> Result<Option<ChannelRecord>, CommunitiesError> {
+        let row = sqlx::query_as::<_, ChannelRow>(&format!("{SELECT_CHANNEL} WHERE id = $1"))
+            .bind(channel_id)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(ChannelRow::into_record).transpose()
+    }
+
+    /// Fetch a user's role in a community, if they are a member (internal
+    /// orchestration helper for cross-domain permission checks in
+    /// `server/api`).
+    pub async fn member_role(
+        &self,
+        community_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<Role>, CommunitiesError> {
+        fetch_role(&self.pool, community_id, user_id).await
+    }
+
+    /// Deduplicated user ids that share at least one community with
+    /// `user_id`, always including `user_id` itself (internal orchestration
+    /// helper for presence visibility and recipients).
+    pub async fn co_member_ids(&self, user_id: Uuid) -> Result<Vec<Uuid>, CommunitiesError> {
+        let mut ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT DISTINCT member.user_id \
+             FROM community_members membership \
+             JOIN community_members member ON member.community_id = membership.community_id \
+             WHERE membership.user_id = $1",
+        )
+        .bind(user_id)
+        .fetch_all(&self.pool)
+        .await?;
+        if !ids.contains(&user_id) {
+            ids.push(user_id);
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        Ok(ids)
     }
 
     /// Join a community via its invite code as a regular member.
@@ -934,11 +1003,14 @@ impl CommunitiesService {
     }
 
     /// Delete a channel (owner or admin of the channel's community).
+    ///
+    /// Returns the id of the community the channel belonged to (internal
+    /// orchestration helper for realtime fan-out).
     pub async fn delete_channel(
         &self,
         actor_id: Uuid,
         channel_id: Uuid,
-    ) -> Result<(), CommunitiesError> {
+    ) -> Result<Uuid, CommunitiesError> {
         let mut tx = self.pool.begin().await?;
         let community_id: Option<Uuid> =
             sqlx::query_scalar("SELECT community_id FROM channels WHERE id = $1")
@@ -981,7 +1053,7 @@ impl CommunitiesService {
             return Err(CommunitiesError::NotFound(NOT_FOUND_CHANNEL.to_owned()));
         }
         tx.commit().await?;
-        Ok(())
+        Ok(community_id)
     }
 }
 

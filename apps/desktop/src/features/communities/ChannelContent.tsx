@@ -4,7 +4,7 @@
 // Owner/admin see a Channel options menu (Edit channel / Delete channel) that
 // reuses the ChannelDialogs and ConfirmDialog.
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { Channel, Community, UpdateChannelPatch } from '../../lib/communities-api';
 import { Alert } from '../../components/Alert';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -15,6 +15,7 @@ import { Icon } from '../../components/Icon';
 import { Menu } from '../../components/Menu';
 import { ContentSkeleton } from '../../components/Skeleton';
 import { describeActionError, describeLoadFailure, isSessionExpiredError } from '../auth/error-copy';
+import { TextChannelView } from '../chat/TextChannelView';
 import { EditChannelDialog } from './ChannelDialogs';
 import type { WorkspaceController, WorkspaceNotice } from './useWorkspace';
 
@@ -56,6 +57,8 @@ export function ChannelContent({ workspace, community, channel, index, compact =
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // In-memory drafts per channel for the lifetime of this workspace (cleared on sign-out).
+  const draftsRef = useRef<Map<string, string>>(new Map());
 
   const canManage = community.role === 'owner' || community.role === 'admin';
   const pad = String(index).padStart(2, '0');
@@ -143,23 +146,29 @@ export function ChannelContent({ workspace, community, channel, index, compact =
         ) : null}
       </header>
 
-      <div className="channel-view__body">
-        {isText ? (
-          <EmptyState
-            folio="Phase 4 · Messaging"
-            title="Messages arrive in Phase 4"
-            body={`This is the start of #${channel.name}. Reading, sending, and a composer are arriving in a later phase.`}
-            headingLevel={2}
-          />
-        ) : (
+      {isText ? (
+        <TextChannelView
+          key={channel.id}
+          workspace={workspace}
+          community={community}
+          channel={channel}
+          compact={compact}
+          initialDraft={draftsRef.current.get(channel.id) ?? ''}
+          onDraftChange={(value) => {
+            if (value.length === 0) draftsRef.current.delete(channel.id);
+            else draftsRef.current.set(channel.id, value);
+          }}
+        />
+      ) : (
+        <div className="channel-view__body">
           <EmptyState
             folio="Phase 6 · Voice"
             title="Voice channels arrive in a later phase"
             body={`~${channel.name} isn't connected yet. Joining, microphones, and calls arrive in a later phase.`}
             headingLevel={2}
           />
-        )}
-      </div>
+        </div>
+      )}
 
       <EditChannelDialog
         open={editOpen}

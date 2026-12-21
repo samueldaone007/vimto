@@ -1,57 +1,418 @@
 # Vimto Infrastructure
 
-This directory holds deployment and local infrastructure assets. **Only the development PostgreSQL stack exists today.** Production compose, Caddy config, LiveKit config, and backup jobs are planned for Phase 8 and are not built yet.
+This directory contains:
 
-## Development PostgreSQL
+- **Dev stack** (`docker-compose.yml`): PostgreSQL 17 and LiveKit, for local development only.
+- **Production stack template** (`docker-compose.prod.yml`): API, PostgreSQL, LiveKit, Caddy, and a PostgreSQL backup sidecar for a single Linux VPS.
+- **Deployment assets**: `caddy/Caddyfile`, `livekit/livekit.yaml`, `docker/api.Dockerfile`, and `scripts/{backup,restore}-postgres.sh`.
 
-Prerequisites: Docker with Compose v2, and a root `.env` created from `.env.example`. The password in `POSTGRES_PASSWORD` must match the password in `DATABASE_URL`.
+> **Status: production is a template only.** It has been validated with `docker compose config` and local syntax/config checks, but it has **not been deployed to or verified on a real VPS**. DNS, firewall rules, real ACME certificate issuance, UDP media/TURN paths, and a backup restore drill on production data all remain to be done on the server. See [Not verified locally](#not-verified-locally) and [Manual follow-ups](#manual-follow-ups--known-limitations).
 
-Because the compose file is under `infrastructure/`, Compose does **not** auto-load the root `.env`. Run all commands from the repository root and pass `--env-file .env` explicitly.
+## Pinned images
+
+| Component | Image | Notes |
+| --- | --- | --- |
+| PostgreSQL (dev + prod + backup) | `postgres:17-alpine` | Backup sidecar uses the same major so `pg_dump`/`pg_restore` match the server. |
+| LiveKit server | `livekit/livekit-server:v1.14.1` | Current stable release when checked; used in dev and prod. |
+| Caddy | `caddy:2.11.9-alpine` | Current stable release when checked; stock official image (no layer-4 plugin). |
+| API builder | `rust:1.98.1-bookworm` | Multi-stage builder for `vimto-api`. |
+| API runtime | `debian:bookworm-slim` | Includes `ca-certificates` and `curl` (healthcheck), runs as non-root UID/GID `10001`. |
+
+No `latest` tags are used.
+
+---
+
+## Development stack
+
+The dev stack lives in `infrastructure/docker-compose.yml` with Compose project `vimto-dev` and containers `vimto-dev-postgres` and `vimto-dev-livekit`. The API and Vite dev server run on the Windows host, not in Docker.
+
+Because the compose file is under `infrastructure/`, Compose does **not** auto-load the root `.env`. Run commands from the repository root and pass `--env-file .env` explicitly.
+
+### First-time setup
 
 ```powershell
-# First-time setup
 Copy-Item .env.example .env
-# Edit .env and set matching POSTGRES_PASSWORD / DATABASE_URL values
+# Edit .env. POSTGRES_PASSWORD must match the password in DATABASE_URL.
+```
 
-# Start PostgreSQL and wait for it to become healthy
+The root `.env.example` should also carry these Phase 6 dev values (matching `infrastructure/livekit/livekit.dev.yaml`):
+
+```dotenv
+LIVEKIT_URL=ws://127.0.0.1:7880
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=vimto_dev_livekit_secret_0123456789abcdef
+```
+
+### Commands (PowerShell, from repo root)
+
+```powershell
+# Start both PostgreSQL and LiveKit and wait for health
 docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
 
-# Show status (look for "healthy")
+# Or start/update only LiveKit (leave a running dev Postgres alone)
+docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --no-deps livekit
+
+# Status: look for "healthy" on both containers
 docker compose --env-file .env -f infrastructure/docker-compose.yml ps
 
-# Follow PostgreSQL logs
+# Logs
 docker compose --env-file .env -f infrastructure/docker-compose.yml logs -f postgres
+docker compose --env-file .env -f infrastructure/docker-compose.yml logs -f livekit
 
-# Stop and remove the container (keeps the named data volume)
+# Stop/remove only LiveKit (keeps dev Postgres/data)
+docker compose --env-file .env -f infrastructure/docker-compose.yml rm -sf livekit
+
+# Stop and remove both containers (keeps named data volumes)
 docker compose --env-file .env -f infrastructure/docker-compose.yml down
 
-# Stop and remove the container AND delete local database data (destructive)
+# DESTRUCTIVE: remove containers, volumes, and local database data
 docker compose --env-file .env -f infrastructure/docker-compose.yml down -v
 ```
 
-The stack uses Compose project name `vimto-dev`, container `vimto-dev-postgres`, and named data volume key `vimto-postgres` (Docker volume `vimto-dev_vimto-postgres`).
+PowerShell note: the `docker compose ...` commands also accept `--env-file .env.example` for pure config rendering (`config`), but starting the stack uses the real root `.env`.
 
-### Development port map
+### Development services and ports
 
-| Service | Host binding | Container port | Notes |
+| Service | Host binding | Container port(s) | Notes |
 | --- | --- | --- | --- |
-| PostgreSQL | `127.0.0.1:5432` | `5432/tcp` | Loopback only; not reachable from other machines. |
+| PostgreSQL | `127.0.0.1:5432` | `5432/tcp` | Loopback only. Container `vimto-dev-postgres`, named data volume key `vimto-postgres` (Docker volume `vimto-dev_vimto-postgres`). |
+| LiveKit | `127.0.0.1:7880` | `7880/tcp` | Signaling/HTTP/WebSocket for the host-run API and browser/Tauri dev. |
+| LiveKit | `127.0.0.1:7881` | `7881/tcp` | ICE/TCP fallback. |
+| LiveKit | `127.0.0.1:50000-50100` | `50000-50100/udp` | WebRTC media. |
 
-### Schema and data (Phase 1+)
+All dev LiveKit ports bind loopback only. Dev reference values:
 
-The dev database is no longer empty. When the API starts (`cargo run -p vimto-api`), it applies its embedded SQLx migrations automatically: `migrations/20261221000001_create_auth_tables.sql` creates the `citext` extension plus `users` and `refresh_tokens`, and `migrations/20261221000002_refresh_tokens_expires_at_idx.sql` adds the `refresh_tokens_expires_at_idx` index on `refresh_tokens(expires_at)` (reserved for a future pruning job; no pruning runs in Phase 1). The auth integration tests (`cargo test --workspace`) apply the same embedded migrations against `DATABASE_URL`, so after either has run the dev Postgres holds those tables and indexes plus any accounts/test rows created. Nothing in `infrastructure/` defines the schema — the migrations in `migrations/` are the source of truth. Use `docker compose ... down -v` only when you deliberately want to wipe local data.
+```dotenv
+LIVEKIT_URL=ws://127.0.0.1:7880
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=vimto_dev_livekit_secret_0123456789abcdef
+```
 
-## Planned production topology (Phase 8, not implemented)
+Dev LiveKit config is `infrastructure/livekit/livekit.dev.yaml` (committed **dev-only** credentials — never reuse them in production):
 
-Single Linux VPS running Docker Compose, with Caddy terminating TLS and reverse-proxying the API.
+- `port: 7880`, `bind_addresses: ["0.0.0.0"]`
+- `rtc.use_external_ip: false`, `rtc.node_ip: 127.0.0.1`, `rtc.tcp_port: 7881`, media range `50000-50100/udp`. The explicit loopback `node_ip` makes ICE candidates match the host-published ports; without it a container bridge IP would be advertised.
+- No TURN in dev (`turn.enabled` defaults to false).
+- Rooms: `empty_timeout: 60`, `departure_timeout: 20` seconds (an empty voice room closes after roughly 60 s; aligns with token/room TTL docs).
+- Healthcheck uses the image's `wget` against `http://127.0.0.1:7880/`, which returns `OK` when LiveKit is ready.
+- An optional `webhook` block is present but commented out in `livekit.dev.yaml`: uncomment it to send room events to `http://host.docker.internal:8080/internal/livekit/webhook` (Docker Desktop resolves `host.docker.internal` to the Windows host). It is off by default because the host-run API may not have the route enabled yet.
 
-| Component | Public exposure | Port(s) | Notes |
-| --- | --- | --- | --- |
-| Caddy | Public | `80/tcp`, `443/tcp` | Reverse proxy and TLS termination. |
-| API | Not public | `8080/tcp` | Rust/Axum API, reachable only by Caddy on the internal network. |
-| LiveKit | Media ports public; signaling via Caddy | `7881/tcp`, `50000-50100/udp` direct on the VPS firewall | `7880/tcp` (signaling/WebSocket/API) is reached only through Caddy at `livekit.<domain>` and never published directly; `7881/tcp` is ICE/TCP fallback and the UDP range carries media. Media traffic must not be proxied through Caddy. |
-| PostgreSQL | Never publicly exposed | `5432/tcp` (internal only) | No host port mapping in production; private Docker network only. |
+### Development database and migrations
 
-**TURN decision:** use LiveKit's built-in TURN capability rather than a separate coturn service.
+The dev database is not empty. When the API starts (`cargo run -p vimto-api`), it applies its embedded SQLx migrations automatically. Migrations live in `migrations/`; nothing in `infrastructure/` defines the schema. Four migrations exist as of Phase 4: `20261221000001_create_auth_tables.sql`, `20261221000002_refresh_tokens_expires_at_idx.sql`, `20261221000003_create_communities_tables.sql`, and `20261221000004_create_messages_tables.sql`. The DB-backed integration tests apply the same migrations against `DATABASE_URL`. Use `down -v` only when you deliberately want to wipe local data.
 
-`infrastructure/caddy/` and `infrastructure/livekit/` are empty placeholders for Phase 8. No production compose file, Caddyfile, LiveKit config, or backup jobs exist yet.
+---
+
+## Production stack template (Phase 8)
+
+> **Not deployed / not verified on a real VPS.** Read the entire checklist before starting the stack.
+
+`infrastructure/docker-compose.prod.yml` uses top-level Compose project name `vimto` and bridge network `vimto`. All services share that private Docker network; only explicitly published ports are reachable from outside the VPS.
+
+```text
+Internet / clients
+  |-- 80/tcp, 443/tcp ---------------------------> caddy (TLS, ACME)
+  |                                                   |-- api:8080 (REST, /v1/ws, webhooks)
+  |                                                   `-- livekit:7880 (signaling/WS/API)
+  |-- 7881/tcp, 3478/udp, 50000-50100/udp --------> livekit (direct host ports)
+  postgres / backup / caddy cert volumes stay on the private Docker network only
+```
+
+| Service | Container | Host exposure | Internal ports | Notes |
+| --- | --- | --- | --- | --- |
+| `api` | `vimto-api` | **None** | `8080/tcp` | Built from repo root with `infrastructure/docker/api.Dockerfile`. Only Caddy reaches it. Applies migrations at startup. Read-only rootfs, non-root UID `10001`, all caps dropped. Healthcheck `curl -fsS http://127.0.0.1:8080/healthz`. |
+| `postgres` | `vimto-postgres` | **None** | `5432/tcp` | `postgres:17-alpine`, persistent volume `postgres-data`, `shm_size: 256mb`, internal only. Never published. |
+| `livekit` | `vimto-livekit` | `7881/tcp`, `3478/udp`, `50000-50100/udp` | `7880/tcp` | `7880` is internal only and reached via Caddy at `livekit.<domain>`. Media and TURN ports are direct on the host and never proxied by Caddy. `LIVEKIT_KEYS` is passed from root `.env`. |
+| `caddy` | `vimto-caddy` | `80/tcp`, `443/tcp` | — | HTTP→HTTPS redirect + automatic TLS for `API_DOMAIN` and `LIVEKIT_DOMAIN`; reverse-proxies to `api:8080` and `livekit:7880`. WebSocket upgrades work by default. Certificates persist in named volume `caddy-data`. |
+| `backup` | Compose-managed name | **None** | — | `postgres:17-alpine` running `scripts/backup-postgres.sh --loop`; writes dumps to host bind `infrastructure/backups/`. Depends on PostgreSQL health. |
+
+All services use `restart: unless-stopped`, JSON-file logging with `max-size: 10m` / `max-file: 5`, and healthchecks where practical. Caddy waits for the API to be healthy and LiveKit to be started; the API waits for PostgreSQL to be healthy. Caddy itself has no healthcheck.
+
+### Manual production setup (on the VPS)
+
+These steps are **not automated** in this repository.
+
+1. **Provision the VPS**: Linux (e.g. Ubuntu/Debian), Docker Engine + Compose v2, SSH hardening, and a firewall (ufw/nftables/provider firewall). Nothing here installs Docker or configures the host firewall.
+2. **DNS**: point A records (and AAAA if using IPv6) at the VPS public IP:
+   - `api.<domain>` — required (`API_DOMAIN`)
+   - `livekit.<domain>` — required (`LIVEKIT_DOMAIN`)
+   - `turn.<domain>` — reserved for built-in TURN/TLS (`turn.domain` in `livekit.yaml`); not needed for TURN/UDP-only operation, but required if TURN/TLS is enabled later.
+3. **Firewall**: allow only these inbound ports (plus SSH from an admin address):
+
+   | Port/protocol | Purpose |
+   | --- | --- |
+   | `80/tcp` | Caddy ACME HTTP-01 challenge and HTTP→HTTPS redirect |
+   | `443/tcp` | Caddy HTTPS/WSS for `api.<domain>` and `livekit.<domain>` |
+   | `7881/tcp` | LiveKit ICE/TCP fallback (direct) |
+   | `3478/udp` | Built-in LiveKit TURN over UDP and STUN (direct) |
+   | `50000-50100/udp` | LiveKit WebRTC media (direct) |
+   | `443/udp` (optional) | Caddy HTTP/3 only if you also publish `443:443/udp` in Compose (not enabled by default) |
+   | `22/tcp` | SSH, restricted to admin IPs/keys |
+
+   Do **not** expose `5432` (PostgreSQL), `7880` (LiveKit signaling), or `8080` (API). Port `5349/tcp` is not published in this template; TURN/TLS on 443 later needs a layer-4 front, see [TURN](#turn-built-in-livekit-server).
+4. **Create a production root `.env` on the VPS** (never commit it; do not copy dev secrets). `VIMTO_HOST=0.0.0.0` and `VIMTO_PORT=8080` are set by Compose, not needed in `.env`:
+
+   ```dotenv
+   # Core API / database
+   POSTGRES_PASSWORD=<strong-url-safe-db-password>
+   DATABASE_URL=postgres://vimto:<same-strong-url-safe-db-password>@postgres:5432/vimto
+   VIMTO_ENV=production
+   VIMTO_JWT_SECRET=<at-least-32-random-characters>
+   VIMTO_REGISTRATION_CODE=<private-invite-code>
+   VIMTO_CORS_ORIGINS=http://tauri.localhost,https://tauri.localhost,tauri://localhost
+
+   # LiveKit
+   LIVEKIT_URL=wss://livekit.<domain>
+   LIVEKIT_API_KEY=<livekit-api-key>
+   LIVEKIT_API_SECRET=<at-least-32-random-characters>
+
+   # Caddy / domains
+   API_DOMAIN=api.<domain>
+   LIVEKIT_DOMAIN=livekit.<domain>
+   ACME_EMAIL=<ops-email-for-acme>
+
+   # Optional
+   # BACKUP_RETENTION_DAYS=14
+   # BACKUP_INTERVAL_SECONDS=86400
+   # BACKUP_REMOTE=
+   # VIMTO_ACCESS_TOKEN_TTL_SECS=900
+   # VIMTO_REFRESH_TOKEN_TTL_DAYS=30
+   # VIMTO_WS_TICKET_TTL_SECS=60
+   # VIMTO_PRESENCE_GRACE_SECS=30
+   # RUST_LOG=vimto_api=info,tower_http=info
+   ```
+
+   Notes:
+   - Inside Compose, the database hostname is `postgres`, not `127.0.0.1` (dev uses `127.0.0.1`). `POSTGRES_PASSWORD` and the password inside `DATABASE_URL` must match; use URL-safe characters for the DB password (or percent-encode it in `DATABASE_URL`).
+   - `VIMTO_ENV=production` requires `VIMTO_CORS_ORIGINS` explicitly; do not leave the dev localhost origins as the only allowlist.
+   - Generate secrets with a password manager or e.g. `openssl rand -hex 32`. `LIVEKIT_API_SECRET` and `VIMTO_JWT_SECRET` must be at least 32 characters.
+   - `API_DOMAIN`, `LIVEKIT_DOMAIN`, and `ACME_EMAIL` are **production-only** variables consumed by Caddy; `LIVEKIT_URL` should use `wss://livekit.<domain>` in production.
+5. **Edit `infrastructure/livekit/livekit.yaml` placeholders**:
+   - `webhook.api_key`: replace `REPLACE_WITH_LIVEKIT_API_KEY` with the real `LIVEKIT_API_KEY` from root `.env`. The webhook signer uses the matching API secret.
+   - `webhook.urls[0]`: replace `https://api.example.com/internal/livekit/webhook` with `https://<API_DOMAIN>/internal/livekit/webhook`.
+   - `turn.domain`: replace `turn.example.com` with `turn.<domain>` (reserve the DNS record now if TURN/TLS may be enabled later).
+   - Optional: if STUN discovers the wrong public IP, set `rtc.node_ip: <VPS public IPv4>` and/or investigate `use_external_ip`.
+   - Do **not** add a `keys:` block: Compose supplies keys through `LIVEKIT_KEYS` as `"<LIVEKIT_API_KEY>: <LIVEKIT_API_SECRET>"`. The space after `:` is required by LiveKit. If the webhook API key does not match a configured key, LiveKit logs an `api_key is required to use webhooks` error.
+6. **Render the Compose config, then start** (from repo root; root `.env` is not auto-loaded):
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml config --quiet
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml up -d --build
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml ps
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml logs -f api caddy livekit backup
+   ```
+
+   - The first build compiles `vimto-api` in release mode (slow). `Cargo.lock` must be current; the Dockerfile builds with `--locked -p vimto-api`.
+   - The API applies embedded SQLx migrations automatically at startup; aborting on migration failure is intentional. There are no down migrations.
+   - Caddy obtains TLS certificates on first start; DNS for `api.<domain>` and `livekit.<domain>` must already resolve and ports 80/443 must be reachable, or ACME will fail/retry.
+   - Check containers with `ps` (API, Postgres, and LiveKit should be healthy).
+7. **Stop/update**:
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml down
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml up -d --build
+   ```
+
+### API image (`docker/api.Dockerfile`)
+
+- Multi-stage: `rust:1.98.1-bookworm` compiles the workspace binary with `cargo build --release --locked -p vimto-api`; `debian:bookworm-slim` is the runtime.
+- Build context is the repository root (`context: ..` in `docker-compose.prod.yml`) and `.dockerignore` excludes `apps/`, `docs/`, `.git`, target/node_modules/dist, backups, and env files. The Dockerfile copies only `Cargo.toml`, `Cargo.lock`, `crates/`, `server/api/`, and `migrations/` (migrations are embedded by `sqlx::migrate!("../../migrations")`).
+- Runtime image has `ca-certificates` (outbound TLS) and `curl` (healthcheck), runs as non-root UID/GID `10001`, exposes `8080`, and starts `/usr/local/bin/vimto-api`.
+- Compose runs it with no published ports, read-only root filesystem with `/tmp` tmpfs, `cap_drop: ALL`, and `no-new-privileges`.
+- Plain Docker layer caching is used (no cargo-chef): dependency compilation reruns when copied sources change. If a future workspace member lives outside `crates/`, `server/api/`, or `migrations/`, update the `COPY` lines.
+- The full `docker build` was **not** run locally (slow release build); only `docker build --check` was run. See [Not verified locally](#not-verified-locally).
+
+---
+
+## TURN (built-in LiveKit server)
+
+Decision: use LiveKit's built-in TURN capability; there is **no separate coturn service**.
+
+Current configuration in `infrastructure/livekit/livekit.yaml`:
+
+```yaml
+turn:
+  enabled: true
+  domain: turn.example.com   # replace with turn.<domain>
+  udp_port: 3478
+  tls_port: 0                # TURN/TLS intentionally disabled
+```
+
+- **TURN over UDP + STUN is enabled** on `udp_port: 3478`, published as `3478:3478/udp` in `docker-compose.prod.yml`. Open `3478/udp` on the VPS firewall. This provides relay over UDP and STUN on the same port; clients still need UDP access.
+- **TURN/TLS is not enabled in this template.** LiveKit v1.14.1 always advertises TURN/TLS to clients as `turns:<turn.domain>:443` whenever `turn.tls_port > 0`, regardless of the configured listener port (`pkg/service/roommanager.go`). Stock Caddy (`caddy:2.11.9-alpine`) in this repository owns TCP 443 for HTTPS/WSS and does not include a layer-4 SNI router, so setting `tls_port: 5349` here would advertise port 443 that nothing serves for TURN. That is why `tls_port` is `0` and port `5349` is not published.
+
+### Enabling TURN/TLS later (recommended path)
+
+Users behind networks that block UDP need TURN/TLS on TCP 443. The current upstream LiveKit VM deployment docs (checked Dec 2026) recommend terminating/proxying TURN/TLS on 443 via Caddy built with layer-4/SNI support; LiveKit's official generator uses a custom `livekit/caddyl4` Caddy image with `caddy-l4` and a Caddy YAML config. It can also issue the TURN domain certificate automatically. The trade-off is that stock `caddy:2.11.9-alpine` and the `Caddyfile` in this repo cannot do SNI routing on 443.
+
+If you need TURN/TLS, the manual steps are:
+
+1. Create DNS `turn.<domain>` pointing at the VPS; keep TCP 443 open (already required) and `3478/udp`.
+2. Replace/augment the stock Caddy front with a layer-4 SNI router on TCP 443 that sends `turn.<domain>` to LiveKit's TURN/TLS listener while still serving `api.<domain>` and `livekit.<domain>` HTTPS/WSS. LiveKit's generated `livekit/caddyl4` deployment is the reference; certificate issuance for the TURN domain must work there.
+3. In `livekit.yaml`, set `turn.tls_port: 5349` and either:
+   - mount a certificate/key for `turn.<domain>` at `/etc/livekit/certs/fullchain.pem` and `/etc/livekit/certs/privkey.pem` (add a `./livekit/certs:/etc/livekit/certs:ro` volume in Compose) and set `turn.cert_file` / `turn.key_file`; or
+   - set `turn.external_tls: true` if the layer-4 proxy terminates TLS and forwards plaintext TURN to port 5349. When a proxy hides client addresses, review LiveKit's `turn.proxy_protocol` / `turn.proxy_protocol_trusted_cidrs` settings in its sample config.
+4. Use a certificate that matches the TURN domain; LiveKit's TURN/TLS listener requires valid cert/key files (or external TLS) when `tls_port > 0`.
+5. Verify from a network that blocks UDP; do not assume it works from the same LAN.
+
+No certs are committed to the repo; `infrastructure/livekit/certs/` is gitignored and not created until needed.
+
+### Host-networking alternative
+
+LiveKit's Docker guidance often recommends `network_mode: host` to avoid Docker bridge/NAT issues with WebRTC candidates. Host networking simplifies port exposure (7880, 7881, 50000-50100/udp, 3478/udp bind directly on the host), but on a single public IP it **still cannot share TCP 443** between Caddy HTTPS/WSS and LiveKit TURN/TLS without a layer-4 SNI router. This stack keeps bridge networking with explicit port mappings (per project architecture); if switching to host networking later, update all service addresses in Caddyfile/Compose (e.g. `127.0.0.1:7880`) and re-check the firewall.
+
+LiveKit does not need Redis for a single node (current template has none). Redis becomes necessary only when running multiple LiveKit nodes; no Redis service is planned for single-VPS v1.
+
+---
+
+## Backups and restore
+
+### Backup sidecar
+
+Service `backup` in `docker-compose.prod.yml`:
+
+- Image `postgres:17-alpine`, entrypoint `["/bin/sh", "/usr/local/bin/backup-postgres.sh"]`, command `["--loop"]`.
+- Runs a backup immediately on startup, then sleeps `BACKUP_INTERVAL_SECONDS` (default `86400`) between runs. It retries after a failed run and logs failures.
+- Connection uses libpq env vars `PGHOST=postgres`, `PGPORT=5432`, `PGDATABASE=vimto`, `PGUSER=vimto`, `PGPASSWORD` from `POSTGRES_PASSWORD` (no credentials on the command line and none stored in the script).
+- Each dump is a compressed custom-format `pg_dump` (`--format=custom --compress=6 --no-owner --no-privileges`), written atomically to `/backups/vimto-YYYYMMDDTHHMMSSZ.dump`. The host bind mount is `infrastructure/backups/` (gitignored). Files are created with `umask 077` (mode `0600`).
+- Retention removes `vimto-*.dump` files older than `BACKUP_RETENTION_DAYS` days after each successful backup (default `14`; approximate calendar-day `find -mtime` semantics). `BACKUP_RETENTION_DAYS` must be a positive integer.
+- No public ports; it only talks to `postgres` over the private Compose network.
+- **Offsite copy hook (optional):** set `BACKUP_REMOTE` (e.g. `s3:my-bucket/vimto-backups`) and the script will run `rclone copy <dump> <BACKUP_REMOTE>` after a successful local dump. The stock `postgres:17-alpine` image does **not** include `rclone`; if `BACKUP_REMOTE` is set without `rclone`, the script logs a warning and still keeps the local dump. To use the hook automatically, build a custom backup image adding `rclone` plus a mounted `rclone.conf`; alternatively, copy from the host with a separate cron/systemd timer:
+
+  ```bash
+  rclone copy infrastructure/backups "$BACKUP_REMOTE" --include 'vimto-*.dump'
+  ```
+
+  Offsite copying is not automated in this repository, and backups are unencrypted at the dump level (rely on host/remote encryption or `age`/GPG as a future hardening step).
+
+### Manual backup
+
+```bash
+# from repo root on the VPS (or WSL/Git Bash with Docker); stack must be running
+sh scripts/backup-postgres.sh
+```
+
+The host wrapper runs `docker compose ... run --rm --no-deps backup --once` using `COMPOSE_FILE` (default `infrastructure/docker-compose.prod.yml`) and `ENV_FILE` (default `.env`). You can also trigger a backup inside the running sidecar:
+
+```bash
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml exec -T backup /bin/sh /usr/local/bin/backup-postgres.sh --once
+```
+
+### Restore drill (run after deployment and before relying on backups)
+
+`scripts/restore-postgres.sh` restores a custom-format dump through the Compose `postgres` service using `pg_restore --clean --if-exists --no-owner --no-privileges --exit-on-error --single-transaction`. It uses the container's `POSTGRES_PASSWORD`; no DB password is passed on the host command line.
+
+1. **Take a fresh backup** and note the filename:
+
+   ```bash
+   sh scripts/backup-postgres.sh
+   ls -lh infrastructure/backups/
+   ```
+
+2. **Restore into a scratch database** (never overwrite `vimto` for a drill). `RESTORE_CREATE_DB=1` creates the target database if missing:
+
+   ```bash
+   RESTORE_DB=vimto_restore RESTORE_CREATE_DB=1 \
+     sh scripts/restore-postgres.sh infrastructure/backups/vimto-<timestamp>.dump --yes
+   ```
+
+3. **Verify schema, migrations, and row counts** in the scratch DB:
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml exec -T postgres \
+     sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d vimto_restore \
+       -c "\dt" \
+       -c "SELECT version, description, success FROM _sqlx_migrations ORDER BY version;" \
+       -c "SELECT count(*) AS users FROM users;"'
+   ```
+
+   Confirm the expected tables exist (for example `users`, `communities`, `channels`, `messages`, and call/voice tables once Phase 6 migrations exist), all `_sqlx_migrations` rows have `success = t`, and row counts look sane. Record the drill date/result in ops notes.
+
+4. **Drop the scratch database**:
+
+   ```bash
+   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml exec -T postgres \
+     sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" dropdb -h 127.0.0.1 -U "$POSTGRES_USER" --if-exists vimto_restore'
+   ```
+
+### Full production recovery from a backup (disaster only)
+
+Stop writers first. The example drops and recreates the `vimto` database so objects added after the dump do not linger; this is destructive, so confirm the dump file first.
+
+```bash
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml stop caddy api backup
+
+# Recreate an empty database owned by vimto (API is stopped, --force closes stragglers)
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml exec -T postgres \
+  sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" dropdb -h 127.0.0.1 -U "$POSTGRES_USER" --if-exists --force vimto && PGPASSWORD="$POSTGRES_PASSWORD" createdb -h 127.0.0.1 -U "$POSTGRES_USER" vimto'
+
+sh scripts/restore-postgres.sh infrastructure/backups/vimto-<timestamp>.dump --yes
+
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml up -d --build
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml ps
+docker compose --env-file .env -f infrastructure/docker-compose.prod.yml logs --tail 100 api backup
+```
+
+The restored dump already contains `_sqlx_migrations`, so API startup should find no pending migrations; check API logs and `/healthz`/`/readyz` through the public API domain.
+
+If the PostgreSQL **volume itself** is lost/corrupt, after confirming a backup exists: stop the stack (`down`), remove the Compose volume (`vimto_postgres-data`), start `postgres` fresh with the same env, run the restore above, then start the remaining services. Removing a volume is irreversible.
+
+---
+
+## Environment variable notes (for `docs/` and `.env.example`)
+
+Owned by the lead/docs teammate; listed here for coordination.
+
+- **Dev `.env.example` additions (Phase 6):**
+  - `LIVEKIT_URL=ws://127.0.0.1:7880`
+  - `LIVEKIT_API_KEY=devkey`
+  - `LIVEKIT_API_SECRET=vimto_dev_livekit_secret_0123456789abcdef`
+  These match `infrastructure/livekit/livekit.dev.yaml` and the dev API's reference values. Prod compose already expects `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` from root `.env`.
+- **Production-only root `.env` additions (do not bake into dev `.env.example` values):**
+  - Required by prod Compose/Caddy: `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`
+  - Required by prod API/LiveKit (already named above): `VIMTO_JWT_SECRET`, `VIMTO_REGISTRATION_CODE`, `VIMTO_CORS_ORIGINS` (explicit in production), `LIVEKIT_URL=wss://livekit.<domain>`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+  - Optional prod: `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_REMOTE`, `RUST_LOG`, TTL overrides (`VIMTO_ACCESS_TOKEN_TTL_SECS`, `VIMTO_REFRESH_TOKEN_TTL_DAYS`, `VIMTO_WS_TICKET_TTL_SECS`, `VIMTO_PRESENCE_GRACE_SECS`)
+  - Script-only: `COMPOSE_FILE`, `ENV_FILE`, `RESTORE_DB`, `RESTORE_CREATE_DB`
+- `VIMTO_HOST=0.0.0.0` and `VIMTO_PORT=8080` are set by `docker-compose.prod.yml` for the API container.
+- `POSTGRES_PASSWORD` in prod must match the password in `DATABASE_URL`, whose host must be `postgres` inside Compose. Dev uses `127.0.0.1`.
+
+---
+
+## Manual follow-ups & known limitations
+
+- **Not deployed / not verified on a real VPS** (see next section).
+- **Client IP behind Caddy:** the API rate limiter currently keys by TCP peer address. Behind Caddy, every client appears as the Caddy container IP, so per-IP limits become shared/global until the backend trusts `X-Forwarded-For`/`Forwarded` from known proxies. Caddy sends forwarding headers by default; Caddy's global `servers { trusted_proxies ... / client_ip_headers ... }` options are future hooks, and the backend does not consume them yet. Do not treat current rate limiting as per-client in production until Phase 8 hardening addresses this.
+- **TURN/TLS is disabled** (`turn.tls_port: 0`): only TURN/UDP + STUN on `3478/udp` is enabled. UDP-blocked networks need the layer-4 setup described under [TURN](#turn-built-in-livekit-server).
+- **Database maintenance/pruning job:** expired refresh tokens (and any other retention cleanup) are not pruned automatically; `refresh_tokens_expires_at_idx` exists, but no scheduled SQL pruning job is configured. Backup dump retention **is** handled by the backup sidecar.
+- **Offsite backups** are not automated by default; the rclone hook needs a custom image or a host-side timer. Test the restore drill before relying on any backup.
+- **No host provisioning/IaC:** OS hardening, Docker installation, firewall rules, DNS, and TLS/ACME issuance are manual. There is no Terraform/Ansible, no Caddy admin hardening beyond defaults, and no log shipping/monitoring stack.
+- **Single-node assumptions:** no Redis, no multi-node LiveKit clustering, no horizontal scaling. In-memory rate limits/presence/tickets require Redis/backing services when scaling.
+- **Postgres tuning is minimal:** `shm_size: 256mb` and default `postgres:17-alpine` settings; tune for the VPS RAM if needed. No automatic major-version upgrades. Named volumes (`vimto_postgres-data`, `vimto_caddy-data`) are not automatically backed up (only logical DB dumps).
+- **Caddy has no healthcheck** and waits for API health on start. If the API fails to become healthy, Caddy stays down with it; check API logs first.
+- **STUN external-IP detection** can fail or select the wrong address on unusual NAT setups; use `rtc.node_ip` override if needed. Logs from a local Docker check showed STUN discovering a public IP while self-ping validation timed out (normal on some networks); on a real VPS with a routable public IP this must be verified with actual clients.
+- **No static frontend hosting** in Caddy; clients are the Tauri desktop app/Android build talking to `api.<domain>` and `wss://livekit.<domain>`.
+
+---
+
+## Validation performed locally (Dec 2026)
+
+These checks were run on the Windows dev host (Docker 29.7.2 / Compose v5.5.0) without deploying to a VPS:
+
+- `docker compose --env-file .env.example -f infrastructure/docker-compose.yml config` — **passed**; dev project `vimto-dev` renders Postgres + LiveKit (`v1.14.1`) with expected ports, mounts, healthchecks.
+- `docker compose --env-file <temporary placeholder env> -f infrastructure/docker-compose.prod.yml config` — **passed** (`--quiet` exit 0); rendered `vimto` project with all five services, internal-only API/Postgres, published Caddy/LiveKit ports, volumes, healthchecks, logging options, and `LIVEKIT_KEYS` as a quoted `"key: secret"` string. The temporary env file lived outside the repository and was deleted. Running prod `config` with the current `.env.example` alone is expected to fail fast because it does not yet contain production-only `LIVEKIT_*`, `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`, `VIMTO_JWT_SECRET`, or `VIMTO_REGISTRATION_CODE`.
+- **Dev LiveKit container test:** `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --no-deps livekit` pulled `livekit/livekit-server:v1.14.1`, started, logged `starting LiveKit server` / `rtc.portTCP: 7881` / `rtc.portICERange: [50000, 50100]`, served `OK` on `http://127.0.0.1:7880/`, and reported Docker health `healthy`. Only the dev LiveKit container was touched; dev Postgres and host API/Vite processes were left running. LiveKit was removed after testing.
+- **Production LiveKit template schema check:** started a temporary disposable `livekit/livekit-server:v1.14.1` container with the prod `livekit.yaml` copied to a temp file with the documented webhook `api_key`/URL placeholders replaced and a test `LIVEKIT_KEYS`. Logs reached `Starting TURN server ... turn.portUDP: 3478` and `starting LiveKit server` (`portHttp: 7880`, `rtc.portTCP: 7881`, range `[50000, 50100]`), then the container was force-removed. With the unedited placeholder webhook key, LiveKit logs `api_key is required to use webhooks`; edit the placeholder as documented.
+- **Caddyfile:** `caddy fmt` and `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` using `caddy:2.11.9-alpine` with placeholder env values — **valid configuration**, no formatting warnings.
+- **Shell scripts:** `sh -n scripts/backup-postgres.sh` and `sh -n scripts/restore-postgres.sh` inside `postgres:17-alpine`, plus Git Bash `bash -n` — **passed**.
+- **API Dockerfile:** `docker build --check -f infrastructure/docker/api.Dockerfile .` — **passed, no warnings**. The base image references resolved (`rust:1.98.1-bookworm`, `debian:bookworm-slim`). A full `docker build` / image run was **skipped** (slow release compile).
+
+### Not verified locally
+
+- Actual VPS provisioning, deployment, or uptime; no real VPS was touched.
+- Real DNS, firewall rules, ACME/TLS certificate issuance/renewal, and real domain HTTPS/WSS.
+- Real WebRTC audio, microphone permissions, Android/media devices, or media/UDP/TURN paths across real NATs/firewalls; only `/` health and config startup were checked.
+- TURN/TLS on 443 (intentionally disabled) and the layer-4 SNI setup.
+- Full `docker build` of the API image and running the built `vimto-api` container (read-only rootfs, non-root, healthcheck, LiveKit client env wiring).
+- Production Compose stack startup, container-to-container connectivity, Caddy→API/LiveKit WebSocket proxying, and LiveKit webhook delivery/signature verification.
+- Backup sidecar daily loop, retention, offsite `rclone` hook, `scripts/backup-postgres.sh` one-off host wrapper, and `scripts/restore-postgres.sh` end-to-end restore (scripts were syntax-checked only; no production restore drill has been run).
+- STUN external-IP detection on a real public-IP VPS.

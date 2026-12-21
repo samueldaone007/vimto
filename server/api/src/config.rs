@@ -5,7 +5,12 @@
 //! keeps [`Config::from_env`] a thin wrapper and makes every parsing rule
 //! unit-testable without mutating global process state.
 
-use std::{fmt, net::IpAddr, net::SocketAddr, str::FromStr};
+use std::{
+    fmt,
+    net::{IpAddr, SocketAddr},
+    str::FromStr,
+    time::Duration,
+};
 
 use axum::http::HeaderValue;
 use thiserror::Error;
@@ -30,6 +35,18 @@ pub const JWT_SECRET_ENV: &str = "VIMTO_JWT_SECRET";
 pub const ACCESS_TOKEN_TTL_SECS_ENV: &str = "VIMTO_ACCESS_TOKEN_TTL_SECS";
 /// Environment variable overriding the refresh-token TTL (days).
 pub const REFRESH_TOKEN_TTL_DAYS_ENV: &str = "VIMTO_REFRESH_TOKEN_TTL_DAYS";
+/// Environment variable overriding the WebSocket ticket TTL (seconds).
+pub const WS_TICKET_TTL_SECS_ENV: &str = "VIMTO_WS_TICKET_TTL_SECS";
+/// Environment variable overriding the presence offline grace window (seconds).
+pub const PRESENCE_GRACE_SECS_ENV: &str = "VIMTO_PRESENCE_GRACE_SECS";
+/// Environment variable holding the public LiveKit URL (`ws://` or `wss://`).
+pub const LIVEKIT_URL_ENV: &str = "LIVEKIT_URL";
+/// Environment variable holding the LiveKit API key.
+pub const LIVEKIT_API_KEY_ENV: &str = "LIVEKIT_API_KEY";
+/// Environment variable holding the LiveKit API secret.
+pub const LIVEKIT_API_SECRET_ENV: &str = "LIVEKIT_API_SECRET";
+/// Environment variable overriding the LiveKit join-token TTL (seconds).
+pub const VOICE_TOKEN_TTL_SECS_ENV: &str = "VIMTO_VOICE_TOKEN_TTL_SECS";
 
 /// Default bind address (loopback only).
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -50,6 +67,33 @@ pub const DEFAULT_REFRESH_TOKEN_TTL_DAYS: u64 = 30;
 pub const MAX_REFRESH_TOKEN_TTL_DAYS: u64 = 365;
 /// Minimum accepted HS256 signing-secret length in bytes.
 pub const MIN_JWT_SECRET_BYTES: usize = 32;
+/// Default WebSocket ticket lifetime (seconds).
+pub const DEFAULT_WS_TICKET_TTL_SECS: u64 = 60;
+/// Minimum WebSocket ticket lifetime (seconds).
+pub const MIN_WS_TICKET_TTL_SECS: u64 = 5;
+/// Maximum WebSocket ticket lifetime (seconds).
+pub const MAX_WS_TICKET_TTL_SECS: u64 = 300;
+/// Default presence offline grace window (seconds).
+pub const DEFAULT_PRESENCE_GRACE_SECS: u64 = 30;
+/// Minimum presence grace window (seconds).
+pub const MIN_PRESENCE_GRACE_SECS: u64 = 1;
+/// Maximum presence grace window (seconds).
+pub const MAX_PRESENCE_GRACE_SECS: u64 = 300;
+/// Default server WebSocket ping interval.
+pub const DEFAULT_WS_PING_INTERVAL: Duration = Duration::from_secs(25);
+/// Default time without any inbound frame before a WebSocket is closed.
+pub const DEFAULT_WS_PONG_TIMEOUT: Duration = Duration::from_secs(75);
+/// Default coalescing window per `(user_id, channel_id)` for `typing.start`
+/// broadcasts (internal, test-overridable; no environment variable).
+pub const DEFAULT_TYPING_COALESCE_WINDOW: Duration = Duration::from_secs(3);
+/// Default LiveKit join-token lifetime (seconds).
+pub const DEFAULT_VOICE_TOKEN_TTL_SECS: u64 = 600;
+/// Minimum LiveKit join-token lifetime (seconds).
+pub const MIN_VOICE_TOKEN_TTL_SECS: u64 = 30;
+/// Maximum LiveKit join-token lifetime (seconds).
+pub const MAX_VOICE_TOKEN_TTL_SECS: u64 = 3600;
+/// Minimum accepted LiveKit API secret length in bytes.
+pub const MIN_LIVEKIT_API_SECRET_BYTES: usize = 32;
 
 /// Runtime environment the server is running in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -125,6 +169,32 @@ pub enum ConfigError {
         "VIMTO_REFRESH_TOKEN_TTL_DAYS must be an integer between 1 and {MAX_REFRESH_TOKEN_TTL_DAYS}, got {0:?}"
     )]
     InvalidRefreshTokenTtl(String),
+    /// `VIMTO_WS_TICKET_TTL_SECS` is not an integer in `5..=300`.
+    #[error(
+        "VIMTO_WS_TICKET_TTL_SECS must be an integer between {MIN_WS_TICKET_TTL_SECS} and {MAX_WS_TICKET_TTL_SECS}, got {0:?}"
+    )]
+    InvalidWsTicketTtl(String),
+    /// `VIMTO_PRESENCE_GRACE_SECS` is not an integer in `1..=300`.
+    #[error(
+        "VIMTO_PRESENCE_GRACE_SECS must be an integer between {MIN_PRESENCE_GRACE_SECS} and {MAX_PRESENCE_GRACE_SECS}, got {0:?}"
+    )]
+    InvalidPresenceGrace(String),
+    /// `LIVEKIT_URL` is missing, blank, or not a `ws://`/`wss://` URL with a host.
+    #[error("LIVEKIT_URL must be set to a ws:// or wss:// URL with a host, got {0:?}")]
+    InvalidLivekitUrl(String),
+    /// `LIVEKIT_API_KEY` is missing or blank.
+    #[error("LIVEKIT_API_KEY must be set and must not be empty")]
+    MissingLivekitApiKey,
+    /// `LIVEKIT_API_SECRET` is missing, blank, or shorter than 32 bytes.
+    #[error(
+        "LIVEKIT_API_SECRET must be set and at least {MIN_LIVEKIT_API_SECRET_BYTES} characters long"
+    )]
+    InvalidLivekitApiSecret,
+    /// `VIMTO_VOICE_TOKEN_TTL_SECS` is not an integer in `30..=3600`.
+    #[error(
+        "VIMTO_VOICE_TOKEN_TTL_SECS must be an integer between {MIN_VOICE_TOKEN_TTL_SECS} and {MAX_VOICE_TOKEN_TTL_SECS}, got {0:?}"
+    )]
+    InvalidVoiceTokenTtl(String),
 }
 
 /// Validated server configuration.
@@ -148,6 +218,28 @@ pub struct Config {
     pub access_token_ttl_secs: u64,
     /// Refresh-token lifetime in days.
     pub refresh_token_ttl_days: u64,
+    /// WebSocket ticket lifetime.
+    pub ws_ticket_ttl: Duration,
+    /// Presence offline grace window after the last connection drops.
+    pub presence_grace: Duration,
+    /// Server-to-client WebSocket ping interval (internal / test override).
+    pub ws_ping_interval: Duration,
+    /// Inbound-frame timeout before a WebSocket is considered dead (internal
+    /// / test override).
+    pub ws_pong_timeout: Duration,
+    /// Minimum interval between broadcast `typing.started` events for the
+    /// same `(user_id, channel_id)` (internal / test override, default 3 s).
+    pub typing_coalesce_window: Duration,
+    /// Public LiveKit signalling URL returned to clients (`ws://` or
+    /// `wss://`).
+    pub livekit_url: String,
+    /// LiveKit API key (token `iss` and webhook issuer check).
+    pub livekit_api_key: String,
+    /// LiveKit API secret (HS256 signing key for join tokens and webhook JWT
+    /// verification; never logged or returned).
+    pub livekit_api_secret: String,
+    /// LiveKit join-token lifetime in seconds.
+    pub voice_token_ttl_secs: u64,
     /// Rate-limit rules for the auth routes.
     pub rate_limits: RateLimits,
 }
@@ -164,6 +256,15 @@ impl fmt::Debug for Config {
             .field("jwt_secret", &"[redacted]")
             .field("access_token_ttl_secs", &self.access_token_ttl_secs)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
+            .field("ws_ticket_ttl", &self.ws_ticket_ttl)
+            .field("presence_grace", &self.presence_grace)
+            .field("ws_ping_interval", &self.ws_ping_interval)
+            .field("ws_pong_timeout", &self.ws_pong_timeout)
+            .field("typing_coalesce_window", &self.typing_coalesce_window)
+            .field("livekit_url", &self.livekit_url)
+            .field("livekit_api_key", &self.livekit_api_key)
+            .field("livekit_api_secret", &"[redacted]")
+            .field("voice_token_ttl_secs", &self.voice_token_ttl_secs)
             .field("rate_limits", &self.rate_limits)
             .finish()
     }
@@ -233,6 +334,7 @@ impl Config {
         let access_token_ttl_secs = parse_bounded_u64(
             lookup(ACCESS_TOKEN_TTL_SECS_ENV),
             DEFAULT_ACCESS_TOKEN_TTL_SECS,
+            1,
             MAX_ACCESS_TOKEN_TTL_SECS,
         )
         .map_err(ConfigError::InvalidAccessTokenTtl)?;
@@ -240,9 +342,51 @@ impl Config {
         let refresh_token_ttl_days = parse_bounded_u64(
             lookup(REFRESH_TOKEN_TTL_DAYS_ENV),
             DEFAULT_REFRESH_TOKEN_TTL_DAYS,
+            1,
             MAX_REFRESH_TOKEN_TTL_DAYS,
         )
         .map_err(ConfigError::InvalidRefreshTokenTtl)?;
+
+        let ws_ticket_ttl_secs = parse_bounded_u64(
+            lookup(WS_TICKET_TTL_SECS_ENV),
+            DEFAULT_WS_TICKET_TTL_SECS,
+            MIN_WS_TICKET_TTL_SECS,
+            MAX_WS_TICKET_TTL_SECS,
+        )
+        .map_err(ConfigError::InvalidWsTicketTtl)?;
+
+        let presence_grace_secs = parse_bounded_u64(
+            lookup(PRESENCE_GRACE_SECS_ENV),
+            DEFAULT_PRESENCE_GRACE_SECS,
+            MIN_PRESENCE_GRACE_SECS,
+            MAX_PRESENCE_GRACE_SECS,
+        )
+        .map_err(ConfigError::InvalidPresenceGrace)?;
+
+        let livekit_url_raw = lookup(LIVEKIT_URL_ENV)
+            .map(|value| value.trim().to_owned())
+            .unwrap_or_default();
+        let livekit_url = validate_livekit_url(&livekit_url_raw)?;
+
+        let livekit_api_key = lookup(LIVEKIT_API_KEY_ENV)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty())
+            .ok_or(ConfigError::MissingLivekitApiKey)?;
+
+        let livekit_api_secret = lookup(LIVEKIT_API_SECRET_ENV)
+            .filter(|value| !value.trim().is_empty())
+            .ok_or(ConfigError::InvalidLivekitApiSecret)?;
+        if livekit_api_secret.len() < MIN_LIVEKIT_API_SECRET_BYTES {
+            return Err(ConfigError::InvalidLivekitApiSecret);
+        }
+
+        let voice_token_ttl_secs = parse_bounded_u64(
+            lookup(VOICE_TOKEN_TTL_SECS_ENV),
+            DEFAULT_VOICE_TOKEN_TTL_SECS,
+            MIN_VOICE_TOKEN_TTL_SECS,
+            MAX_VOICE_TOKEN_TTL_SECS,
+        )
+        .map_err(ConfigError::InvalidVoiceTokenTtl)?;
 
         Ok(Self {
             host,
@@ -254,6 +398,15 @@ impl Config {
             jwt_secret,
             access_token_ttl_secs,
             refresh_token_ttl_days,
+            ws_ticket_ttl: Duration::from_secs(ws_ticket_ttl_secs),
+            presence_grace: Duration::from_secs(presence_grace_secs),
+            ws_ping_interval: DEFAULT_WS_PING_INTERVAL,
+            ws_pong_timeout: DEFAULT_WS_PONG_TIMEOUT,
+            typing_coalesce_window: DEFAULT_TYPING_COALESCE_WINDOW,
+            livekit_url,
+            livekit_api_key,
+            livekit_api_secret,
+            voice_token_ttl_secs,
             rate_limits: RateLimits::default(),
         })
     }
@@ -264,6 +417,26 @@ impl Config {
     }
 }
 
+/// Validate the public LiveKit URL: non-empty, absolute `ws://` or `wss://`
+/// URL with a host. Returns the trimmed original string.
+fn validate_livekit_url(raw: &str) -> Result<String, ConfigError> {
+    if raw.is_empty() || raw.chars().any(|ch| ch.is_whitespace() || ch.is_control()) {
+        return Err(ConfigError::InvalidLivekitUrl(raw.to_owned()));
+    }
+    let Some((_, rest)) = raw.split_once("://") else {
+        return Err(ConfigError::InvalidLivekitUrl(raw.to_owned()));
+    };
+    if rest.is_empty() || rest.starts_with('/') {
+        return Err(ConfigError::InvalidLivekitUrl(raw.to_owned()));
+    }
+    let parsed =
+        url::Url::parse(raw).map_err(|_| ConfigError::InvalidLivekitUrl(raw.to_owned()))?;
+    if !matches!(parsed.scheme(), "ws" | "wss") || parsed.host_str().is_none() {
+        return Err(ConfigError::InvalidLivekitUrl(raw.to_owned()));
+    }
+    Ok(raw.to_owned())
+}
+
 /// Treat unset or whitespace-only values as absent and apply the default.
 fn value_or_default(value: Option<String>, default: &str) -> String {
     match value {
@@ -272,14 +445,19 @@ fn value_or_default(value: Option<String>, default: &str) -> String {
     }
 }
 
-/// Parse an optional integer setting in `1..=max`, returning `raw` in the
+/// Parse an optional integer setting in `min..=max`, returning `raw` in the
 /// error when the value is not an integer in that range.
-fn parse_bounded_u64(value: Option<String>, default: u64, max: u64) -> Result<u64, String> {
+fn parse_bounded_u64(
+    value: Option<String>,
+    default: u64,
+    min: u64,
+    max: u64,
+) -> Result<u64, String> {
     let Some(raw) = value.filter(|value| !value.trim().is_empty()) else {
         return Ok(default);
     };
     match raw.trim().parse::<u64>() {
-        Ok(parsed) if (1..=max).contains(&parsed) => Ok(parsed),
+        Ok(parsed) if (min..=max).contains(&parsed) => Ok(parsed),
         _ => Err(raw),
     }
 }
@@ -338,13 +516,19 @@ mod tests {
     use crate::rate_limit::RateLimitConfig;
 
     const TEST_JWT_SECRET: &str = "0123456789abcdef0123456789abcdef";
+    const TEST_LIVEKIT_URL: &str = "ws://127.0.0.1:7880";
+    const TEST_LIVEKIT_API_KEY: &str = "devkey";
+    const TEST_LIVEKIT_API_SECRET: &str = "vimto_dev_livekit_secret_0123456789abcdef";
 
-    /// Base lookup providing the two required auth secrets; individual tests
-    /// pass `DATABASE_URL` and any overrides.
+    /// Base lookup providing the two required auth secrets and the LiveKit
+    /// configuration; individual tests pass `DATABASE_URL` and any overrides.
     fn lookup_from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let mut map: HashMap<String, String> = [
             (REGISTRATION_CODE_ENV, "test-invite-code"),
             (JWT_SECRET_ENV, TEST_JWT_SECRET),
+            (LIVEKIT_URL_ENV, TEST_LIVEKIT_URL),
+            (LIVEKIT_API_KEY_ENV, TEST_LIVEKIT_API_KEY),
+            (LIVEKIT_API_SECRET_ENV, TEST_LIVEKIT_API_SECRET),
         ]
         .into_iter()
         .map(|(key, value)| (key.to_owned(), value.to_owned()))
@@ -382,6 +566,15 @@ mod tests {
         assert_eq!(config.jwt_secret, TEST_JWT_SECRET);
         assert_eq!(config.access_token_ttl_secs, 900);
         assert_eq!(config.refresh_token_ttl_days, 30);
+        assert_eq!(config.ws_ticket_ttl, Duration::from_secs(60));
+        assert_eq!(config.presence_grace, Duration::from_secs(30));
+        assert_eq!(config.ws_ping_interval, Duration::from_secs(25));
+        assert_eq!(config.ws_pong_timeout, Duration::from_secs(75));
+        assert_eq!(config.typing_coalesce_window, Duration::from_secs(3));
+        assert_eq!(config.livekit_url, TEST_LIVEKIT_URL);
+        assert_eq!(config.livekit_api_key, TEST_LIVEKIT_API_KEY);
+        assert_eq!(config.livekit_api_secret, TEST_LIVEKIT_API_SECRET);
+        assert_eq!(config.voice_token_ttl_secs, 600);
         assert_eq!(config.rate_limits, RateLimits::default());
         assert_eq!(
             config.socket_addr(),
@@ -502,6 +695,174 @@ mod tests {
     }
 
     #[test]
+    fn ws_ticket_ttl_and_presence_grace_overrides_and_bounds() {
+        let config = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (WS_TICKET_TTL_SECS_ENV, "5"),
+            (PRESENCE_GRACE_SECS_ENV, "1"),
+        ]))
+        .expect("min overrides accepted");
+        assert_eq!(config.ws_ticket_ttl, Duration::from_secs(5));
+        assert_eq!(config.presence_grace, Duration::from_secs(1));
+
+        let config = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (WS_TICKET_TTL_SECS_ENV, "300"),
+            (PRESENCE_GRACE_SECS_ENV, "300"),
+        ]))
+        .expect("max overrides accepted");
+        assert_eq!(config.ws_ticket_ttl, Duration::from_secs(300));
+        assert_eq!(config.presence_grace, Duration::from_secs(300));
+
+        for bad in ["0", "4", "301", "-1", "abc", "1.5"] {
+            let error = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (WS_TICKET_TTL_SECS_ENV, bad),
+            ]))
+            .expect_err("bad ws ticket ttl");
+            assert_eq!(error, ConfigError::InvalidWsTicketTtl(bad.to_owned()));
+            assert!(
+                error.to_string().contains("between 5 and 300"),
+                "clear bounds message expected, got {error}"
+            );
+        }
+        for bad in ["0", "301", "-1", "abc", "1.5"] {
+            let error = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (PRESENCE_GRACE_SECS_ENV, bad),
+            ]))
+            .expect_err("bad presence grace");
+            assert_eq!(error, ConfigError::InvalidPresenceGrace(bad.to_owned()));
+            assert!(
+                error.to_string().contains("between 1 and 300"),
+                "clear bounds message expected, got {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn livekit_config_is_required_and_validated() {
+        // Valid dev and production-style URLs.
+        for good in [
+            "ws://127.0.0.1:7880",
+            "wss://livekit.example.com",
+            " wss://livekit.example.com/ ",
+        ] {
+            let config = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (LIVEKIT_URL_ENV, good),
+            ]))
+            .unwrap_or_else(|error| panic!("url {good:?} should be valid: {error}"));
+            assert_eq!(config.livekit_url, good.trim());
+        }
+
+        // Missing, blank, wrong scheme, or hostless LiveKit URL.
+        for bad in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("http://127.0.0.1:7880"),
+            Some("https://livekit.example.com"),
+            Some("not-a-url"),
+            Some("ws://"),
+            Some("wss:///path"),
+            Some("ws://livekit example.com"),
+        ] {
+            let lookup = |key: &str| match key {
+                DATABASE_URL_ENV => Some("postgres://localhost/vimto".to_owned()),
+                REGISTRATION_CODE_ENV => Some("test-invite-code".to_owned()),
+                JWT_SECRET_ENV => Some(TEST_JWT_SECRET.to_owned()),
+                LIVEKIT_API_KEY_ENV => Some(TEST_LIVEKIT_API_KEY.to_owned()),
+                LIVEKIT_API_SECRET_ENV => Some(TEST_LIVEKIT_API_SECRET.to_owned()),
+                LIVEKIT_URL_ENV => bad.map(str::to_owned),
+                _ => None,
+            };
+            let error = Config::from_lookup(lookup).expect_err("bad LiveKit URL must fail");
+            assert!(
+                matches!(error, ConfigError::InvalidLivekitUrl(_)),
+                "unexpected error for {bad:?}: {error}"
+            );
+        }
+
+        // Missing/blank API key.
+        for key in [None, Some(""), Some("   ")] {
+            let lookup = |name: &str| match name {
+                DATABASE_URL_ENV => Some("postgres://localhost/vimto".to_owned()),
+                REGISTRATION_CODE_ENV => Some("test-invite-code".to_owned()),
+                JWT_SECRET_ENV => Some(TEST_JWT_SECRET.to_owned()),
+                LIVEKIT_URL_ENV => Some(TEST_LIVEKIT_URL.to_owned()),
+                LIVEKIT_API_SECRET_ENV => Some(TEST_LIVEKIT_API_SECRET.to_owned()),
+                LIVEKIT_API_KEY_ENV => key.map(str::to_owned),
+                _ => None,
+            };
+            assert_eq!(
+                Config::from_lookup(lookup).expect_err("bad API key"),
+                ConfigError::MissingLivekitApiKey
+            );
+        }
+
+        // Missing, blank, or short API secret.
+        for secret in [
+            None,
+            Some(""),
+            Some("   "),
+            Some("too-short"),
+            Some("0123456789abcdef0123456789abcde"),
+        ] {
+            let lookup = |name: &str| match name {
+                DATABASE_URL_ENV => Some("postgres://localhost/vimto".to_owned()),
+                REGISTRATION_CODE_ENV => Some("test-invite-code".to_owned()),
+                JWT_SECRET_ENV => Some(TEST_JWT_SECRET.to_owned()),
+                LIVEKIT_URL_ENV => Some(TEST_LIVEKIT_URL.to_owned()),
+                LIVEKIT_API_KEY_ENV => Some(TEST_LIVEKIT_API_KEY.to_owned()),
+                LIVEKIT_API_SECRET_ENV => secret.map(str::to_owned),
+                _ => None,
+            };
+            assert_eq!(
+                Config::from_lookup(lookup).expect_err("bad API secret"),
+                ConfigError::InvalidLivekitApiSecret,
+                "secret {secret:?} should be rejected"
+            );
+        }
+        // Exactly 32 bytes is accepted.
+        let min = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (LIVEKIT_API_SECRET_ENV, "0123456789abcdef0123456789abcdef"),
+        ]))
+        .expect("32-byte secret valid");
+        assert_eq!(min.livekit_api_secret.len(), 32);
+    }
+
+    #[test]
+    fn voice_token_ttl_overrides_and_bounds() {
+        let min = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (VOICE_TOKEN_TTL_SECS_ENV, "30"),
+        ]))
+        .expect("min ttl");
+        assert_eq!(min.voice_token_ttl_secs, 30);
+        let max = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (VOICE_TOKEN_TTL_SECS_ENV, "3600"),
+        ]))
+        .expect("max ttl");
+        assert_eq!(max.voice_token_ttl_secs, 3600);
+
+        for bad in ["0", "29", "3601", "-1", "abc", "1.5"] {
+            let error = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (VOICE_TOKEN_TTL_SECS_ENV, bad),
+            ]))
+            .expect_err("bad voice ttl");
+            assert_eq!(error, ConfigError::InvalidVoiceTokenTtl(bad.to_owned()));
+            assert!(
+                error.to_string().contains("between 30 and 3600"),
+                "clear bounds message expected, got {error}"
+            );
+        }
+    }
+
+    #[test]
     fn production_requires_explicit_cors_origins_but_development_uses_defaults() {
         // Development keeps the current default allowlist.
         let dev = Config::from_lookup(lookup_from(&[
@@ -559,6 +920,7 @@ mod tests {
         assert!(!debug.contains("supersecret"));
         assert!(!debug.contains(TEST_JWT_SECRET));
         assert!(!debug.contains("test-invite-code"));
+        assert!(!debug.contains(TEST_LIVEKIT_API_SECRET));
         assert!(debug.contains("[redacted]"));
     }
 

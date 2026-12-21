@@ -1,4 +1,5 @@
 import { AuthProvider, useAuth } from './features/auth/AuthProvider';
+import { RealtimeProvider } from './features/realtime/RealtimeProvider';
 import { AuthScreen } from './features/auth/AuthScreen';
 import { RestoreFailedScreen } from './features/auth/RestoreFailedScreen';
 import { SplashScreen } from './features/auth/SplashScreen';
@@ -44,7 +45,9 @@ function AuthGate() {
 export default function App() {
   return (
     <AuthProvider>
-      <AuthGate />
+      <RealtimeProvider>
+        <AuthGate />
+      </RealtimeProvider>
     </AuthProvider>
   );
 }

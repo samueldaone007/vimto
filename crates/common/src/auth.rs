@@ -106,6 +106,25 @@ impl fmt::Debug for TokenResponse {
     }
 }
 
+/// Response body for `POST /v1/auth/ws-ticket`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WsTicketResponse {
+    /// Opaque single-use WebSocket ticket (32 random bytes, base64url no
+    /// padding). Never logged.
+    pub ticket: String,
+    /// Ticket lifetime in seconds.
+    pub expires_in: u64,
+}
+
+impl fmt::Debug for WsTicketResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WsTicketResponse")
+            .field("ticket", &"[redacted]")
+            .field("expires_in", &self.expires_in)
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use chrono::DateTime;
@@ -184,5 +203,25 @@ mod tests {
         assert!(debug.contains("900"));
         assert!(debug.contains("ada"));
         assert!(debug.contains("[redacted]"));
+    }
+
+    #[test]
+    fn ws_ticket_response_debug_redacts_ticket() {
+        let response = WsTicketResponse {
+            ticket: "secret-ws-ticket-value".to_owned(),
+            expires_in: 60,
+        };
+        let debug = format!("{response:?}");
+        assert!(!debug.contains("secret-ws-ticket-value"));
+        assert!(debug.contains("60"));
+        assert!(debug.contains("[redacted]"));
+        let value = serde_json::to_value(&response).expect("serialize");
+        assert_eq!(sorted_keys_of(&value), vec!["expires_in", "ticket"]);
+    }
+
+    fn sorted_keys_of(value: &serde_json::Value) -> Vec<String> {
+        let mut keys: Vec<String> = value.as_object().expect("object").keys().cloned().collect();
+        keys.sort();
+        keys
     }
 }

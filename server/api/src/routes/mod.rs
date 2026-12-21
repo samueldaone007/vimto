@@ -8,7 +8,7 @@ use axum::{
     http::{HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::Response,
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post, put},
 };
 use serde::Serialize;
 use tower_http::{
@@ -20,7 +20,11 @@ use crate::{AppState, config::Config, error::AppError};
 
 pub mod auth;
 pub mod communities;
+pub mod messages;
+pub mod social;
 pub mod users;
+pub mod voice;
+pub mod ws;
 
 /// Maximum accepted request body size (1 MiB).
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
@@ -39,8 +43,30 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/auth/login", post(auth::login))
         .route("/auth/refresh", post(auth::refresh))
         .route("/auth/logout", post(auth::logout))
+        .route("/auth/ws-ticket", post(ws::ws_ticket))
+        .route("/ws", get(ws::ws_handler))
         .route("/users/me", get(users::get_me).patch(users::update_me))
+        .route("/users", get(social::search_users))
         .route("/users/{id}", get(users::get_user))
+        .route("/friends", get(social::list_friends))
+        .route(
+            "/friends/requests",
+            get(social::list_friend_requests).post(social::send_friend_request),
+        )
+        .route(
+            "/friends/requests/{id}/accept",
+            post(social::accept_friend_request),
+        )
+        .route(
+            "/friends/requests/{id}/decline",
+            post(social::decline_friend_request),
+        )
+        .route("/friends/{user_id}", delete(social::remove_friend))
+        .route("/blocks", get(social::list_blocked_users))
+        .route(
+            "/blocks/{user_id}",
+            put(social::block_user).delete(social::unblock_user),
+        )
         .route(
             "/communities",
             get(communities::list_communities).post(communities::create_community),
@@ -69,12 +95,27 @@ pub fn router(state: AppState, config: &Config) -> Router {
             "/channels/{id}",
             patch(communities::update_channel).delete(communities::delete_channel),
         )
+        .route(
+            "/channels/{id}/messages",
+            get(messages::list_messages).post(messages::send_message),
+        )
+        .route("/channels/{id}/read", post(messages::mark_read))
+        .route("/channels/{id}/voice/join", post(voice::join_voice_channel))
+        .route(
+            "/channels/{id}/voice/participants",
+            get(voice::list_voice_participants),
+        )
+        .route(
+            "/messages/{id}",
+            patch(messages::edit_message).delete(messages::delete_message),
+        )
         .fallback(not_found)
         .layer(middleware::from_fn(no_store_cache_control));
 
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
+        .route("/internal/livekit/webhook", post(voice::livekit_webhook))
         .nest("/v1", v1)
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())

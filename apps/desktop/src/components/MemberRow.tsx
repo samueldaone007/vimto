@@ -13,10 +13,14 @@ export type MemberAction = 'promote' | 'demote' | 'transfer' | 'kick';
 
 type ActionHandler = (action: MemberAction, member: CommunityMember) => void;
 
+export type MemberPresence = 'online' | 'offline' | 'unknown';
+
 export interface MemberRowProps {
   member: CommunityMember;
   viewerRole: Role;
   isSelf: boolean;
+  /** Presence from the realtime connection; omitted = not shown. */
+  presence?: MemberPresence;
   onAction: ActionHandler;
 }
 
@@ -75,7 +79,7 @@ function actionsFor(
   return items;
 }
 
-export function MemberRow({ member, viewerRole, isSelf, onAction }: MemberRowProps) {
+export function MemberRow({ member, viewerRole, isSelf, presence, onAction }: MemberRowProps) {
   const items = actionsFor(member, viewerRole, isSelf, onAction);
   const username = member.user.username;
   const actionLabel =
@@ -84,6 +88,15 @@ export function MemberRow({ member, viewerRole, isSelf, onAction }: MemberRowPro
       : isSelf
         ? 'Your role'
         : `Role: ${member.role}`;
+  const presenceLabel =
+    presence === 'online'
+      ? 'Online'
+      : presence === 'offline'
+        ? 'Offline'
+        : presence === 'unknown'
+          ? 'Presence unavailable while offline'
+          : '';
+  const presenceVisible = presence === 'online' ? 'Online' : presence === 'offline' ? 'Offline' : 'Unknown';
 
   return (
     <li className="member-row">
@@ -95,6 +108,18 @@ export function MemberRow({ member, viewerRole, isSelf, onAction }: MemberRowPro
         </span>
         <span className="member-row__username">@{username}</span>
       </div>
+      {presence ? (
+        <span
+          className={`member-presence member-presence--${presence}`}
+          title={presenceLabel}
+          aria-label={presenceLabel}
+        >
+          <span className="member-presence__dot" aria-hidden="true" />
+          <span className="member-presence__label" aria-hidden="true">
+            {presenceVisible}
+          </span>
+        </span>
+      ) : null}
       <RoleBadge role={member.role} />
       {items.length > 0 ? (
         <Menu

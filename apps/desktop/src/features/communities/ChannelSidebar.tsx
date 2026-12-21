@@ -15,6 +15,7 @@ import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { Menu } from '../../components/Menu';
 import { ChannelListSkeleton } from '../../components/Skeleton';
+import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { describeLoadFailure } from '../auth/error-copy';
 import { HealthIndicator } from '../shell/HealthIndicator';
 import { CreateChannelDialog } from './ChannelDialogs';
@@ -30,6 +31,8 @@ export interface ChannelSidebarProps {
   onOpenProfile: () => void;
   onSignOut: () => void;
   onRequestLeave: (community: Community) => void;
+  /** When provided, selecting/creating a channel also returns to the community view. */
+  onActivateChannel?: (channelId: string) => void;
 }
 
 export function ChannelSidebar({
@@ -42,6 +45,7 @@ export function ChannelSidebar({
   onOpenProfile,
   onSignOut,
   onRequestLeave,
+  onActivateChannel,
 }: ChannelSidebarProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -111,8 +115,11 @@ export function ChannelSidebar({
                   channel={channel}
                   index={index + 1}
                   active={channel.id === workspace.selectedChannelId}
+                  unread={channel.kind === 'text' && workspace.isChannelUnread(channel.id)}
                   tabIndex={rowTabIndex(index)}
-                  onSelect={() => workspace.selectChannel(channel.id)}
+                  onSelect={() =>
+                    onActivateChannel ? onActivateChannel(channel.id) : workspace.selectChannel(channel.id)
+                  }
                   onKeyDown={(event) => handleChannelKeyDown(event, index)}
                   buttonRef={(node) => {
                     rowRefs.current[index] = node;
@@ -131,6 +138,7 @@ export function ChannelSidebar({
     const glyph = created.kind === 'text' ? '#' : '~';
     setCreateOpen(false);
     workspace.pushToast('success', `Created ${glyph}${created.name}.`);
+    onActivateChannel?.(created.id);
     return created;
   }
 
@@ -263,6 +271,7 @@ export function ChannelSidebar({
 
       <footer className="ws-colophon">
         <HealthIndicator />
+        <ConnectionStatus />
       </footer>
 
       <CreateChannelDialog

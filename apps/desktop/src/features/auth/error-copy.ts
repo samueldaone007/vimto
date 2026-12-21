@@ -332,3 +332,411 @@ export function describeLoadFailure(error: unknown, subject: LoadSubject): LoadF
     body: 'Something went wrong on our side. Try again.',
   };
 }
+
+// ==========================================================================
+// Phase 3/4 — realtime, message history, sending, editing and tombstones
+// ==========================================================================
+
+export function describeMessagesLoadError(error: unknown): LoadFailureCopy {
+  if (error instanceof ApiError) {
+    if (error.isConnectivityError) {
+      return {
+        tone: 'neutral',
+        overline: 'Offline',
+        title: isOffline() ? "You're offline" : "Can't reach Vimto right now",
+        body: 'Check your connection and try again.',
+      };
+    }
+    if (error.status === 403) {
+      return {
+        tone: 'error',
+        overline: 'No access',
+        title: "You don't have permission to view this channel.",
+        body: 'Ask a community owner or admin for access.',
+      };
+    }
+    if (error.status === 404) {
+      return {
+        tone: 'error',
+        overline: 'Not found',
+        title: 'This channel is no longer available.',
+        body: 'It may have been deleted, or your membership was removed.',
+      };
+    }
+    if (error.status === 400) {
+      return {
+        tone: 'error',
+        overline: 'Not a text channel',
+        title: "This isn't a text channel.",
+        body: error.message || 'Choose a text channel to read messages.',
+      };
+    }
+  }
+  return {
+    tone: 'error',
+    overline: 'Error',
+    title: "We couldn't load messages.",
+    body: 'Something went wrong on our side. Try again.',
+  };
+}
+
+/** Rate-limited send copy with the Retry-After countdown reuse. */
+export function sendRateLimitMessage(remainingSeconds?: number | null): string {
+  if (typeof remainingSeconds === 'number' && Number.isFinite(remainingSeconds) && remainingSeconds > 0) {
+    return `You're sending messages too quickly. Try again in ${formatRetryAfter(remainingSeconds)}.`;
+  }
+  return "You're sending messages too quickly. Try again in a moment.";
+}
+
+export interface MessageActionErrorCopy {
+  tone: 'danger' | 'warning';
+  icon: 'wifi-off' | 'triangle-alert' | 'clock';
+  message: string;
+  cooldownSecs: number | null;
+  channelGone: boolean;
+  messageDeleted: boolean;
+}
+
+function connectivityMessageError(kind: 'send' | 'edit' = 'send'): MessageActionErrorCopy {
+  const offline = isOffline();
+  return {
+    tone: 'danger',
+    icon: offline ? 'wifi-off' : 'triangle-alert',
+    message: offline
+      ? kind === 'send'
+        ? "You're offline. Reconnect to send messages."
+        : "You're offline. Reconnect to continue."
+      : "Can't reach Vimto right now. Try again in a moment.",
+    cooldownSecs: null,
+    channelGone: false,
+    messageDeleted: false,
+  };
+}
+
+/** Send-message failures (F-04): draft is preserved and the alert stays inline. */
+export function describeSendMessageError(error: unknown): MessageActionErrorCopy {
+  if (!(error instanceof ApiError)) {
+    return {
+      tone: 'danger',
+      icon: 'triangle-alert',
+      message: 'Something went wrong on our side. Try again.',
+      cooldownSecs: null,
+      channelGone: false,
+      messageDeleted: false,
+    };
+  }
+  if (error.isConnectivityError) return connectivityMessageError();
+  switch (error.status) {
+    case 429:
+      return {
+        tone: 'warning',
+        icon: 'clock',
+        message: sendRateLimitMessage(error.retryAfterSecs),
+        cooldownSecs: error.retryAfterSecs !== null && error.retryAfterSecs > 0 ? error.retryAfterSecs : null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    case 404:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: 'This channel is no longer available.',
+        cooldownSecs: null,
+        channelGone: true,
+        messageDeleted: false,
+      };
+    case 403:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || "You don't have permission to send messages in this channel.",
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    case 400:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || 'Check your message and try again.',
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    default:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: 'Something went wrong on our side. Try again.',
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+  }
+}
+
+/** Edit-message failures; 409 means the row was tombstoned meanwhile. */
+export function describeEditMessageError(error: unknown): MessageActionErrorCopy {
+  if (!(error instanceof ApiError)) {
+    return {
+      tone: 'danger',
+      icon: 'triangle-alert',
+      message: "Couldn't save the message. Try again.",
+      cooldownSecs: null,
+      channelGone: false,
+      messageDeleted: false,
+    };
+  }
+  if (error.isConnectivityError) return connectivityMessageError('edit');
+  switch (error.status) {
+    case 409:
+      return {
+        tone: 'warning',
+        icon: 'triangle-alert',
+        message: 'This message has been deleted.',
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: true,
+      };
+    case 429:
+      return {
+        tone: 'warning',
+        icon: 'clock',
+        message: rateLimitMessage(error.retryAfterSecs),
+        cooldownSecs: error.retryAfterSecs,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    case 404:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: 'This message is no longer available.',
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: true,
+      };
+    case 403:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || "You don't have permission to edit this message.",
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    case 400:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || 'Check the message and try again.',
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+    default:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: "Couldn't save the message. Try again.",
+        cooldownSecs: null,
+        channelGone: false,
+        messageDeleted: false,
+      };
+  }
+}
+
+export function describeDeleteMessageError(error: unknown): string {
+  if (!(error instanceof ApiError)) return "Couldn't delete the message. Try again.";
+  if (error.isConnectivityError) {
+    return isOffline()
+      ? "You're offline. Reconnect to continue."
+      : "Can't reach Vimto right now. Try again in a moment.";
+  }
+  if (error.status === 429) return rateLimitMessage(error.retryAfterSecs);
+  if (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409) {
+    return error.message || "Couldn't delete the message. Try again.";
+  }
+  return "Couldn't delete the message. Try again.";
+}
+
+// ==========================================================================
+// Phase 5 — friends, requests, blocks and user search
+// ==========================================================================
+
+function friendsOfflineMessage(): string {
+  return isOffline() ? "You're offline. Reconnect to manage friends." : "Can't reach Vimto right now. Try again in a moment.";
+}
+
+export interface AddFriendErrorCopy {
+  tone: 'danger' | 'warning';
+  icon: 'wifi-off' | 'triangle-alert' | 'clock';
+  message: string;
+  cooldownSecs: number | null;
+}
+
+/** Add-friend search result failures (POST /v1/friends/requests). */
+export function describeAddFriendError(error: unknown, username: string): AddFriendErrorCopy {
+  if (!(error instanceof ApiError)) {
+    return { tone: 'danger', icon: 'triangle-alert', message: 'Something went wrong on our side. Try again.', cooldownSecs: null };
+  }
+  if (error.isConnectivityError) {
+    return {
+      tone: 'danger',
+      icon: isOffline() ? 'wifi-off' : 'triangle-alert',
+      message: isOffline() ? "You're offline. Reconnect to send a friend request." : "Can't reach Vimto right now. Try again in a moment.",
+      cooldownSecs: null,
+    };
+  }
+  switch (error.status) {
+    case 429:
+      return {
+        tone: 'warning',
+        icon: 'clock',
+        message: rateLimitMessage(error.retryAfterSecs),
+        cooldownSecs: error.retryAfterSecs !== null && error.retryAfterSecs > 0 ? error.retryAfterSecs : null,
+      };
+    case 400:
+      if ((error.message || '').toLowerCase().includes('self')) {
+        return { tone: 'danger', icon: 'triangle-alert', message: "You can't add yourself.", cooldownSecs: null };
+      }
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || 'Check the username and try again.',
+        cooldownSecs: null,
+      };
+    case 404:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: 'No Vimto user with that username.',
+        cooldownSecs: null,
+      };
+    case 403:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: "You can't send a friend request to this user.",
+        cooldownSecs: null,
+      };
+    case 409: {
+      const raw = (error.message || '').toLowerCase();
+      let message: string;
+      if (raw.includes('already friends')) message = `You're already friends with @${username}.`;
+      else if (raw.includes('already sent you')) message = `@${username} already sent you a friend request — check Requests.`;
+      else if (raw.includes('already sent')) message = `You've already sent a request to @${username}.`;
+      else message = error.message || 'That request conflicts with an existing friendship or request.';
+      return { tone: 'warning', icon: 'triangle-alert', message, cooldownSecs: null };
+    }
+    default:
+      return { tone: 'danger', icon: 'triangle-alert', message: 'Something went wrong on our side. Try again.', cooldownSecs: null };
+  }
+}
+
+export interface FriendActionErrorCopy {
+  message: string;
+  /** True when the lists should be refetched (stale request/relationship). */
+  stale: boolean;
+}
+
+/** Accept/decline failures: 404/409 mean the request is gone; 403 blocked/not allowed. */
+export function describeFriendRequestActionError(error: unknown): FriendActionErrorCopy {
+  if (!(error instanceof ApiError)) {
+    return { message: "Couldn't update that request. Try again.", stale: false };
+  }
+  if (error.isConnectivityError) return { message: friendsOfflineMessage(), stale: false };
+  switch (error.status) {
+    case 404:
+    case 409:
+      return { message: 'That request is no longer available.', stale: true };
+    case 403: {
+      const raw = error.message || '';
+      if (raw.toLowerCase().includes('cannot accept')) {
+        return { message: "You can't accept this request.", stale: true };
+      }
+      return { message: raw || "You can't respond to this request.", stale: false };
+    }
+    case 429:
+      return { message: rateLimitMessage(error.retryAfterSecs), stale: false };
+    case 400:
+      return { message: error.message || "Couldn't update that request. Try again.", stale: false };
+    default:
+      return { message: "Couldn't update that request. Try again.", stale: false };
+  }
+}
+
+/** Remove friend / block / unblock failures. */
+export function describeFriendActionError(error: unknown, fallback = "Couldn't complete that action. Try again."): string {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.isConnectivityError) return friendsOfflineMessage();
+  if (error.status === 429) return rateLimitMessage(error.retryAfterSecs);
+  if (error.status === 400 || error.status === 403 || error.status === 404 || error.status === 409) {
+    const raw = error.message || '';
+    if (error.status === 404 && raw.toLowerCase().includes('friendship not found')) {
+      return 'That friendship is no longer there.';
+    }
+    return raw || fallback;
+  }
+  return fallback;
+}
+
+export type FriendsLoadSubject = 'friends' | 'requests' | 'blocks' | 'search';
+
+const FRIENDS_LOAD_TITLES: Record<FriendsLoadSubject, string> = {
+  friends: "We couldn't load your friends.",
+  requests: "We couldn't load friend requests.",
+  blocks: "We couldn't load blocked users.",
+  search: "We couldn't search for people.",
+};
+
+export function describeFriendsLoadFailure(error: unknown, subject: FriendsLoadSubject): LoadFailureCopy {
+  if (error instanceof ApiError) {
+    if (error.isConnectivityError) {
+      return {
+        tone: 'neutral',
+        overline: 'Offline',
+        title: isOffline() ? "You're offline" : "Can't reach Vimto right now",
+        body: 'Check your connection and try again.',
+      };
+    }
+    if (error.status === 429) {
+      return {
+        tone: 'neutral',
+        overline: 'Rate limited',
+        title: rateLimitMessage(error.retryAfterSecs),
+        body: 'Wait a moment before trying again.',
+      };
+    }
+    if (error.status === 404 && subject === 'blocks') {
+      return {
+        tone: 'error',
+        overline: 'Unavailable',
+        title: "Blocked list isn't available right now.",
+        body: "The server didn't return your blocked users. Try again in a moment.",
+      };
+    }
+    if (error.status === 404) {
+      return {
+        tone: 'error',
+        overline: 'Unavailable',
+        title: FRIENDS_LOAD_TITLES[subject],
+        body: 'This server may not support friends yet. Try again in a moment.',
+      };
+    }
+    if (error.status === 400) {
+      return {
+        tone: 'error',
+        overline: 'Check your search',
+        title: FRIENDS_LOAD_TITLES[subject],
+        body: error.message || 'Check the username and try again.',
+      };
+    }
+  }
+  return {
+    tone: 'error',
+    overline: 'Error',
+    title: FRIENDS_LOAD_TITLES[subject],
+    body: 'Something went wrong on our side. Try again.',
+  };
+}

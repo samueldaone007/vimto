@@ -21,9 +21,10 @@ use vimto_communities::{
 use crate::AppState;
 use crate::error::{AppError, AppResult};
 use crate::extract::{ApiJson, AuthUser, ClientIp};
+use crate::realtime;
 use crate::routes::auth::{consume_rate_limit, ip_key};
 
-fn map_error(error: CommunitiesError) -> AppError {
+pub(crate) fn map_error(error: CommunitiesError) -> AppError {
     match error {
         CommunitiesError::InvalidInput(message) => AppError::BadRequest(message),
         CommunitiesError::Forbidden(message) => AppError::Forbidden(message),
@@ -64,7 +65,7 @@ fn from_channel_kind(kind: ChannelKind) -> DomainChannelKind {
     }
 }
 
-fn to_community(record: CommunityRecord) -> Community {
+pub(crate) fn to_community(record: CommunityRecord) -> Community {
     Community {
         id: record.id,
         name: record.name,
@@ -92,7 +93,7 @@ fn to_member(record: CommunityMemberRecord) -> CommunityMember {
     }
 }
 
-fn to_channel(record: ChannelRecord) -> Channel {
+pub(crate) fn to_channel(record: ChannelRecord) -> Channel {
     Channel {
         id: record.id,
         community_id: record.community_id,
@@ -124,12 +125,9 @@ pub async fn create_community(
         .create_community(auth.id, input)
         .await
         .map_err(map_error)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(CommunityResponse {
-            community: to_community(record),
-        }),
-    ))
+    let community = to_community(record);
+    realtime::publish_community_member_joined(&state, community.id, auth.id, Role::Owner).await;
+    Ok((StatusCode::CREATED, Json(CommunityResponse { community })))
 }
 
 /// `GET /v1/communities`
@@ -182,9 +180,9 @@ pub async fn update_community(
         .update_community(auth.id, community_id, update)
         .await
         .map_err(map_error)?;
-    Ok(Json(CommunityResponse {
-        community: to_community(record),
-    }))
+    let community = to_community(record);
+    realtime::publish_community_updated(&state, community.id).await;
+    Ok(Json(CommunityResponse { community }))
 }
 
 /// `DELETE /v1/communities/{id}`
@@ -194,11 +192,12 @@ pub async fn delete_community(
     Path(raw_id): Path<String>,
 ) -> AppResult<StatusCode> {
     let community_id = parse_uuid(&raw_id, "community")?;
-    state
+    let former_member_ids = state
         .communities
         .delete_community(auth.id, community_id)
         .await
         .map_err(map_error)?;
+    realtime::publish_community_deleted(&state, community_id, former_member_ids);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -215,9 +214,9 @@ pub async fn join_community(
         .join_community(auth.id, &request.invite_code)
         .await
         .map_err(map_error)?;
-    Ok(Json(CommunityResponse {
-        community: to_community(record),
-    }))
+    let community = to_community(record);
+    realtime::publish_community_member_joined(&state, community.id, auth.id, Role::Member).await;
+    Ok(Json(CommunityResponse { community }))
 }
 
 /// `POST /v1/communities/{id}/invite/rotate`
@@ -263,14 +262,15 @@ pub async fn update_member_role(
 ) -> AppResult<Json<CommunityMemberResponse>> {
     let community_id = parse_uuid(&raw_community_id, "community")?;
     let user_id = parse_uuid(&raw_user_id, "user")?;
+    let new_role = from_role(request.role);
     let record = state
         .communities
-        .update_member_role(auth.id, community_id, user_id, from_role(request.role))
+        .update_member_role(auth.id, community_id, user_id, new_role)
         .await
         .map_err(map_error)?;
-    Ok(Json(CommunityMemberResponse {
-        member: to_member(record),
-    }))
+    let member = to_member(record);
+    realtime::publish_member_role_updated(&state, community_id, auth.id, user_id, new_role).await;
+    Ok(Json(CommunityMemberResponse { member }))
 }
 
 /// `DELETE /v1/communities/{id}/members/{user_id}`
@@ -286,6 +286,7 @@ pub async fn remove_member(
         .remove_member(auth.id, community_id, user_id)
         .await
         .map_err(map_error)?;
+    realtime::publish_community_member_removed(&state, community_id, user_id).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -325,12 +326,9 @@ pub async fn create_channel(
         .create_channel(auth.id, community_id, input)
         .await
         .map_err(map_error)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(ChannelResponse {
-            channel: to_channel(record),
-        }),
-    ))
+    let channel = to_channel(record);
+    realtime::publish_channel_created(&state, channel.clone()).await;
+    Ok((StatusCode::CREATED, Json(ChannelResponse { channel })))
 }
 
 /// `PATCH /v1/channels/{id}`
@@ -351,9 +349,9 @@ pub async fn update_channel(
         .update_channel(auth.id, channel_id, update)
         .await
         .map_err(map_error)?;
-    Ok(Json(ChannelResponse {
-        channel: to_channel(record),
-    }))
+    let channel = to_channel(record);
+    realtime::publish_channel_updated(&state, channel.clone()).await;
+    Ok(Json(ChannelResponse { channel }))
 }
 
 /// `DELETE /v1/channels/{id}`
@@ -363,10 +361,20 @@ pub async fn delete_channel(
     Path(raw_id): Path<String>,
 ) -> AppResult<StatusCode> {
     let channel_id = parse_uuid(&raw_id, "channel")?;
-    state
+    let was_voice = state
+        .communities
+        .get_channel(channel_id)
+        .await
+        .map_err(map_error)?
+        .is_some_and(|channel| channel.kind == DomainChannelKind::Voice);
+    let community_id = state
         .communities
         .delete_channel(auth.id, channel_id)
         .await
         .map_err(map_error)?;
+    if was_voice {
+        crate::routes::voice::cleanup_deleted_voice_channel(&state, channel_id).await;
+    }
+    realtime::publish_channel_deleted(&state, channel_id, community_id).await;
     Ok(StatusCode::NO_CONTENT)
 }

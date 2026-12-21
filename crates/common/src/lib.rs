@@ -5,13 +5,18 @@
 
 pub mod auth;
 pub mod community;
+pub mod friends;
+pub mod message;
+pub mod protocol;
 pub mod user;
+pub mod voice;
 
 /// Version of the Vimto client/server protocol.
 pub const PROTOCOL_VERSION: u16 = 1;
 
 pub use auth::{
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, TokenResponse, UserResponse,
+    WsTicketResponse,
 };
 pub use community::{
     Channel, ChannelKind, ChannelListResponse, ChannelResponse, Community, CommunityListResponse,
@@ -19,4 +24,23 @@ pub use community::{
     CreateChannelRequest, CreateCommunityRequest, JoinCommunityRequest, Role, UpdateChannelRequest,
     UpdateCommunityRequest, UpdateMemberRoleRequest,
 };
+pub use friends::{
+    BlockListResponse, FriendRequest, FriendRequestResponse, FriendRequestsResponse,
+    FriendResponse, FriendsResponse, Friendship, SendFriendRequest, UserSearchResponse,
+};
+pub use message::{
+    ChannelRead, ChannelReadResponse, EditMessageRequest, MarkReadRequest, Message,
+    MessageListResponse, MessageResponse, SendMessageRequest,
+};
+pub use protocol::{
+    ChannelCreatedPayload, ChannelDeletedPayload, ChannelUpdatedPayload, CommunityDeletedPayload,
+    CommunityMemberJoinedPayload, CommunityMemberRemovedPayload, CommunityMemberUpdatedPayload,
+    CommunityUpdatedPayload, FriendRequestCreatedPayload, FriendshipCreatedPayload,
+    FriendshipRemovedPayload, MessageCreatedPayload, MessageDeletedPayload, MessageUpdatedPayload,
+    PresenceStatus, PresenceUpdatedPayload, ReadyCommunity, ReadyPayload, ServerEvent,
+    TypingStartPayload, TypingStartedPayload, VoiceStateUpdatedPayload, WsEnvelope,
+};
 pub use user::{PublicUser, UpdateMeRequest};
+pub use voice::{
+    VoiceJoinRequest, VoiceJoinResponse, VoiceParticipant, VoiceParticipantsResponse, VoiceState,
+};

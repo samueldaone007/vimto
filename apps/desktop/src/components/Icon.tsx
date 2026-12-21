@@ -37,7 +37,15 @@ export type IconName =
   | 'pencil'
   | 'door-open'
   | 'more-horizontal'
-  | 'search';
+  | 'search'
+  | 'send-horizontal'
+  | 'wifi'
+  | 'arrow-down'
+  | 'refresh-cw'
+  | 'user-plus'
+  | 'user-check'
+  | 'user-x'
+  | 'ban';
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   // Lucide "Check"
@@ -257,6 +265,71 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="1" />
       <circle cx="19" cy="12" r="1" />
       <circle cx="5" cy="12" r="1" />
+    </>
+  ),
+  // Lucide "Wifi"
+  wifi: (
+    <>
+      <path d="M12 20h.01" />
+      <path d="M2 8.82a15 15 0 0 1 20 0" />
+      <path d="M5 12.859a10 10 0 0 1 14 0" />
+      <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+    </>
+  ),
+  // Lucide "SendHorizontal"
+  'send-horizontal': (
+    <>
+      <path d="M3.714 3.048a.498.498 0 0 0-.683.627l2.843 7.627a2 2 0 0 1 0 1.396l-2.842 7.627a.498.498 0 0 0 .682.627l18-8.5a.5.5 0 0 0 0-.904z" />
+      <path d="M6 12h16" />
+    </>
+  ),
+  // Lucide "ArrowDown"
+  'arrow-down': (
+    <>
+      <path d="M12 5v14" />
+      <path d="m19 12-7 7-7-7" />
+    </>
+  ),
+  // Lucide "RefreshCw"
+  'refresh-cw': (
+    <>
+      <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+      <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+      <path d="M8 16H3v5" />
+    </>
+  ),
+  // Lucide "UserPlus"
+  'user-plus': (
+    <>
+      <path d="M2 21a8 8 0 0 1 13.292-6" />
+      <circle cx="10" cy="8" r="5" />
+      <path d="M19 16v6" />
+      <path d="M22 19h-6" />
+    </>
+  ),
+  // Lucide "UserCheck"
+  'user-check': (
+    <>
+      <path d="M2 21a8 8 0 0 1 13.292-6" />
+      <circle cx="10" cy="8" r="5" />
+      <path d="m16 19 2 2 4-4" />
+    </>
+  ),
+  // Lucide "UserX"
+  'user-x': (
+    <>
+      <path d="M2 21a8 8 0 0 1 11.873-7" />
+      <circle cx="10" cy="8" r="5" />
+      <path d="m17 17 5 5" />
+      <path d="m22 17-5 5" />
+    </>
+  ),
+  // Lucide "Ban"
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M4.929 4.929 19.07 19.071" />
     </>
   ),
   // Lucide "Search"

@@ -71,7 +71,7 @@ pub struct ProfileUpdate {
 }
 
 /// Public profile projection of a user (never includes `password_hash`).
-#[derive(Debug, Clone, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct UserProfile {
     pub id: Uuid,
     pub username: String,

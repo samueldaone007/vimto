@@ -3,7 +3,7 @@
 // menu), stack navigation: Communities list → Channel list → Channel content.
 // Safe areas, 44 px touch targets and mobile-first CSS live in workspace.css.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { PublicUser } from '../../lib/auth-api';
 import type { Community } from '../../lib/communities-api';
 import { Avatar, initialsFromName } from '../../components/Avatar';
@@ -14,6 +14,7 @@ import { ErrorState } from '../../components/ErrorState';
 import { Icon } from '../../components/Icon';
 import { Menu } from '../../components/Menu';
 import { ChannelListSkeleton, CommunityListSkeleton } from '../../components/Skeleton';
+import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { Wordmark } from '../../components/Wordmark';
 import { RoleBadge } from '../../components/RoleBadge';
 import { describeLoadFailure } from '../auth/error-copy';
@@ -22,6 +23,8 @@ import { CreateChannelDialog } from './ChannelDialogs';
 import { ChannelContent, NoticeBand } from './ChannelContent';
 import type { SettingsTab } from './CommunitySettingsDialog';
 import type { WorkspaceController } from './useWorkspace';
+import type { FriendsController } from '../friends/useFriends';
+import { FriendsView } from '../friends/FriendsView';
 
 export interface CompactWorkspaceProps {
   workspace: WorkspaceController;
@@ -33,6 +36,10 @@ export interface CompactWorkspaceProps {
   onOpenProfile: () => void;
   onOpenSettings: (communityId: string | null, tab?: SettingsTab) => void;
   onRequestLeave: (community: Community) => void;
+  view: 'community' | 'friends';
+  onOpenFriends: () => void;
+  onCloseFriends: () => void;
+  friends: FriendsController;
 }
 
 export function CompactWorkspace({
@@ -45,11 +52,22 @@ export function CompactWorkspace({
   onOpenProfile,
   onOpenSettings,
   onRequestLeave,
+  view,
+  onOpenFriends,
+  onCloseFriends,
+  friends,
 }: CompactWorkspaceProps) {
-  const community = workspace.selectedCommunity;
-  const channel = workspace.selectedChannel;
+  const isFriends = view === 'friends';
+  const community = isFriends ? null : workspace.selectedCommunity;
+  const channel = isFriends ? null : workspace.selectedChannel;
 
-  const view: 'communities' | 'channels' | 'channel' = channel && community ? 'channel' : community ? 'channels' : 'communities';
+  const screen: 'communities' | 'channels' | 'channel' | 'friends' = isFriends
+    ? 'friends'
+    : channel && community
+      ? 'channel'
+      : community
+        ? 'channels'
+        : 'communities';
   const communityIndex = workspace.communities.findIndex((item) => item.id === community?.id) + 1;
   const channelIndex = channel ? workspace.channels.findIndex((item) => item.id === channel.id) + 1 : 0;
   const pad = String(communityIndex).padStart(2, '0');
@@ -57,16 +75,26 @@ export function CompactWorkspace({
   const glyph = channel?.kind === 'voice' ? '~' : '#';
 
   const title =
-    view === 'channel' && channel
-      ? `${glyph} ${channel.name}`
-      : view === 'channels' && community
-        ? community.name
-        : null;
-  const backLabel = view === 'channel' ? 'Back to channels' : view === 'channels' ? 'Back to communities' : null;
+    screen === 'friends'
+      ? 'Friends'
+      : screen === 'channel' && channel
+        ? `${glyph} ${channel.name}`
+        : screen === 'channels' && community
+          ? community.name
+          : null;
+  const backLabel =
+    screen === 'friends'
+      ? 'Back to communities'
+      : screen === 'channel'
+        ? 'Back to channels'
+        : screen === 'channels'
+          ? 'Back to communities'
+          : null;
 
   function handleBack(): void {
-    if (view === 'channel') workspace.selectChannel(null);
-    else if (view === 'channels') workspace.selectCommunity(null);
+    if (screen === 'friends') onCloseFriends();
+    else if (screen === 'channel') workspace.selectChannel(null);
+    else if (screen === 'channels') workspace.selectCommunity(null);
   }
 
   return (
@@ -85,9 +113,16 @@ export function CompactWorkspace({
             </button>
           ) : null}
           <div className="compact-bar__title">
-            {view === 'communities' ? (
+            {screen === 'communities' ? (
               <Wordmark size="sm" />
-            ) : view === 'channel' && community ? (
+            ) : screen === 'friends' ? (
+              <>
+                <span className="compact-bar__overline type-overline">Social</span>
+                <span className="compact-bar__name" title="Friends">
+                  Friends
+                </span>
+              </>
+            ) : screen === 'channel' && community ? (
               <>
                 <span className="compact-bar__overline type-overline">{community.name}</span>
                 <span className="compact-bar__name" title={title ?? undefined}>
@@ -144,20 +179,29 @@ export function CompactWorkspace({
         </p>
       ) : null}
 
-      <main id="ws-main" className="compact-main" tabIndex={-1} data-dialog-fallback>
+      <main
+        id="ws-main"
+        className={screen === 'channel' ? 'compact-main compact-main--channel' : 'compact-main'}
+        tabIndex={-1}
+        data-dialog-fallback
+      >
         {workspace.notice ? <NoticeBand notice={workspace.notice} onDismiss={workspace.dismissNotice} /> : null}
 
-        {view === 'communities' ? (
+        {screen === 'friends' ? <FriendsView friends={friends} user={user} compact /> : null}
+
+        {screen === 'communities' ? (
           <CompactCommunities
             workspace={workspace}
             onOpenCreate={onOpenCreate}
             onOpenJoin={onOpenJoin}
             onOpenSettings={onOpenSettings}
             onRequestLeave={onRequestLeave}
+            onOpenFriends={onOpenFriends}
+            pendingFriends={friends.pendingIncoming}
           />
         ) : null}
 
-        {view === 'channels' && community ? (
+        {screen === 'channels' && community ? (
           <CompactChannelList
             workspace={workspace}
             community={community}
@@ -167,7 +211,7 @@ export function CompactWorkspace({
           />
         ) : null}
 
-        {view === 'channel' && community && channel ? (
+        {screen === 'channel' && community && channel ? (
           <ChannelContent
             workspace={workspace}
             community={community}
@@ -180,6 +224,7 @@ export function CompactWorkspace({
 
       <footer className="compact-colophon">
         <HealthIndicator />
+        <ConnectionStatus />
       </footer>
     </div>
   );
@@ -195,41 +240,38 @@ function CompactCommunities({
   onOpenJoin,
   onOpenSettings,
   onRequestLeave,
+  onOpenFriends,
+  pendingFriends,
 }: {
   workspace: WorkspaceController;
   onOpenCreate: () => void;
   onOpenJoin: () => void;
   onOpenSettings: (communityId: string | null, tab?: SettingsTab) => void;
   onRequestLeave: (community: Community) => void;
+  onOpenFriends: () => void;
+  pendingFriends: number;
 }) {
   const { communities, communitiesStatus, communitiesError, retryCommunities } = workspace;
+  const badge = pendingFriends > 99 ? '99+' : String(pendingFriends);
+  const friendsLabel =
+    pendingFriends > 0
+      ? `Friends, ${badge} pending ${pendingFriends === 1 ? 'request' : 'requests'}`
+      : 'Friends';
 
+  let content: ReactNode;
   if (communitiesStatus === 'loading') {
-    return (
-      <section className="compact-screen" aria-label="Communities">
-        <h1 className="visually-hidden">Communities</h1>
-        <CommunityListSkeleton rows={4} />
-      </section>
+    content = <CommunityListSkeleton rows={4} />;
+  } else if (communitiesStatus === 'error') {
+    content = (
+      <ErrorState
+        {...describeLoadFailure(communitiesError, 'communities')}
+        onRetry={retryCommunities}
+        headingLevel={2}
+      />
     );
-  }
-
-  if (communitiesStatus === 'error') {
-    return (
-      <section className="compact-screen" aria-label="Communities">
-        <h1 className="visually-hidden">Communities</h1>
-        <ErrorState
-          {...describeLoadFailure(communitiesError, 'communities')}
-          onRetry={retryCommunities}
-          headingLevel={2}
-        />
-      </section>
-    );
-  }
-
-  if (communities.length === 0) {
-    return (
-      <section className="compact-screen compact-screen--empty" aria-label="Communities">
-        <h1 className="visually-hidden">Communities</h1>
+  } else if (communities.length === 0) {
+    content = (
+      <div className="compact-screen__empty-wrap">
         <EmptyState
           folio="Plate 01"
           title="No communities yet"
@@ -238,104 +280,134 @@ function CompactCommunities({
           secondaryAction={{ label: 'Create a community', iconLeft: 'plus', onClick: onOpenCreate }}
           headingLevel={2}
         />
-      </section>
+      </div>
+    );
+  } else {
+    content = (
+      <>
+        <header className="compact-screen__head">
+          <div>
+            <p className="compact-screen__overline type-overline">Your communities</p>
+            <p className="compact-screen__title">Pick up where you left off</p>
+          </div>
+          <div className="compact-screen__actions">
+            <Button type="button" variant="primary" size="md" iconLeft="log-in" onClick={onOpenJoin}>
+              Join with code
+            </Button>
+            <Button type="button" variant="secondary" size="md" iconLeft="plus" onClick={onOpenCreate}>
+              Create
+            </Button>
+          </div>
+        </header>
+
+        <ul className="compact-community-list">
+          {communities.map((community, index) => {
+            const pad = String(index + 1).padStart(2, '0');
+            const canManage = community.role === 'owner' || community.role === 'admin';
+            return (
+              <li key={community.id} className="compact-community">
+                <button
+                  type="button"
+                  className="compact-community__main"
+                  aria-label={`Open ${community.name}`}
+                  onClick={() => workspace.selectCommunity(community.id, { autoSelectFirstText: false })}
+                >
+                  <span className="compact-community__index type-mono-sm" aria-hidden="true">
+                    {pad}
+                  </span>
+                  <span className="compact-community__monogram" aria-hidden="true">
+                    {initialsFromName(community.name)}
+                  </span>
+                  <span className="compact-community__text">
+                    <span className="compact-community__name">{community.name}</span>
+                    <span className="compact-community__meta">
+                      <RoleBadge role={community.role} />
+                      {community.description ? (
+                        <span className="compact-community__desc">{community.description}</span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <Icon name="chevron-right" size={18} className="compact-community__chevron" />
+                </button>
+                <Menu
+                  label={`Options for ${community.name}`}
+                  align="end"
+                  items={[
+                    ...(canManage
+                      ? [
+                          {
+                            id: 'settings',
+                            label: 'Community settings',
+                            icon: 'settings' as const,
+                            onSelect: () => onOpenSettings(community.id, 'general'),
+                          },
+                        ]
+                      : []),
+                    ...(community.role !== 'owner'
+                      ? [
+                          {
+                            id: 'leave',
+                            label: 'Leave community',
+                            icon: 'door-open' as const,
+                            tone: 'danger' as const,
+                            separatorBefore: canManage,
+                            onSelect: () => onRequestLeave(community),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  trigger={(triggerProps) => {
+                    const { ref, ...buttonProps } = triggerProps;
+                    return (
+                      <button
+                        ref={ref}
+                        {...buttonProps}
+                        type="button"
+                        className="icon-btn icon-btn--ghost icon-btn--md compact-community__menu"
+                        aria-label={`Options for ${community.name}`}
+                        title="Community options"
+                      >
+                        <Icon name="more-horizontal" size={20} />
+                      </button>
+                    );
+                  }}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      </>
     );
   }
 
   return (
-    <section className="compact-screen" aria-label="Communities">
+    <section className="compact-screen compact-screen--communities" aria-label="Communities">
       <h1 className="visually-hidden">Communities</h1>
-      <header className="compact-screen__head">
-        <div>
-          <p className="compact-screen__overline type-overline">Your communities</p>
-          <p className="compact-screen__title">Pick up where you left off</p>
-        </div>
-        <div className="compact-screen__actions">
-          <Button type="button" variant="primary" size="md" iconLeft="log-in" onClick={onOpenJoin}>
-            Join with code
-          </Button>
-          <Button type="button" variant="secondary" size="md" iconLeft="plus" onClick={onOpenCreate}>
-            Create
-          </Button>
-        </div>
-      </header>
-
-      <ul className="compact-community-list">
-        {communities.map((community, index) => {
-          const pad = String(index + 1).padStart(2, '0');
-          const canManage = community.role === 'owner' || community.role === 'admin';
-          return (
-            <li key={community.id} className="compact-community">
-              <button
-                type="button"
-                className="compact-community__main"
-                aria-label={`Open ${community.name}`}
-                onClick={() => workspace.selectCommunity(community.id, { autoSelectFirstText: false })}
-              >
-                <span className="compact-community__index type-mono-sm" aria-hidden="true">
-                  {pad}
-                </span>
-                <span className="compact-community__monogram" aria-hidden="true">
-                  {initialsFromName(community.name)}
-                </span>
-                <span className="compact-community__text">
-                  <span className="compact-community__name">{community.name}</span>
-                  <span className="compact-community__meta">
-                    <RoleBadge role={community.role} />
-                    {community.description ? (
-                      <span className="compact-community__desc">{community.description}</span>
-                    ) : null}
-                  </span>
-                </span>
-                <Icon name="chevron-right" size={18} className="compact-community__chevron" />
-              </button>
-              <Menu
-                label={`Options for ${community.name}`}
-                align="end"
-                items={[
-                  ...(canManage
-                    ? [
-                        {
-                          id: 'settings',
-                          label: 'Community settings',
-                          icon: 'settings' as const,
-                          onSelect: () => onOpenSettings(community.id, 'general'),
-                        },
-                      ]
-                    : []),
-                  ...(community.role !== 'owner'
-                    ? [
-                        {
-                          id: 'leave',
-                          label: 'Leave community',
-                          icon: 'door-open' as const,
-                          tone: 'danger' as const,
-                          separatorBefore: canManage,
-                          onSelect: () => onRequestLeave(community),
-                        },
-                      ]
-                    : []),
-                ]}
-                trigger={(triggerProps) => {
-                  const { ref, ...buttonProps } = triggerProps;
-                  return (
-                    <button
-                      ref={ref}
-                      {...buttonProps}
-                      type="button"
-                      className="icon-btn icon-btn--ghost icon-btn--md compact-community__menu"
-                      aria-label={`Options for ${community.name}`}
-                      title="Community options"
-                    >
-                      <Icon name="more-horizontal" size={20} />
-                    </button>
-                  );
-                }}
-              />
-            </li>
-          );
-        })}
-      </ul>
+      <button
+        type="button"
+        className="compact-friends-entry"
+        aria-label={friendsLabel}
+        onClick={onOpenFriends}
+      >
+        <span className="compact-friends-entry__icon" aria-hidden="true">
+          <Icon name="users" size={20} />
+        </span>
+        <span className="compact-friends-entry__text">
+          <span className="compact-friends-entry__title">Friends</span>
+          <span className="compact-friends-entry__meta">
+            {pendingFriends > 0
+              ? `${pendingFriends} pending ${pendingFriends === 1 ? 'request' : 'requests'}`
+              : 'Requests, search, and blocked users'}
+          </span>
+        </span>
+        {pendingFriends > 0 ? (
+          <span className="badge compact-friends-entry__badge" aria-hidden="true">
+            {badge}
+          </span>
+        ) : null}
+        <Icon name="chevron-right" size={18} className="compact-friends-entry__chevron" />
+      </button>
+      {content}
     </section>
   );
 }
@@ -441,6 +513,7 @@ function CompactChannelList({
                       channel={channel}
                       index={channels.findIndex((item) => item.id === channel.id) + 1}
                       active={false}
+                      unread={channel.kind === 'text' && workspace.isChannelUnread(channel.id)}
                       onSelect={() => workspace.selectChannel(channel.id)}
                     />
                   </li>

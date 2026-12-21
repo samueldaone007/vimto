@@ -1,0 +1,31 @@
+# Production Caddy reverse proxy template.
+# NOT DEPLOYED / NOT VERIFIED ON A REAL VPS.
+# API_DOMAIN, LIVEKIT_DOMAIN, and ACME_EMAIL are supplied by
+# infrastructure/docker-compose.prod.yml (from the root .env).
+{
+	email {$ACME_EMAIL}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+}
+
+{$API_DOMAIN} {
+	import security_headers
+	# Axum API: REST, /v1/ws WebSocket upgrades, and /internal/livekit/webhook.
+	# Caddy v2 proxies WebSocket upgrades automatically; no extra config needed.
+	reverse_proxy api:8080
+}
+
+{$LIVEKIT_DOMAIN} {
+	import security_headers
+	# LiveKit signaling/API/WebSocket on 7880. Media (7881/tcp and
+	# 50000-50100/udp) is direct to the host and is never proxied here.
+	reverse_proxy livekit:7880
+}

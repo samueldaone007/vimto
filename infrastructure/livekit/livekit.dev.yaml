@@ -1,0 +1,38 @@
+# DEV ONLY — committed development credentials. Never reuse these in production.
+# Mounted read-only by the `livekit` service in infrastructure/docker-compose.yml.
+# Dev reference values: LIVEKIT_URL=ws://127.0.0.1:7880, LIVEKIT_API_KEY=devkey,
+# LIVEKIT_API_SECRET=vimto_dev_livekit_secret_0123456789abcdef.
+
+port: 7880
+bind_addresses:
+  - 0.0.0.0
+
+rtc:
+  use_external_ip: false
+  # The API and clients run on the Windows host and reach LiveKit via
+  # 127.0.0.1 published ports; advertise loopback rather than the container's
+  # private bridge IP.
+  node_ip: 127.0.0.1
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 50100
+
+room:
+  empty_timeout: 60
+  departure_timeout: 20
+
+logging:
+  level: info
+  pion_level: error
+  json: false
+
+# Development-only API key pair used to sign/verify LiveKit tokens.
+keys:
+  devkey: vimto_dev_livekit_secret_0123456789abcdef
+
+# Optional dev webhook for the Phase 6 backend route. Uncomment once the API is
+# running on the host; Docker Desktop resolves host.docker.internal.
+# webhook:
+#   api_key: devkey
+#   urls:
+#     - http://host.docker.internal:8080/internal/livekit/webhook

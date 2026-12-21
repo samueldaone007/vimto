@@ -1,0 +1,15 @@
+# Keep the API image build context small. The Dockerfile copies only Cargo
+# manifests, crates/, server/api/, and migrations/.
+.git
+.github
+target
+**/target
+**/node_modules
+**/dist
+apps
+docs
+infrastructure/backups
+infrastructure/livekit/certs
+.env
+.env.*
+*.log

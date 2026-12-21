@@ -31,6 +31,7 @@ import { ChannelListSkeleton } from '../../components/Skeleton';
 import { Tabs, type TabDef } from '../../components/Tabs';
 import { TextField, TextareaField } from '../../components/TextField';
 import { describeActionError, describeLoadFailure, isAbortError, isSessionExpiredError } from '../auth/error-copy';
+import { useRealtime } from '../realtime/RealtimeProvider';
 import { focusOnNextFrame } from '../auth/focus';
 import { CreateChannelDialog, EditChannelDialog } from './ChannelDialogs';
 import type { WorkspaceController } from './useWorkspace';
@@ -129,6 +130,7 @@ export function CommunitySettingsDialog({
                 leaveCommunity={workspace.leaveCommunity}
                 pushToast={workspace.pushToast}
                 onClose={onClose}
+                syncToken={workspace.memberSyncToken}
               />
             ) : null}
             {tab === 'channels' ? <ChannelsTab workspace={workspace} /> : null}
@@ -473,6 +475,7 @@ function MembersTab({
   leaveCommunity,
   pushToast,
   onClose,
+  syncToken,
 }: {
   community: Community;
   currentUser: PublicUser;
@@ -481,7 +484,10 @@ function MembersTab({
   leaveCommunity: (communityId: string) => Promise<{ name: string }>;
   pushToast: (tone: 'info' | 'success' | 'error', message: string) => void;
   onClose: () => void;
+  /** Incremented by realtime ready/member events to refresh the list. */
+  syncToken: number;
 }) {
+  const { status: realtimeStatus, browserOnline, onlineUserIds } = useRealtime();
   const [members, setMembers] = useState<CommunityMember[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState<unknown>(null);
@@ -490,32 +496,50 @@ function MembersTab({
 
   const reqIdRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const loadedRef = useRef(false);
+  const loadedCommunityRef = useRef<string | null>(null);
 
-  const loadMembers = useCallback(async (): Promise<void> => {
+  const loadMembers = useCallback(async (silent = false): Promise<void> => {
+    const sameCommunity = loadedCommunityRef.current === community.id;
+    if (!sameCommunity) {
+      loadedCommunityRef.current = community.id;
+      loadedRef.current = false;
+      setMembers([]);
+    }
+    const silentMode = silent && sameCommunity && loadedRef.current;
     const reqId = ++reqIdRef.current;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setStatus('loading');
-    setError(null);
+    if (!silentMode) {
+      setStatus('loading');
+      setError(null);
+    }
     try {
       const list = await listMembers(community.id, controller.signal);
       if (reqId !== reqIdRef.current) return;
+      loadedRef.current = true;
       setMembers(list);
       setStatus('ready');
     } catch (err) {
       if (reqId !== reqIdRef.current || isAbortError(err) || isSessionExpiredError(err)) return;
+      if (silentMode) return;
       setError(err);
       setStatus('error');
     }
   }, [community.id]);
 
   useEffect(() => {
-    void loadMembers();
+    void loadMembers(true);
     return () => {
       abortRef.current?.abort();
     };
-  }, [loadMembers]);
+  }, [loadMembers, syncToken]);
+
+  const presenceFor = (userId: string): 'online' | 'offline' | 'unknown' => {
+    if (!browserOnline || realtimeStatus !== 'connected') return 'unknown';
+    return onlineUserIds.has(userId) ? 'online' : 'offline';
+  };
 
   // Confirmations
   const [confirm, setConfirm] = useState<MemberConfirm>(null);
@@ -723,6 +747,7 @@ function MembersTab({
                           member={member}
                           viewerRole={community.role}
                           isSelf={member.user.id === currentUser.id}
+                          presence={presenceFor(member.user.id)}
                           onAction={openConfirm}
                         />
                       ))}

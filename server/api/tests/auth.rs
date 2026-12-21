@@ -33,6 +33,9 @@ use vimto_auth::tokens::{encode_access_token, hash_refresh_token};
 
 const TEST_REGISTRATION_CODE: &str = "test-registration-code-123";
 const TEST_JWT_SECRET: &str = "test-jwt-secret-that-is-at-least-32-bytes-long";
+const TEST_LIVEKIT_URL: &str = "ws://127.0.0.1:7880";
+const TEST_LIVEKIT_API_KEY: &str = "devkey";
+const TEST_LIVEKIT_API_SECRET: &str = "vimto_dev_livekit_secret_0123456789abcdef";
 const TEST_PASSWORD: &str = "correct-horse-battery";
 
 fn database_url() -> String {
@@ -90,6 +93,9 @@ fn test_config(tweak: impl FnOnce(&mut Config)) -> Config {
         "DATABASE_URL" => Some(database_url()),
         "VIMTO_REGISTRATION_CODE" => Some(TEST_REGISTRATION_CODE.to_owned()),
         "VIMTO_JWT_SECRET" => Some(TEST_JWT_SECRET.to_owned()),
+        "LIVEKIT_URL" => Some(TEST_LIVEKIT_URL.to_owned()),
+        "LIVEKIT_API_KEY" => Some(TEST_LIVEKIT_API_KEY.to_owned()),
+        "LIVEKIT_API_SECRET" => Some(TEST_LIVEKIT_API_SECRET.to_owned()),
         _ => None,
     })
     .expect("test configuration should be valid");
@@ -101,6 +107,11 @@ fn test_config(tweak: impl FnOnce(&mut Config)) -> Config {
         login_per_username: RateLimitConfig::new(10_000, 300),
         refresh_per_ip: RateLimitConfig::new(10_000, 300),
         join_per_ip: RateLimitConfig::new(10_000, 300),
+        ws_ticket_per_user: RateLimitConfig::new(10_000, 300),
+        message_send_per_user: RateLimitConfig::new(10_000, 60),
+        friend_request_per_user: RateLimitConfig::new(10_000, 3600),
+        user_search_per_user: RateLimitConfig::new(10_000, 60),
+        voice_join_per_user: RateLimitConfig::new(10_000, 300),
     };
     tweak(&mut config);
     config

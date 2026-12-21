@@ -1,0 +1,1090 @@
+/* Phase 3/4 — realtime status/banner, presence, unread Drop, message ledger,
+   composer slip, typing indicator, date dividers, edit/tombstone states.
+   Tokens only (tokens.css): no raw hex values, no gradients/glow/glass. */
+
+.chat {
+  --chat-column-max: 900px;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chat__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.message-ledger {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  outline-offset: -2px;
+  scrollbar-width: thin;
+}
+
+.message-ledger--empty {
+  display: flex;
+  flex-direction: column;
+}
+
+.message-ledger__inner {
+  width: 100%;
+  max-width: var(--chat-column-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.message-ledger__state {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 100%;
+  padding: var(--space-6) var(--space-4);
+}
+
+.message-ledger__older {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.message-ledger__older-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  color: var(--color-text-muted);
+}
+
+.message-ledger__load-older {
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background-color: transparent;
+  color: var(--color-text-brand);
+  font: var(--type-label-sm);
+  letter-spacing: var(--type-label-sm-tracking);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.message-ledger__load-older:hover {
+  text-decoration-thickness: 2px;
+}
+
+.message-ledger__older-error {
+  width: 100%;
+}
+
+.message-ledger__beginning {
+  color: var(--color-text-muted);
+}
+
+.message-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.message-list__divider-item {
+  list-style: none;
+}
+
+/* ---------- Date dividers ---------- */
+
+.date-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-2) var(--space-2);
+}
+
+.date-divider__line {
+  flex: 1 1 auto;
+  height: var(--border-width-1);
+  background-color: var(--date-divider-line);
+}
+
+.date-divider__label {
+  flex: none;
+  color: var(--date-divider-fg);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* ---------- Message rows (ledger, no bubbles) ---------- */
+
+.message-item {
+  list-style: none;
+  min-width: 0;
+}
+
+.message-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 56px 40px minmax(0, 1fr);
+  column-gap: var(--message-gutter);
+  align-items: start;
+  padding: 10px var(--space-3) 2px var(--space-2);
+  min-width: 0;
+  transition: background-color var(--duration-fast) var(--easing-standard);
+}
+
+.message-row--ungrouped {
+  padding-top: var(--space-3);
+}
+
+.message-row--grouped {
+  padding-top: 2px;
+}
+
+.message-row:hover,
+.message-row:focus-within {
+  background-color: var(--message-hover-bg);
+  box-shadow: inset 2px 0 0 var(--color-brand-indicator);
+}
+
+.message-row--tombstone:hover {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.message-row__time {
+  grid-column: 1;
+  justify-self: end;
+  padding-top: 3px;
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--message-time-fg);
+  white-space: nowrap;
+}
+
+.message-row--grouped .message-row__time {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.message-row--grouped:hover .message-row__time,
+.message-row--grouped:focus-within .message-row__time {
+  opacity: 1;
+}
+
+.message-row__avatar-space {
+  grid-column: 2;
+  display: flex;
+  justify-content: center;
+  width: 40px;
+  min-height: 24px;
+}
+
+.message-row__avatar-space .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.message-row__content {
+  grid-column: 3;
+  position: relative;
+  min-width: 0;
+  padding-right: var(--space-2);
+}
+
+.message-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-bottom: 2px;
+}
+
+.message-row__author {
+  font: var(--type-label-md);
+  letter-spacing: var(--type-label-md-tracking);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.message-row__role {
+  flex: none;
+}
+
+.message-row__time-inline {
+  display: none;
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--message-time-fg);
+  white-space: nowrap;
+}
+
+.message-row__time-hover {
+  display: none;
+}
+
+.message-row__text-line {
+  display: block;
+  min-width: 0;
+}
+
+.message-row__body {
+  display: inline;
+  margin: 0;
+  font: var(--type-body-lg);
+  letter-spacing: var(--type-body-lg-tracking);
+  color: var(--message-body-fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.message-row__edited {
+  display: inline;
+  margin-left: 6px;
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.message-row__actions {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.message-row:hover .message-row__actions,
+.message-row:focus-within .message-row__actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.message-row__menu-btn {
+  background-color: var(--color-bg-surface-2);
+}
+
+.message-row--editing .message-row__actions {
+  display: none;
+}
+
+/* Tombstone: struck muted ledger row, no content/actions. */
+
+.message-row--tombstone {
+  min-height: 40px;
+}
+
+.message-row__tombstone-line {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 26px;
+  max-width: 100%;
+}
+
+.message-row__tombstone-line::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: var(--border-width-1);
+  background-color: var(--color-border-subtle);
+}
+
+.message-row__tombstone-icon,
+.message-row__tombstone-text {
+  position: relative;
+  background-color: var(--color-bg-canvas);
+  color: var(--message-tombstone-fg);
+}
+
+.message-row__tombstone-icon {
+  flex: none;
+  box-sizing: content-box;
+  padding: 0 4px;
+}
+
+.message-row__tombstone-text {
+  padding: 0 6px 0 0;
+  font: var(--type-body-lg);
+  font-style: italic;
+  letter-spacing: var(--type-body-lg-tracking);
+}
+
+/* Inline edit */
+
+.message-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  margin-top: var(--space-1);
+}
+
+.message-edit__field {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  max-height: 160px;
+  padding: var(--space-2) var(--space-3);
+  resize: none;
+  overflow-y: hidden;
+  border: var(--border-width-ink) solid var(--color-border-ink);
+  border-radius: var(--radius-sm);
+  background-color: var(--field-bg-boxed);
+  color: var(--color-text-primary);
+  font: var(--type-body-md);
+  line-height: 22px;
+}
+
+.message-edit__field:focus {
+  border-color: var(--color-border-focus);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.message-edit__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.message-edit__hint {
+  color: var(--color-text-muted);
+  margin-left: var(--space-1);
+}
+
+.message-edit__helper {
+  font: var(--type-caption);
+  color: var(--color-text-muted);
+}
+
+/* ---------- New messages jump stamp ---------- */
+
+.new-messages-btn {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-3);
+  transform: translateX(-50%);
+  z-index: var(--z-raised);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: var(--border-width-ink) solid var(--color-border-ink);
+  border-radius: var(--radius-md);
+  background-color: var(--color-bg-surface-2);
+  color: var(--color-text-primary);
+  font: var(--type-label-md);
+  letter-spacing: var(--type-label-md-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow-print-3);
+  transition:
+    transform var(--duration-press) var(--easing-press),
+    box-shadow var(--duration-press) var(--easing-press),
+    background-color var(--duration-press) var(--easing-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .new-messages-btn:hover {
+    background-color: var(--color-bg-surface-3);
+    transform: translateX(-50%) translate(-1px, -1px);
+    box-shadow: var(--shadow-print-4);
+  }
+}
+
+.new-messages-btn:active {
+  transform: translateX(-50%) translate(2px, 2px);
+  box-shadow: var(--shadow-print-0);
+}
+
+/* ---------- Composer region / slip ---------- */
+
+.chat__composer-region {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-5) var(--space-4);
+  min-width: 0;
+}
+
+.chat__composer-region > * {
+  width: 100%;
+  max-width: var(--chat-column-max);
+}
+
+.chat__alert {
+  width: 100%;
+}
+
+.typing-line {
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+}
+
+.typing-line__visual {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-text-muted);
+}
+
+.typing-line__drops {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.typing-drop {
+  color: var(--color-drop);
+  opacity: 0.35;
+  animation: vimto-typing 800ms ease-in-out infinite;
+}
+
+.typing-drop:nth-child(2) {
+  animation-delay: 140ms;
+}
+
+.typing-drop:nth-child(3) {
+  animation-delay: 280ms;
+}
+
+@keyframes vimto-typing {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.typing-line__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.composer-helper {
+  font: var(--type-body-sm);
+  letter-spacing: var(--type-body-sm-tracking);
+  color: var(--color-text-muted);
+  padding: 0 var(--space-1);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--composer-pad);
+  background-color: var(--composer-bg);
+  border: var(--border-width-ink) solid var(--composer-border);
+  border-radius: var(--composer-radius);
+  box-shadow: var(--shadow-print-3);
+  transition:
+    border-color var(--duration-fast) var(--easing-standard),
+    box-shadow var(--duration-fast) var(--easing-standard);
+}
+
+.composer:focus-within {
+  border-color: var(--color-border-focus);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+  box-shadow: var(--shadow-print-2);
+}
+
+.composer__topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 20px;
+  color: var(--composer-topline-fg);
+}
+
+.composer__to {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer__drop {
+  flex: none;
+  color: var(--color-drop);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--easing-standard);
+}
+
+.composer:focus-within .composer__drop {
+  opacity: 1;
+}
+
+.composer__meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  color: var(--composer-topline-fg);
+}
+
+.composer__counter {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.composer__hint {
+  color: var(--color-text-muted);
+}
+
+.composer__field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  max-height: var(--layout-composer-max-h);
+  padding: 0;
+  border: 0;
+  resize: none;
+  overflow-y: hidden;
+  background-color: var(--composer-field-bg);
+  color: var(--color-text-primary);
+  font: var(--type-body-lg);
+  letter-spacing: var(--type-body-lg-tracking);
+  line-height: 24px;
+}
+
+.composer__field::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+
+.composer__field:focus,
+.composer__field:focus-visible {
+  outline: none;
+}
+
+.composer__field[readonly] {
+  color: var(--color-text-secondary);
+  cursor: default;
+}
+
+.composer__limit {
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-danger-fg);
+}
+
+.composer__footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: 2px;
+}
+
+.composer__send {
+  flex: none;
+}
+
+/* ---------- Connection banner / status ---------- */
+
+.conn-banner {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: var(--banner-height);
+  padding: 8px var(--space-4);
+  background-color: var(--banner-bg);
+  color: var(--banner-fg);
+  border-bottom: var(--banner-border);
+  font: var(--type-body-sm);
+  letter-spacing: var(--type-body-sm-tracking);
+}
+
+.conn-banner__overline {
+  color: var(--banner-fg);
+}
+
+.conn-banner__icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+
+.conn-banner__text {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.conn-banner__retry {
+  color: var(--banner-fg);
+  flex: none;
+}
+
+.conn-banner__retry:hover:not(:disabled) {
+  color: var(--banner-fg);
+  background-color: var(--color-bg-hover);
+}
+
+.conn-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.conn-status__icon {
+  display: inline-grid;
+  place-items: center;
+}
+
+.conn-status--live .conn-status__icon {
+  color: var(--color-success-fg);
+}
+
+.conn-status--reconnecting .conn-status__icon {
+  color: var(--color-warning-fg);
+}
+
+.conn-status--offline .conn-status__icon {
+  color: var(--color-danger-fg);
+}
+
+/* ---------- Unread Drop marker on channel rows ---------- */
+
+.unread-drop {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-drop);
+}
+
+.unread-drop__drop {
+  width: 8px;
+  height: 8px;
+}
+
+.channel-row--unread .channel-row__name {
+  color: var(--channel-row-fg-selected);
+  font-weight: 600;
+}
+
+/* ---------- Member presence ---------- */
+
+.member-presence {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-text-muted);
+}
+
+.member-presence__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  border: var(--border-width-ink) solid currentColor;
+}
+
+.member-presence--online {
+  color: var(--color-presence-online);
+}
+
+.member-presence--online .member-presence__dot {
+  background-color: currentColor;
+}
+
+.member-presence--offline {
+  color: var(--color-presence-offline);
+}
+
+.member-presence--unknown {
+  color: var(--color-text-muted);
+}
+
+.member-presence--unknown .member-presence__dot {
+  border-style: dashed;
+}
+
+.member-presence__label {
+  color: var(--color-text-muted);
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+}
+
+/* ---------- Skeleton rows ---------- */
+
+.message-skeleton {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--chat-column-max);
+  margin: 0 auto;
+  padding: var(--space-4) var(--space-3);
+}
+
+.message-skeleton__row {
+  display: grid;
+  grid-template-columns: 56px 40px minmax(0, 1fr);
+  column-gap: var(--message-gutter);
+  align-items: start;
+  padding: 10px var(--space-3) 6px var(--space-2);
+}
+
+.message-skeleton__time {
+  justify-self: end;
+  width: 34px;
+  height: 10px;
+  margin-top: 5px;
+}
+
+.message-skeleton__avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+}
+
+.message-skeleton__lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.message-skeleton__name {
+  width: 120px;
+  height: 12px;
+}
+
+/* ---------- Compact / Android chat ---------- */
+
+.compact-main--channel {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.compact-main--channel .channel-view {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.chat--compact .message-ledger__inner {
+  max-width: none;
+  padding: var(--space-2) 0 var(--space-1);
+}
+
+.chat--compact .message-ledger__state {
+  padding: var(--space-4) var(--space-3);
+}
+
+.chat--compact .message-row {
+  grid-template-columns: 34px minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: 8px var(--space-3) 2px;
+}
+
+.chat--compact .message-row--ungrouped {
+  padding-top: var(--space-3);
+}
+
+.chat--compact .message-row--grouped {
+  padding-top: 2px;
+}
+
+.chat--compact .message-row__time {
+  display: none;
+}
+
+.chat--compact .message-row__avatar-space {
+  grid-column: 1;
+  width: 34px;
+}
+
+.chat--compact .message-row__avatar-space .avatar {
+  width: 32px;
+  height: 32px;
+  font: var(--type-label-sm);
+}
+
+.chat--compact .message-row__content {
+  grid-column: 2;
+  padding-right: var(--space-1);
+}
+
+.chat--compact .message-row__time-inline {
+  display: inline;
+}
+
+.chat--compact .message-row__meta {
+  gap: var(--space-1) var(--space-2);
+}
+
+.chat--compact .message-row__actions {
+  position: absolute;
+  top: -4px;
+  right: 0;
+}
+
+.chat--compact .message-row__tombstone-line::before {
+  left: 0;
+  right: 0;
+}
+
+.chat--compact .message-row__tombstone-text,
+.chat--compact .message-row__tombstone-icon {
+  background-color: var(--color-bg-canvas);
+}
+
+.chat--compact .message-skeleton {
+  max-width: none;
+  padding: var(--space-3) var(--space-2);
+}
+
+.chat--compact .message-skeleton__row {
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: var(--space-2);
+  padding: 8px var(--space-2);
+}
+
+.chat--compact .message-skeleton__time {
+  display: none;
+}
+
+.chat--compact .message-skeleton__avatar {
+  width: 32px;
+  height: 32px;
+}
+
+.chat--compact .chat__composer-region {
+  padding: var(--space-1) calc(var(--space-3) + var(--layout-safe-right)) var(--space-2)
+    calc(var(--space-3) + var(--layout-safe-left));
+  gap: var(--space-1);
+}
+
+.chat--compact .composer {
+  box-shadow: none;
+}
+
+.chat--compact .composer__field {
+  font: var(--type-body-lg);
+  line-height: 24px;
+}
+
+.chat--compact .new-messages-btn {
+  bottom: var(--space-2);
+}
+
+.chat--compact .date-divider {
+  padding: var(--space-3) 0 var(--space-1);
+}
+
+/* ---------- Workspace colophon additions ---------- */
+
+.ws-colophon {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ws-wide-colophon__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.compact-colophon {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  column-gap: var(--space-4);
+}
+
+.conn-banner + .chat {
+  min-height: 0;
+}
+
+/* ---------- Pointer, motion and contrast adaptations ---------- */
+
+@media (pointer: coarse) {
+  .message-row__actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .message-row {
+    grid-template-columns: 34px minmax(0, 1fr);
+    column-gap: var(--space-2);
+    padding: 8px var(--space-3) 2px;
+  }
+
+  .message-row__time {
+    display: none;
+  }
+
+  .message-row__avatar-space {
+    grid-column: 1;
+    width: 34px;
+  }
+
+  .message-row__avatar-space .avatar {
+    width: 32px;
+    height: 32px;
+    font: var(--type-label-sm);
+  }
+
+  .message-row__content {
+    grid-column: 2;
+    padding-right: var(--space-1);
+  }
+
+  .message-row__time-inline {
+    display: inline;
+  }
+
+  .message-row__menu-btn {
+    width: var(--layout-touch-min);
+    height: var(--layout-touch-min);
+  }
+
+  .new-messages-btn {
+    min-height: var(--layout-touch-min);
+  }
+
+  .message-ledger__load-older {
+    min-height: var(--layout-touch-min);
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  .message-edit__field {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .composer__field {
+    font-size: 16px;
+    line-height: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-drop {
+    animation: none;
+    opacity: 0.45;
+  }
+
+  .new-messages-btn:hover,
+  .new-messages-btn:active {
+    transform: translateX(-50%);
+  }
+}
+
+@media (forced-colors: active) {
+  .composer,
+  .message-edit__field,
+  .new-messages-btn,
+  .date-divider__line {
+    border-color: CanvasText !important;
+    box-shadow: none !important;
+  }
+
+  .typing-drop,
+  .unread-drop {
+    forced-color-adjust: none;
+    color: Highlight;
+  }
+
+  .member-presence__dot {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+  }
+
+  .member-presence--online .member-presence__dot {
+    background-color: Highlight;
+  }
+
+  .message-row__tombstone-icon,
+  .message-row__tombstone-text {
+    background-color: Canvas;
+  }
+
+  .conn-banner {
+    border-bottom-color: CanvasText !important;
+    forced-color-adjust: none;
+    background-color: Canvas;
+    color: CanvasText;
+  }
+
+  .conn-status--live .conn-status__icon,
+  .conn-status--reconnecting .conn-status__icon,
+  .conn-status--offline .conn-status__icon {
+    color: CanvasText;
+  }
+}

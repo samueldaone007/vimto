@@ -54,6 +54,16 @@ pub struct RateLimits {
     pub refresh_per_ip: RateLimitConfig,
     /// `POST /v1/communities/join`: 10 per 5 minutes per client IP.
     pub join_per_ip: RateLimitConfig,
+    /// `POST /v1/auth/ws-ticket`: 30 per 5 minutes per user.
+    pub ws_ticket_per_user: RateLimitConfig,
+    /// `POST /v1/channels/{id}/messages`: 60 per 1 minute per user.
+    pub message_send_per_user: RateLimitConfig,
+    /// `POST /v1/friends/requests`: 20 per 1 hour per user.
+    pub friend_request_per_user: RateLimitConfig,
+    /// `GET /v1/users?query=`: 60 per 1 minute per user.
+    pub user_search_per_user: RateLimitConfig,
+    /// `POST /v1/channels/{id}/voice/join`: 30 per 5 minutes per user.
+    pub voice_join_per_user: RateLimitConfig,
 }
 
 impl Default for RateLimits {
@@ -64,6 +74,11 @@ impl Default for RateLimits {
             login_per_username: RateLimitConfig::new(5, 5 * 60),
             refresh_per_ip: RateLimitConfig::new(60, 5 * 60),
             join_per_ip: RateLimitConfig::new(10, 5 * 60),
+            ws_ticket_per_user: RateLimitConfig::new(30, 5 * 60),
+            message_send_per_user: RateLimitConfig::new(60, 60),
+            friend_request_per_user: RateLimitConfig::new(20, 60 * 60),
+            user_search_per_user: RateLimitConfig::new(60, 60),
+            voice_join_per_user: RateLimitConfig::new(30, 5 * 60),
         }
     }
 }
@@ -387,5 +402,13 @@ mod tests {
         assert_eq!(limits.login_per_username, RateLimitConfig::new(5, 300));
         assert_eq!(limits.refresh_per_ip, RateLimitConfig::new(60, 300));
         assert_eq!(limits.join_per_ip, RateLimitConfig::new(10, 300));
+        assert_eq!(limits.ws_ticket_per_user, RateLimitConfig::new(30, 300));
+        assert_eq!(limits.message_send_per_user, RateLimitConfig::new(60, 60));
+        assert_eq!(
+            limits.friend_request_per_user,
+            RateLimitConfig::new(20, 3600)
+        );
+        assert_eq!(limits.user_search_per_user, RateLimitConfig::new(60, 60));
+        assert_eq!(limits.voice_join_per_user, RateLimitConfig::new(30, 300));
     }
 }

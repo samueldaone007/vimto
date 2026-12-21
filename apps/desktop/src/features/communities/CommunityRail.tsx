@@ -24,6 +24,9 @@ export interface CommunityRailProps {
   user: PublicUser;
   onOpenProfile: () => void;
   onSignOut: () => void;
+  friendsActive: boolean;
+  pendingFriendRequests: number;
+  onOpenFriends: () => void;
 }
 
 export function CommunityRail({
@@ -36,9 +39,19 @@ export function CommunityRail({
   user,
   onOpenProfile,
   onSignOut,
+  friendsActive,
+  pendingFriendRequests,
+  onOpenFriends,
 }: CommunityRailProps) {
   const plateRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const activeIndex = communities.findIndex((community) => community.id === selectedCommunityId);
+  const activeIndex = friendsActive ? -1 : communities.findIndex((community) => community.id === selectedCommunityId);
+  const pendingBadge = pendingFriendRequests > 99 ? '99+' : String(pendingFriendRequests);
+  const friendsLabel =
+    pendingFriendRequests > 0
+      ? `Friends, ${pendingBadge} pending ${pendingFriendRequests === 1 ? 'request' : 'requests'}`
+      : 'Friends';
+  const friendsTitle =
+    pendingFriendRequests > 0 ? `Friends — ${pendingBadge} pending request${pendingFriendRequests === 1 ? '' : 's'}` : 'Friends';
 
   function focusAndSelect(index: number): void {
     const count = communities.length;
@@ -102,6 +115,32 @@ export function CommunityRail({
 
       <div className="ws-rail__rule" aria-hidden="true" />
 
+      <ul className="ws-rail__utilities" aria-label="Friends">
+        <li
+          className={['ws-rail__plate-item', friendsActive ? 'ws-rail__plate-item--active' : '']
+            .filter(Boolean)
+            .join(' ')}
+        >
+          <button
+            type="button"
+            className={['plate', 'plate--friends', friendsActive ? 'plate--active' : ''].filter(Boolean).join(' ')}
+            aria-label={friendsLabel}
+            aria-current={friendsActive ? 'page' : undefined}
+            title={friendsTitle}
+            onClick={onOpenFriends}
+          >
+            <Icon name="users" size={20} />
+            {pendingFriendRequests > 0 ? (
+              <span className="plate__badge" aria-hidden="true">
+                {pendingBadge}
+              </span>
+            ) : null}
+          </button>
+        </li>
+      </ul>
+
+      <div className="ws-rail__rule ws-rail__rule--short" aria-hidden="true" />
+
       {communitiesStatus === 'loading' ? (
         <div className="ws-rail__skeleton" role="status" aria-live="polite">
           <span className="visually-hidden">Loading communities…</span>
@@ -116,7 +155,7 @@ export function CommunityRail({
               key={community.id}
               className={[
                 'ws-rail__plate-item',
-                community.id === selectedCommunityId ? 'ws-rail__plate-item--active' : '',
+                !friendsActive && community.id === selectedCommunityId ? 'ws-rail__plate-item--active' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -124,7 +163,7 @@ export function CommunityRail({
               <CommunityPlate
                 community={community}
                 index={index + 1}
-                active={community.id === selectedCommunityId}
+                active={!friendsActive && community.id === selectedCommunityId}
                 tabIndex={activeTabIndex(index)}
                 onSelect={() => onSelectCommunity(community.id)}
                 onKeyDown={(event) => handlePlateKeyDown(event, index)}

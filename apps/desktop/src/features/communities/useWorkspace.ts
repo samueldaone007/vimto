@@ -15,6 +15,7 @@ import {
   createCommunity as apiCreateCommunity,
   deleteChannel as apiDeleteChannel,
   deleteCommunity as apiDeleteCommunity,
+  getCommunity as apiGetCommunity,
   joinCommunity as apiJoinCommunity,
   listChannels,
   listCommunities,
@@ -28,8 +29,34 @@ import {
   type UpdateChannelPatch,
   type UpdateCommunityPatch,
 } from '../../lib/communities-api';
+import {
+  listMessages as apiListMessages,
+  markChannelRead as apiMarkChannelRead,
+  type ChannelRead,
+} from '../../lib/messages-api';
+import type { ReadySnapshot, RealtimeClientEvent } from '../../lib/realtime';
 import { useToasts } from '../../components/Toast';
 import { describeActionError, isAbortError, isSessionExpiredError } from '../auth/error-copy';
+import { useRealtime } from '../realtime/RealtimeProvider';
+
+function compareIds(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
+function compareChannels(a: Channel, b: Channel): number {
+  const rank = (channel: Channel): number => (channel.kind === 'text' ? 0 : 1);
+  if (rank(a) !== rank(b)) return rank(a) - rank(b);
+  if (a.position !== b.position) return a.position - b.position;
+  const created = a.created_at.localeCompare(b.created_at);
+  if (created !== 0) return created;
+  return compareIds(a.id, b.id);
+}
+
+function sortChannels(list: Channel[]): Channel[] {
+  return [...list].sort(compareChannels);
+}
 
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -88,7 +115,19 @@ export function useWorkspace(
   const [notice, setNotice] = useState<WorkspaceNotice | null>(null);
   const noticeIdRef = useRef(1);
 
+  // Phase 3/4: read markers, latest known message ids (unread), member sync.
+  const [readState, setReadState] = useState<Record<string, ChannelRead>>({});
+  const readStateRef = useRef<Record<string, ChannelRead>>({});
+  const [latestByChannel, setLatestByChannel] = useState<Record<string, string>>({});
+  const latestByChannelRef = useRef<Record<string, string>>({});
+  const [memberSyncToken, setMemberSyncToken] = useState(0);
+  const markReadTimersRef = useRef(new Map<string, number>());
+  const markReadPendingRef = useRef(new Map<string, string>());
+  const markReadInFlightRef = useRef(new Set<string>());
+  const mountedRef = useRef(true);
+
   const { toasts, pushToast, dismissToast } = useToasts();
+  const { subscribe } = useRealtime();
 
   const listReqId = useRef(0);
   const listAbort = useRef<AbortController | null>(null);
@@ -106,6 +145,102 @@ export function useWorkspace(
     communitiesRef.current = list;
     setCommunities(list);
   }, []);
+
+  const writeReadState = useCallback((next: Record<string, ChannelRead>): void => {
+    readStateRef.current = next;
+    setReadState(next);
+  }, []);
+
+  const writeLatest = useCallback((next: Record<string, string>): void => {
+    latestByChannelRef.current = next;
+    setLatestByChannel(next);
+  }, []);
+
+  const bumpMemberSync = useCallback((): void => {
+    setMemberSyncToken((token) => token + 1);
+  }, []);
+
+  const updateLatestIfNewer = useCallback(
+    (channelId: string, messageId: string): void => {
+      const current = latestByChannelRef.current;
+      const previous = current[channelId];
+      if (previous && previous >= messageId) return;
+      writeLatest({ ...current, [channelId]: messageId });
+    },
+    [writeLatest],
+  );
+
+  /** Cheapest possible unread seed: newest message id (`limit=1`) per text channel. */
+  const seedLatestForChannels = useCallback(
+    async (list: Channel[]): Promise<void> => {
+      const textChannels = list.filter((channel) => channel.kind === 'text');
+      await Promise.all(
+        textChannels.map(async (channel) => {
+          try {
+            const page = await apiListMessages(channel.id, { limit: 1 });
+            if (!mountedRef.current) return;
+            const latest = page.messages[0]?.id;
+            if (latest) updateLatestIfNewer(channel.id, latest);
+          } catch (error) {
+            if (isSessionExpiredError(error)) return;
+            /* unread seeding is best-effort */
+          }
+        }),
+      );
+    },
+    [updateLatestIfNewer],
+  );
+
+  const flushMarkReadRef = useRef<(channelId: string) => Promise<void>>(async () => undefined);
+
+  const flushMarkRead = useCallback(
+    async (channelId: string): Promise<void> => {
+      if (markReadInFlightRef.current.has(channelId)) return;
+      const pendingId = markReadPendingRef.current.get(channelId);
+      if (!pendingId) return;
+      const existing = readStateRef.current[channelId]?.last_read_message_id;
+      if (existing && existing >= pendingId) {
+        markReadPendingRef.current.delete(channelId);
+        return;
+      }
+      markReadPendingRef.current.delete(channelId);
+      markReadInFlightRef.current.add(channelId);
+      try {
+        const read = await apiMarkChannelRead(channelId, pendingId);
+        if (!mountedRef.current) return;
+        writeReadState({ ...readStateRef.current, [channelId]: read });
+      } catch (error) {
+        if (isSessionExpiredError(error)) return;
+        /* transient/404: ignore; the next viewed message retries */
+      } finally {
+        markReadInFlightRef.current.delete(channelId);
+        if (markReadPendingRef.current.has(channelId)) {
+          window.setTimeout(() => {
+            void flushMarkReadRef.current(channelId);
+          }, 0);
+        }
+      }
+    },
+    [writeReadState],
+  );
+
+  const markChannelReadDebounced = useCallback((channelId: string, messageId: string): void => {
+    if (!channelId || !messageId) return;
+    const existing = readStateRef.current[channelId]?.last_read_message_id;
+    const pending = markReadPendingRef.current.get(channelId);
+    const bestPending = pending && pending > messageId ? pending : messageId;
+    if (existing && existing >= bestPending) return;
+    markReadPendingRef.current.set(channelId, bestPending);
+    const existingTimer = markReadTimersRef.current.get(channelId);
+    if (existingTimer !== undefined) window.clearTimeout(existingTimer);
+    const timer = window.setTimeout(() => {
+      markReadTimersRef.current.delete(channelId);
+      void flushMarkReadRef.current(channelId);
+    }, 450);
+    markReadTimersRef.current.set(channelId, timer);
+  }, []);
+
+  flushMarkReadRef.current = flushMarkRead;
 
   const setSelectedCommunity = useCallback(
     (communityId: string | null, autoSelectFirstText = true): void => {
@@ -182,6 +317,7 @@ export function useWorkspace(
         }
         selectedChannelIdRef.current = next;
         setSelectedChannelIdState(next);
+        void seedLatestForChannels(list);
       } catch (error) {
         if (reqId !== channelsReqId.current) return;
         if (isAbortError(error) || isSessionExpiredError(error)) return;
@@ -197,7 +333,7 @@ export function useWorkspace(
         setChannelsError(error);
       }
     },
-    [handleCommunityGone, pushToast],
+    [handleCommunityGone, pushToast, seedLatestForChannels],
   );
 
   const applyCommunitiesList = useCallback(
@@ -232,6 +368,89 @@ export function useWorkspace(
       setCommunitiesError(null);
     },
     [showNotice, userId, writeCommunities],
+  );
+
+  // Apply the authoritative realtime `ready` snapshot (initial connect and every
+  // reconnect): replace communities/read state, keep selections when still
+  // valid, fall back sensibly, refresh channels for the selected community and
+  // refresh members lists. Desktop may auto-select the first community/text
+  // channel; compact stays on the list screen unless it already had a valid
+  // selection.
+  const applyReadySnapshot = useCallback(
+    (snapshot: ReadySnapshot): void => {
+      listReqId.current += 1;
+      listAbort.current?.abort();
+      channelsReqId.current += 1;
+      channelsAbort.current?.abort();
+
+      const readMap: Record<string, ChannelRead> = {};
+      for (const read of snapshot.readState) readMap[read.channel_id] = read;
+      writeReadState(readMap);
+
+      const list = snapshot.communities.map((entry) => entry.community);
+      const prevSelected = selectedCommunityIdRef.current;
+      const prevValid = !!prevSelected && list.some((community) => community.id === prevSelected);
+      let nextSelected: string | null;
+      if (prevValid) {
+        nextSelected = prevSelected;
+      } else if (autoSelectFirstCommunityRef.current) {
+        const remembered =
+          memoryLastSelection && memoryLastSelection.userId === userId ? memoryLastSelection.communityId : null;
+        nextSelected = prevSelected
+          ? (list[0]?.id ?? null)
+          : remembered && list.some((community) => community.id === remembered)
+            ? remembered
+            : (list[0]?.id ?? null);
+      } else {
+        nextSelected = null;
+      }
+
+      writeCommunities(list);
+      selectedCommunityIdRef.current = nextSelected;
+      setSelectedCommunityIdState(nextSelected);
+      if (nextSelected) {
+        memoryLastSelection = { userId, communityId: nextSelected };
+      } else if (memoryLastSelection?.userId === userId) {
+        memoryLastSelection = null;
+      }
+      setCommunitiesStatus('ready');
+      setCommunitiesError(null);
+
+      if (!nextSelected) {
+        channelsRef.current = [];
+        setChannels([]);
+        setChannelsStatus('idle');
+        setChannelsError(null);
+        selectedChannelIdRef.current = null;
+        setSelectedChannelIdState(null);
+        bumpMemberSync();
+        return;
+      }
+
+      const entry = snapshot.communities.find((item) => item.community.id === nextSelected);
+      const readyChannels = entry ? sortChannels(entry.channels) : [];
+      channelsRef.current = readyChannels;
+      setChannels(readyChannels);
+      setChannelsStatus('ready');
+      setChannelsError(null);
+
+      const prevChannel = selectedChannelIdRef.current;
+      let nextChannel: string | null;
+      if (prevChannel && readyChannels.some((channel) => channel.id === prevChannel)) {
+        nextChannel = prevChannel;
+      } else if (prevChannel) {
+        nextChannel = readyChannels.find((channel) => channel.kind === 'text')?.id ?? null;
+      } else if (autoSelectFirstRef.current && autoSelectFirstCommunityRef.current) {
+        nextChannel = readyChannels.find((channel) => channel.kind === 'text')?.id ?? null;
+      } else {
+        nextChannel = null;
+      }
+      selectedChannelIdRef.current = nextChannel;
+      setSelectedChannelIdState(nextChannel);
+      void seedLatestForChannels(readyChannels);
+      bumpMemberSync();
+    },
+    [bumpMemberSync, seedLatestForChannels, userId, writeCommunities, writeReadState],
   );
 
   const loadCommunities = useCallback(
@@ -289,9 +508,15 @@ export function useWorkspace(
   }, [selectedCommunityId, userId, fetchChannels]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       listAbort.current?.abort();
       channelsAbort.current?.abort();
+      for (const timer of markReadTimersRef.current.values()) window.clearTimeout(timer);
+      markReadTimersRef.current.clear();
+      markReadPendingRef.current.clear();
+      markReadInFlightRef.current.clear();
       // "Last selected" lives in memory only and is dropped when the signed-in
       // workspace unmounts (sign out / session end).
       if (memoryLastSelection?.userId === userId) memoryLastSelection = null;
@@ -446,6 +671,137 @@ export function useWorkspace(
     [fetchChannels, pushToast],
   );
 
+  const dropCommunityWithNotice = useCallback(
+    (communityId: string, message: string): void => {
+      const exists = communitiesRef.current.some((community) => community.id === communityId);
+      if (!exists) return;
+      dropCommunityLocally(communityId);
+      showNotice('warning', message);
+    },
+    [dropCommunityLocally, showNotice],
+  );
+
+  // ---- realtime event wiring (Phase 3/4) ----
+  function handleRealtimeEvent(event: RealtimeClientEvent): void {
+    switch (event.type) {
+      case 'ready':
+        applyReadySnapshot(event.snapshot);
+        break;
+      case 'channel.created':
+      case 'channel.updated': {
+        const channel = event.channel;
+        if (channel.community_id !== selectedCommunityIdRef.current) return;
+        const current = channelsRef.current;
+        const exists = current.some((item) => item.id === channel.id);
+        const next = sortChannels(
+          exists ? current.map((item) => (item.id === channel.id ? channel : item)) : [...current, channel],
+        );
+        channelsRef.current = next;
+        setChannels(next);
+        if (!exists) {
+          setChannelsStatus('ready');
+          setChannelsError(null);
+        }
+        break;
+      }
+      case 'channel.deleted': {
+        if (event.communityId !== selectedCommunityIdRef.current) return;
+        const current = channelsRef.current;
+        const index = current.findIndex((item) => item.id === event.id);
+        if (index < 0) return;
+        const remaining = current.filter((item) => item.id !== event.id);
+        channelsRef.current = remaining;
+        setChannels(remaining);
+        if (selectedChannelIdRef.current === event.id) {
+          const nextId = remaining[index]?.id ?? remaining[index - 1]?.id ?? remaining[0]?.id ?? null;
+          selectedChannelIdRef.current = nextId;
+          setSelectedChannelIdState(nextId);
+        }
+        break;
+      }
+      case 'community.updated': {
+        const communityId = event.communityId;
+        if (!communitiesRef.current.some((community) => community.id === communityId)) return;
+        void apiGetCommunity(communityId).then(
+          (updated) => replaceCommunity(updated),
+          (error: unknown) => {
+            if (error instanceof ApiError && error.status === 404) handleCommunityGone(communityId);
+          },
+        );
+        break;
+      }
+      case 'community.deleted': {
+        const communityId = event.communityId;
+        const exists = communitiesRef.current.some((community) => community.id === communityId);
+        if (!exists) return;
+        dropCommunityLocally(communityId);
+        pushToast('info', 'This community no longer exists.');
+        break;
+      }
+      case 'community.member.joined': {
+        if (communitiesRef.current.some((community) => community.id === event.communityId)) {
+          bumpMemberSync();
+        } else if (event.userId === userId) {
+          void refreshCommunities();
+        }
+        break;
+      }
+      case 'community.member.updated': {
+        const known = communitiesRef.current.some((community) => community.id === event.communityId);
+        if (known) bumpMemberSync();
+        if (event.userId === userId) {
+          if (known) {
+            void apiGetCommunity(event.communityId).then(
+              (updated) => replaceCommunity(updated),
+              (error: unknown) => {
+                if (error instanceof ApiError && error.status === 404) handleCommunityGone(event.communityId);
+              },
+            );
+          } else {
+            void refreshCommunities();
+          }
+        }
+        break;
+      }
+      case 'community.member.removed': {
+        const known = communitiesRef.current.some((community) => community.id === event.communityId);
+        if (known) bumpMemberSync();
+        if (event.userId === userId && known) {
+          const name =
+            communitiesRef.current.find((community) => community.id === event.communityId)?.name ?? 'the community';
+          dropCommunityWithNotice(event.communityId, `You were removed from ${name}.`);
+        }
+        break;
+      }
+      case 'message.created': {
+        const message = event.message;
+        if (channelsRef.current.some((channel) => channel.id === message.channel_id)) {
+          updateLatestIfNewer(message.channel_id, message.id);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  const realtimeHandlerRef = useRef<(event: RealtimeClientEvent) => void>(() => undefined);
+  realtimeHandlerRef.current = handleRealtimeEvent;
+
+  useEffect(() => {
+    return subscribe((event) => realtimeHandlerRef.current(event));
+  }, [subscribe]);
+
+  const isChannelUnread = useCallback(
+    (channelId: string): boolean => {
+      const latest = latestByChannel[channelId];
+      if (!latest) return false;
+      const lastRead = readState[channelId]?.last_read_message_id;
+      return !lastRead || latest > lastRead;
+    },
+    [latestByChannel, readState],
+  );
+
   const selectedCommunity = communities.find((community) => community.id === selectedCommunityId) ?? null;
   const selectedChannel = channels.find((channel) => channel.id === selectedChannelId) ?? null;
 
@@ -466,6 +822,9 @@ export function useWorkspace(
     dismissToast,
     showNotice,
     dismissNotice,
+    isChannelUnread,
+    markChannelReadDebounced,
+    memberSyncToken,
     storeCommunity: replaceCommunity,
     selectCommunity,
     selectChannel,

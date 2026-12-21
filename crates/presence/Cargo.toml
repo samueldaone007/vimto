@@ -3,3 +3,12 @@ name = "vimto-presence"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+
+[dependencies]
+vimto-common = { path = "../common" }
+tokio = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+tracing = { workspace = true }

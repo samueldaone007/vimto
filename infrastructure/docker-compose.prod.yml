@@ -1,0 +1,164 @@
+# Production stack template for a single Linux VPS (Phase 8).
+# NOT DEPLOYED / NOT VERIFIED ON A REAL VPS. See infrastructure/README.md.
+# Run from the repository root (the root .env is not auto-loaded):
+#   docker compose --env-file .env -f infrastructure/docker-compose.prod.yml up -d --build
+
+name: vimto
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infrastructure/docker/api.Dockerfile
+    image: vimto-api:local
+    container_name: vimto-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      VIMTO_HOST: "0.0.0.0"
+      VIMTO_PORT: "8080"
+      VIMTO_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in root .env}
+      VIMTO_JWT_SECRET: ${VIMTO_JWT_SECRET:?VIMTO_JWT_SECRET must be set in root .env}
+      VIMTO_REGISTRATION_CODE: ${VIMTO_REGISTRATION_CODE:?VIMTO_REGISTRATION_CODE must be set in root .env}
+      VIMTO_CORS_ORIGINS: ${VIMTO_CORS_ORIGINS:?VIMTO_CORS_ORIGINS must be set in root .env for production}
+      LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL must be set in root .env}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in root .env}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in root .env (at least 32 chars)}
+      VIMTO_ACCESS_TOKEN_TTL_SECS: ${VIMTO_ACCESS_TOKEN_TTL_SECS:-900}
+      VIMTO_REFRESH_TOKEN_TTL_DAYS: ${VIMTO_REFRESH_TOKEN_TTL_DAYS:-30}
+      VIMTO_WS_TICKET_TTL_SECS: ${VIMTO_WS_TICKET_TTL_SECS:-60}
+      VIMTO_PRESENCE_GRACE_SECS: ${VIMTO_PRESENCE_GRACE_SECS:-30}
+      RUST_LOG: ${RUST_LOG:-vimto_api=info,tower_http=info}
+    expose:
+      - "8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 30s
+    logging: *default-logging
+    networks:
+      - vimto
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: vimto-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vimto
+      POSTGRES_USER: vimto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in root .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vimto -d vimto"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - vimto
+
+  livekit:
+    image: livekit/livekit-server:v1.14.1
+    container_name: vimto-livekit
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in root .env}: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in root .env}"
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit/livekit.yaml:ro
+    expose:
+      - "7880"
+    ports:
+      - "7881:7881/tcp"
+      - "3478:3478/udp"
+      - "50000-50100:50000-50100/udp"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging: *default-logging
+    networks:
+      - vimto
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: vimto-caddy
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN must be set in root .env (for example api.example.com)}
+      LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?LIVEKIT_DOMAIN must be set in root .env (for example livekit.example.com)}
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL must be set in root .env}
+    ports:
+      - "80:80/tcp"
+      - "443:443/tcp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *default-logging
+    networks:
+      - vimto
+
+  backup:
+    image: postgres:17-alpine
+    entrypoint: ["/bin/sh", "/usr/local/bin/backup-postgres.sh"]
+    command: ["--loop"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      VIMTO_BACKUP_IN_CONTAINER: "1"
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: vimto
+      PGUSER: vimto
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in root .env}
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+    volumes:
+      - ./backups:/backups
+      - ../scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+    logging: *default-logging
+    networks:
+      - vimto
+
+networks:
+  vimto:
+    driver: bridge
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

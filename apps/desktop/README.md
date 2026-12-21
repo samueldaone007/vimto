@@ -9,14 +9,15 @@ Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapp
 - The frontend only talks to the backend through HTTP/WS APIs (`VITE_API_URL`); it never depends on
   backend internals.
 
-> **Phase 2 (Communities, channels, members & roles) status:** the signed-in home is now the
-> Cordial Press communities workspace — a three-pane desktop shell (numbered community spine,
-> channel index, content) from 1024 px and a single-pane compact stack below that. Owners and
-> admins can create/edit/rotate invites, manage members/roles, transfer ownership, leave, delete
-> communities and manage channels; members get the channel index and honest placeholders. The
-> Phase 1 Profile editor, direct Sign out, browser memory-only note and health colophon are kept.
-> Messaging arrives in Phase 4 and voice channels in Phase 6; no fake messages, composer, or
-> voice controls are shown.
+> **Phase 5 (Friends, requests, blocks & search) status:** the shell now includes a Friends
+> destination (utility plate on the desktop spine + top entry on the compact Communities root)
+> with a Cordial Press Friends view: debounced username search with relationship-aware Add friend
+> actions, accepted friends ledger with live presence and remove/block menus, incoming/outgoing
+> requests with Accept/Decline/Block (outgoing shows Pending, no cancel endpoint), and a Blocked
+> tab with Unblock. Pending incoming requests appear as a stamped badge on the rail/compact entry
+> and Requests tab; realtime friend events and every `ready` resync keep lists current. Calling
+> and direct-message buttons are intentionally absent until later phases. Voice remains an honest
+> placeholder (Phase 6).
 
 ## Auth flows
 
@@ -178,6 +179,130 @@ raw casts.
 Limits mirrored client-side: community name 1–64, description ≤512, icon URL ≤512 `http(s)`;
 channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic ≤256, position 0–1000.
 
+## Realtime client & messaging (Phase 3+4)
+
+- **Realtime client (`src/lib/realtime.ts`, `src/features/realtime/RealtimeProvider.tsx`):**
+  `RealtimeProvider` wraps the app inside `AuthProvider`. While authenticated it requests a
+  single-use ticket with `POST /v1/auth/ws-ticket` through `authedRequest` (so a 401 goes through
+  the existing single-flight refresh; a rejected refresh stops the client and lets the auth layer
+  sign out), then connects to `${ws(s)://API_BASE}/v1/ws?ticket=…`. Tickets are never logged.
+  Connection state is `idle | connecting | connected | reconnecting`; on close/error/ready-timeout
+  the client reconnects with a fresh ticket and exponential backoff + jitter (≈0.5s → 1 → 2 → 4 →
+  8 → 15s cap), resetting backoff on `ready`. Browser `online` and tab-visible events trigger an
+  immediate attempt while waiting on backoff. Sign-out/unmount closes the socket and ignores late
+  events. A monotonically increasing connection generation guards every async step and socket
+  handler so stale sockets cannot overwrite newer state. Envelopes `{v:1,type,payload}` are parsed
+  tolerantly — unknown types/fields and malformed payloads are ignored.
+- **Workspace reconciliation (`useWorkspace.ts`):** every `ready` snapshot replaces
+  communities/read state, keeps selections that are still valid (desktop falls back to the first
+  community/first text channel; compact only keeps an existing valid selection and otherwise
+  shows the communities list), updates channels for the selected community, refreshes open
+  member lists and re-seeds unread state. `presence.updated` updates the online-user set shown on
+  Community settings → Members rows (dot + visible "Online"/"Offline" + aria-label/title; "Unknown"
+  while disconnected). `channel.created/updated/deleted`, `community.updated/deleted`,
+  `community.member.joined/updated/removed` and `message.created` keep lists, roles, invite
+  visibility, selected channels and unread markers in sync (REST remains the source of truth;
+  events are idempotent and own REST mutations are not double-applied). Colophon/footer shows a
+  `ConnectionStatus` line: **Live** / **Reconnecting…** / **Offline**.
+- **Messages (`src/lib/messages-api.ts`, `src/features/chat/`):** opening a text channel loads the
+  newest 50 messages (`GET /v1/channels/{id}/messages?limit=50`); "Load older messages" (and
+  scrolling to the top) pages older messages with `next_before` while preserving scroll position.
+  Rows follow the Cordial Press ledger: 56 px Azeret Mono timestamp margin, 40 px stamped avatar on
+  the first message of a group, author + OWNER/ADMIN stamp, `(edited)`, plain-text pre-wrap bodies
+  that wrap anywhere, date dividers, struck tombstones with no content/actions, and a floating
+  "New messages" jump stamp when a live message arrives while scrolled up (>80 px from bottom).
+  Live `message.created/updated/deleted` events are deduped/upserted by id; unknown edits trigger
+  a latest-page refresh; every reconnect `ready` refreshes the open channel's latest page.
+- **Composer (`MessageComposer`):** index-card slip with `TO: #channel`, focus Drop, auto-growing
+  textarea (6 lines desktop / 4 mobile), 4,000 Unicode-code-point limit with 90% counter and paste
+  trimming, Enter sends on fine pointers (Shift+Enter newline, IME-safe) and the Send stamp works
+  everywhere; drafts persist per channel in memory while switching and clear after a successful
+  send. Failures keep the draft with an inline alert; 429 uses `Retry-After` for a disabled-send
+  countdown; 404 refreshes channels. Offline/reconnecting makes the composer read-only with the
+  helper copy and shows the flat `ConnectionBanner` (offline copy + Retry, or "Reconnecting…").
+  Drafts are memory-only and discarded on sign-out.
+- **Edit/delete & permissions:** the restrained row menu (hover/focus or visible on touch, always
+  keyboard reachable) offers Edit message and Delete message for the author or community
+  owner/admin (tombstones have no actions). Editing is inline (Enter save on fine pointers, Escape
+  cancel, 409 tombstoned/404 converts to tombstone and refetches). Delete uses the existing
+  tonal-vermilion confirm dialog. The server remains authoritative.
+- **Typing and read/unread:** typing.start is sent at most once per ~2.8s while the draft is
+  non-empty (leading + trailing throttle); `typing.started` displays three small Drops + "Alex is
+  typing…" / "Alex and Sam are typing…" / "Several people are typing…" for other users only and
+  expires ~5s after the last signal. Read markers come from `ready.read_state` and
+  `POST /v1/channels/{id}/read`, debounced ~450ms while viewing at the bottom/visible and flushed
+  on channel switch; unread is derived from the latest known message id (seeded cheaply with
+  `limit=1` per text channel and updated live) > `last_read_message_id`. Unread channel rows show
+  the Cordial Drop plus `, unread` in the accessible name.
+- **Compact/Android chat:** single-pane channel view pins the ledger scroll area and the composer
+  above the footer/safe-area, keeps 44px targets, row actions visible on coarse pointers, no
+  horizontal overflow at 360–390px, and no keyboard auto-open on entry.
+
+## Friends, requests, blocks & search (Phase 5)
+
+- **API client (`src/lib/friends-api.ts`):** typed functions + light guards for `GET /v1/friends`,
+  `GET /v1/friends/requests`, `POST /v1/friends/requests`, accept/decline requests,
+  `DELETE /v1/friends/{user_id}`, `PUT/DELETE /v1/blocks/{user_id}`, `GET /v1/blocks` and
+  `GET /v1/users?query=` (URL-encoded). Existing `authedRequest` handles Bearer auth, single-flight
+  refresh and retries. Error copy for add-friend/search/accept/decline/remove/block conditions and
+  Retry-After countdowns lives in `src/features/auth/error-copy.ts`.
+- **Navigation (`view: "community" | "friends"` in `Workspace.tsx`):** desktop adds a distinct
+  **Friends** utility plate (Users icon, active stamp + marker, stamped pending badge, tooltip) to
+  the community spine; the channel sidebar of the last community stays visible and clicking one of
+  its channels returns to the community view. With no communities the Friends content spans the
+  area right of the rail. Compact adds a top **Friends** row on the Communities root (icon, pending
+  badge, 64 px stamp row) that pushes a single-pane Friends screen with a Back to communities bar.
+  Creating/joining a community from Friends returns to the channel view. Phase 1–4 flows remain
+  unchanged.
+- **Friends view (`src/features/friends/FriendsView.tsx`, `AddFriendSearch.tsx`):** Fraunces
+  masthead + measure rule + underline Tabs (`Friends`, `Requests (n)`, `Blocked`; active tab
+  remembered in memory). **Friends tab:** Add-friend search block (labelled Username input,
+  `username` placeholder, helper, ~300 ms debounce, Enter/Search button, clear button, prompt /
+  skeleton / no-results / error+Retry states) with result rows showing avatar, name, `@username`,
+  presence (Online/Offline/Unknown dot + text from the shared realtime online set, greyed/dashed
+  Unknown while disconnected) and relationship-aware actions (`Add friend` → sending → `Request
+  sent`/`Friends` disabled; reverse-pending hint linking to Requests; inline mapped errors; shared
+  429 Retry-After countdown). Below is the accepted friends ledger: 48 px avatar stamp, name,
+  `@username`, live presence, and a keyboard-reachable more menu (hover/focus on fine pointers,
+  visible 44 px on touch) with **Remove friend** and **Block** confirm dialogs; empty state uses
+  the Cordial Seal and points to search / sharing `@username`. **Requests tab:** incoming rows
+  (avatar, name, `@username`, mono created date, "Wants to be friends", presence, Accept/Decline
+  stamps, Block menu) with per-row busy states and stale/blocked error mapping; outgoing rows (to
+  user, mono date, "Waiting for @username to accept.", Pending clock stamp) with no fake cancel
+  action; separate empty notes. **Blocked tab:** blocked ledger with An `Unblock` stamp (no
+  confirm; toast `Unblocked @username`), empty copy "You haven't blocked anyone.", and a graceful
+  Retry error state when `GET /v1/blocks` is unavailable (e.g. 404 on an older server) or fails.
+- **Realtime & state (`useFriends.ts`):** lists are loaded at the workspace level so the pending
+  incoming badge updates even outside the Friends view. `friend.request.created` refetches requests
+  idempotently and toasts once per request (`X sent you a friend request.`);
+  `friendship.created`/`friendship.removed` silently refetch friends/requests/blocks (local
+  actions already give feedback → no duplicate toasts); every realtime `ready` (reconnect)
+  refetches all three lists because they are not in the ready snapshot. Local actions update
+  optimistically and then silently reconcile: Accept (`You and @x are now friends.`), Decline
+  (`Request declined.`), Remove (`Removed @x.`), Block (`Blocked @x.`, removes friendship/requests
+  and hides both from search; unblocking does not restore friendship), Unblock (`Unblocked @x.`).
+- **Limitations by design:** no Call/Video/DM buttons (arrive with Phase 6/7), no cancel/withdraw
+  outgoing request (no endpoint), no friendship restore on unblock, and no Friends presence cache
+  across reconnect — Unknown shows while the realtime connection is down.
+
+### API contract — Phase 5
+
+| Method | Path | Body → Response |
+| --- | --- | --- |
+| GET | `/v1/friends` | → `200 { friends: PublicUser[] }` (username ASC) |
+| GET | `/v1/friends/requests` | → `200 { incoming: FriendRequest[], outgoing: FriendRequest[] }` |
+| POST | `/v1/friends/requests` | `{ user_id }` → `201 { request }` (400 self, 404 unknown, 403 blocked either direction, 409 pending/outgoing/reverse/accepted, 429 20/hour) |
+| POST | `/v1/friends/requests/{id}/accept` | → `200 { friend: PublicUser }` (404, 403 requester/blocked, 409 not pending) |
+| POST | `/v1/friends/requests/{id}/decline` | → `204` (recipient only) |
+| DELETE | `/v1/friends/{user_id}` | → `204` (404 not friends) |
+| PUT | `/v1/blocks/{user_id}` | → `204` (idempotent; removes any friendship/request row) |
+| DELETE | `/v1/blocks/{user_id}` | → `204` (idempotent; does not restore friendship) |
+| GET | `/v1/blocks` | → `200 { blocks: PublicUser[] }` (username ASC) |
+| GET | `/v1/users?query=term` | → `200 { users: PublicUser[] }` (≤20, excludes self/blocks, prefix then username; 429 60/min) |
+
+WS events consumed: `friend.request.created { id, from_user_id, to_user_id, created_at }`
+(recipient connections), `friendship.created { friendship }`, `friendship.removed { user_a, user_b }`.
+
 ## Prerequisites
 
 | Tool | Notes |
@@ -266,17 +391,24 @@ apps/desktop/
 │  │  ├─ api.ts               # apiRequest<T>, ApiError (status/code/retryAfterSecs/kind), getHealth()
 │  │  ├─ auth-api.ts          # typed auth/user endpoints + runtime response guards
 │  │  ├─ communities-api.ts   # typed Phase 2 communities/members/channels endpoints + guards
+│  │  ├─ messages-api.ts      # typed Phase 4 messages/read-state endpoints + guards
+│  │  ├─ friends-api.ts       # typed Phase 5 friends/requests/blocks/search endpoints + guards
+│  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser
 │  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
-│  ├─ components/             # CordialMotifs, Wordmark, Brand, Icon (+ Lucide-style set), Button, IconButton,
-│  │                          # TextField/TextareaField, Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs,
-│  │                          # Toast, EmptyState, ErrorState, Skeleton, CommunityPlate, ChannelRow,
-│  │                          # CopyField, RoleBadge, MemberRow
+│  ├─ components/             # CordialMotifs, Wordmark, Brand, Icon, Button, IconButton, TextField,
+│  │                          # Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs, Toast, EmptyState,
+│  │                          # ErrorState, Skeleton, CommunityPlate, ChannelRow, CopyField, RoleBadge,
+│  │                          # MemberRow, MessageRow, ConnectionStatus, ConnectionBanner, UnreadDropMarker,
+│  │                          # PresenceIndicator
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh), LoginForm, RegisterForm,
 │  │                          # AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen, validation, error-copy
+│  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, status)
 │  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, CommunityRail, ChannelSidebar,
 │  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
 │  │                          # CommunitySettingsDialog (General/Invites/Members/Channels), validation
+│  ├─ features/chat/          # useMessages, TextChannelView, MessageLedger, MessageComposer, TypingIndicator, DateDivider
+│  ├─ features/friends/       # useFriends, FriendsView, AddFriendSearch
 │  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor, HealthIndicator
 │  ├─ styles/
 │  │  ├─ tokens.css           # Cordial Press tokens generated from docs/design/DESIGN_TOKENS.md (both @font-face)
@@ -284,7 +416,9 @@ apps/desktop/
 │  │  ├─ components.css       # motifs, wordmark, stamp buttons, fields, alerts, avatars, stamp badges
 │  │  ├─ auth.css             # poster + invitation slip, splash, restore-failed slip
 │  │  ├─ shell.css            # Phase 1 leaf/masthead/colophon styles kept for shared leaf/profile editor
-│  │  └─ workspace.css        # Phase 2 workspace, compact stack, dialogs/sheets, menus, settings, toasts
+│  │  ├─ workspace.css        # Phase 2 workspace, compact stack, dialogs/sheets, menus, settings, toasts
+│  │  ├─ chat.css             # Phase 3/4 ledger rows, composer slip, typing, unread, presence, banners
+│  │  └─ friends.css          # Phase 5 Friends surface, rail Friends plate, compact entry, presence/rows
 │  └─ assets/fonts/
 │     ├─ fraunces-latin-full-normal.woff2   # Fraunces variable (Latin, 121,016 bytes)
 │     ├─ OFL.txt                            # SIL OFL 1.1 for Fraunces

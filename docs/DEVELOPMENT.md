@@ -46,7 +46,7 @@ pnpm --dir apps/desktop tauri dev  # Tauri desktop window
 
 ## 3. Environment variables
 
-The root `.env.example` is the current template (Phases 0–1). Copy it to `.env` (untracked) and adjust values locally. **Never commit `.env` or real secrets.** The dev compose file reads its variables via `--env-file .env`, and the API reads its variables from the process environment (or the local `.env`). For local development the clearly fake placeholders in `.env.example` (`CHANGE_ME_DEV_CODE`, `change_this_to_a_long_random_secret_at_least_32_bytes`) work as-is.
+The root `.env.example` is the current template (Phases 0–3). Copy it to `.env` (untracked) and adjust values locally. **Never commit `.env` or real secrets.** The dev compose file reads its variables via `--env-file .env`, and the API reads its variables from the process environment (or the local `.env`). For local development the clearly fake placeholders in `.env.example` (`CHANGE_ME_DEV_CODE`, `change_this_to_a_long_random_secret_at_least_32_bytes`) work as-is.
 
 ### 3.1 Backend and infrastructure variables
 
@@ -62,8 +62,12 @@ The root `.env.example` is the current template (Phases 0–1). Copy it to `.env
 | `VIMTO_JWT_SECRET` | **Yes** (Phase 1) | — | API | HS256 signing key for access tokens; must be at least 32 characters/bytes (startup fails otherwise). Generate a random value, e.g. `openssl rand -hex 32`. |
 | `VIMTO_ACCESS_TOKEN_TTL_SECS` | No | `900` | API | Access-token (JWT) lifetime in seconds; must be an integer in **[1, 3600]** (out-of-range fails startup). |
 | `VIMTO_REFRESH_TOKEN_TTL_DAYS` | No | `30` | API | Refresh-token lifetime in days; must be an integer in **[1, 365]** (out-of-range fails startup). |
+| `VIMTO_WS_TICKET_TTL_SECS` | No | `60` | API | WebSocket ticket lifetime in seconds; must be an integer in **[5, 300]** (Phase 3). |
+| `VIMTO_PRESENCE_GRACE_SECS` | No | `30` | API | Grace window in seconds after a user's last WebSocket connection closes before `presence.updated offline` is published; must be an integer in **[1, 300]** (Phase 3). |
 
-`DATABASE_URL`, `VIMTO_REGISTRATION_CODE`, and `VIMTO_JWT_SECRET` are always required, and `VIMTO_CORS_ORIGINS` is additionally required whenever `VIMTO_ENV=production` (in development it falls back to the dev origins above). Token TTLs are range-checked (`[1, 3600]` seconds, `[1, 365]` days). Configuration is validated fail-fast at startup, and `Debug` output for the config redacts the secrets (`[redacted]`).
+`DATABASE_URL`, `VIMTO_REGISTRATION_CODE`, and `VIMTO_JWT_SECRET` are always required, and `VIMTO_CORS_ORIGINS` is additionally required whenever `VIMTO_ENV=production` (in development it falls back to the dev origins above). Token/TTL values are range-checked (`[1, 3600]` s, `[1, 365]` days, `[5, 300]` s for WS tickets, `[1, 300]` s for presence grace). Configuration is validated fail-fast at startup, and `Debug` output for the config redacts the secrets (`[redacted]`).
+
+**Realtime internal defaults (not environment variables, not configurable without code):** server WebSocket Ping every 25 s; a socket with no inbound frame for 75 s is closed; event-bus capacity 1024 events per subscriber (a lagging subscriber is disconnected); at most 20 live WS tickets per user (oldest evicted); `typing.start` coalesced per `(user, channel)` to one broadcast per 3 s (test-overridable via `Config.typing_coalesce_window`).
 
 ### 3.2 Frontend variable
 
@@ -100,13 +104,15 @@ Future phases will also introduce LiveKit configuration (API key/secret, URL, we
 
 Frontend CI runs `pnpm install --frozen-lockfile`, `pnpm typecheck`, and `pnpm build` inside `apps/desktop`.
 
-After registering a local account, you can exercise the API with `curl` — e.g. `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/users/me`; see [PROTOCOL.md §4](PROTOCOL.md#4-authentication-and-users-implemented-phase-1-ws-ticket-planned-for-phase-3) for request/response shapes. The desktop UI (`pnpm --dir apps/desktop dev` or `tauri dev`) covers registration with an invite code, sign-in, session restore, profile editing, and sign-out.
+After registering a local account, you can exercise the API with `curl` — e.g. `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/users/me`, `POST /v1/communities`, `POST /v1/channels/{id}/messages`; see [PROTOCOL.md §4](PROTOCOL.md#4-authentication-and-users-implemented-phases-1-and-3), §5, and §6 for request/response shapes. The desktop UI (`pnpm --dir apps/desktop dev` or `tauri dev`) covers registration with an invite code, sign-in, session restore, the community workspace (create/join, settings tabs, channels), and the profile dialog/sign-out. Text channels currently show a Phase 4 placeholder and voice channels a "later phase" placeholder — the WS client/presence UI and chat UI are pending.
 
 ## 5. Database migrations
 
-Migrations live in the root `migrations/` directory. Since Phase 1 they are **embedded in the API binary** via `sqlx::migrate!("../../migrations")` and **applied automatically at API startup** after the pool connects; if a migration fails, the API exits nonzero. Phase 1 ships two:
+Migrations live in the root `migrations/` directory. They are **embedded in the API binary** via `sqlx::migrate!("../../migrations")` and **applied automatically at API startup** after the pool connects; if a migration fails, the API exits nonzero. Four migrations exist after Phases 1–4:
 - `migrations/20261221000001_create_auth_tables.sql` — `citext` extension plus `users` and `refresh_tokens`.
-- `migrations/20261221000002_refresh_tokens_expires_at_idx.sql` — index `refresh_tokens_expires_at_idx` on `refresh_tokens(expires_at)`, reserved for a future expiry/revocation pruning job (pruning is deferred; there are no background workers in Phase 1).
+- `migrations/20261221000002_refresh_tokens_expires_at_idx.sql` — index `refresh_tokens_expires_at_idx` on `refresh_tokens(expires_at)`, reserved for a future expiry/revocation pruning job (pruning is deferred; there are no background workers).
+- `migrations/20261221000003_create_communities_tables.sql` — `communities`, `community_members` (partial unique index: one owner per community), `channels`.
+- `migrations/20261221000004_create_messages_tables.sql` — `messages` (index `(channel_id, id DESC)`) and `channel_reads`.
 
 `sqlx-cli` remains the tool for authoring new migrations.
 
@@ -134,14 +140,14 @@ sqlx migrate run
 sqlx migrate info    # list applied/pending migrations
 ```
 
-Subsequent phases add their tables in the phase that owns them — see [ARCHITECTURE.md §4](ARCHITECTURE.md#4-data-model-phase-1-tables-implemented-later-tables-planned).
+Phases 1–4 migrations are all applied automatically; later phases add their tables in the phase that owns them — see [ARCHITECTURE.md §4](ARCHITECTURE.md#4-data-model-phases-1-2-and-4-tables-implemented-phase-5-planned).
 
 ### 5.4 Rules of thumb
 
 - **Never edit a migration that has already been applied** to a shared database; add a new migration instead.
 - Migrations are forward-only in shared environments. Reversible (`-r`) migrations are for local convenience only.
 - Runtime SQL lives in the owning domain crate (for example `crates/auth/src/service.rs`), using **runtime SQLx queries** (`query` / `query_as` with bound parameters) — not `query!` macros. Never interpolate user input into SQL strings. Migrations are reviewed like code.
-- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v`, bring Postgres back up, and start the API (or run `sqlx migrate run`). This deletes local data only. The dev database holds `users` and `refresh_tokens` rows created by the API and tests.
+- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v`, bring Postgres back up, and start the API (or run `sqlx migrate run`). This deletes local data only. The dev database holds the Phase 1–4 tables and rows created by the API and tests.
 
 ### 5.5 Offline/compile-time-checked queries (future)
 
@@ -160,31 +166,33 @@ The generated `.sqlx/` directory would then be committed. The CI Postgres servic
 
 | Layer | Where | What it covers |
 | --- | --- | --- |
-| Unit tests | Domain crates (`crates/*`) and `server/api` modules | Pure logic: validation, password hashing/token rules, config parsing, error mapping, rate limiter, wire DTOs. No HTTP server or database needed. |
-| Integration tests | `server/api/tests/` | Routes, extractors, error mapping, SQL queries, session rotation. `health.rs` uses an in-process router with a lazy pool (no database); `auth.rs` runs against a real Postgres (local compose or the CI service) and covers register/login/refresh/logout/users end to end. |
-| Permission tests | Per phase (starting Phase 2) | Each phase's acceptance criteria include negative authorization cases (e.g., non-member rejected, member cannot rotate invite code, non-author cannot edit). Phase 1 covers auth/ownership cases such as logout revoking only the caller's token. |
+| Unit tests | Domain crates (`crates/*`) and `server/api` modules | Pure logic: validation, password hashing/token rules, config parsing, error mapping, rate limiter, community role rules, ticket store, presence/event bus, message validation/typing coalescing, wire DTOs. No HTTP server or database needed. |
+| Integration tests | `server/api/tests/` | Routes, extractors, error mapping, SQL queries, session rotation, permissions, pagination, rate limits, and WebSocket flows. `health.rs` uses an in-process router with a lazy pool (no database); `auth.rs`, `communities.rs`, `messages.rs`, and `ws.rs` run against a real Postgres (local compose or the CI service). |
+| Permission tests | Per phase | Negative authorization cases for each phase's acceptance criteria: Phase 1 auth/ownership, Phase 2 communities/channels (non-member 404, role rules, invite rotation/expiry, ownership transfer), Phase 4 messages (author/admin-only edit/delete, non-member rejection, voice-channel rejection). |
 | Frontend checks | CI frontend job | Frozen-lockfile install, typecheck, production build. |
 
 ### 6.2 Running tests
 
-**Postgres must be running and `DATABASE_URL` must be set for the database-backed tests** (the auth integration tests in `server/api/tests/auth.rs`). Bring up the dev database first, then run the suite:
+**Postgres must be running and `DATABASE_URL` must be set (or present in the root `.env`) for the database-backed tests** in `server/api/tests/`. Bring up the dev database first, then run the suite:
 
 ```powershell
 docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
 cargo test --workspace              # all Rust tests (reads DATABASE_URL or the root .env)
-cargo test -p vimto-api -p vimto-auth -p vimto-common   # targeted crates
+cargo test -p vimto-api -p vimto-auth -p vimto-common -p vimto-communities -p vimto-messaging -p vimto-presence   # targeted crates
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The auth integration tests run the embedded migrations themselves once per test binary (and load `DATABASE_URL` from the root `.env` if it is not already in the environment), so no manual migration step is required before `cargo test` — only a reachable Postgres. They panic with a clear message if the database cannot be reached. The current suite is 78 passing tests: 25 `vimto-api` unit tests, 24 `auth` integration tests, 5 `health` integration tests, 20 `vimto-auth` unit tests, and 4 `vimto-common` unit tests.
+The DB-backed integration tests run the embedded migrations themselves once per test binary (and load `DATABASE_URL` from the root `.env` if it is not already in the environment), so no manual migration step is required before `cargo test` — only a reachable Postgres. They panic with a clear message if the database cannot be reached. The WebSocket integration tests (`server/api/tests/ws.rs`) connect a real WebSocket client using `tokio-tungstenite` + `futures-util` (dev-dependencies of `vimto-api`) to the in-process router.
+
+At the Phase 4 backend milestone the suite is **140 passing tests**: 29 `vimto-api` unit, 24 `auth` integration, 10 `communities` integration, 5 `health` integration, 7 `messages` integration, 11 `ws` integration, 20 `vimto-auth` unit, 11 `vimto-common` unit, 9 `vimto-communities` unit, 3 `vimto-messaging` unit, 11 `vimto-presence` unit. (Phase 5 is in progress; update these counts when it lands.)
 
 Guidance:
 
 - Keep domain tests fast and deterministic; inject traits for clocks, RNG, stores, and the rate limiter where behavior depends on time or randomness (token expiry, ring timeouts, tickets, rate-limit windows). Rate limits are configurable on `Config` so tests can override them.
-- **Test isolation without cleanup:** the auth integration tests create users with unique usernames (random suffix) per test so they are parallel-safe, rather than truncating tables; they can run against a shared dev database. Do not assume an empty database; make new tests independent of pre-existing rows.
-- Use the in-memory `RateLimiter`/`TicketStore`/`EventBus`/`PresenceStore` implementations in tests; Redis adapters, when added, get their own tests.
-- Integration tests call `vimto_api::build_app` and exercise the router in-process (e.g., via `tower::ServiceExt::oneshot`), without binding a port. `health.rs` uses a lazy pool pointed at an unreachable port where no database is needed; DB-backed tests read `DATABASE_URL` from the environment or the root `.env`.
+- **Test isolation without cleanup:** integration tests create users/communities with unique names (random suffix) per test so they are parallel-safe, rather than truncating tables; they can run against a shared dev database. Do not assume an empty database; make new tests independent of pre-existing rows.
+- Use the in-memory `RateLimiter`/`TicketStore`/`EventBus`/`PresenceStore` implementations in tests; Redis adapters, when added, get their own tests. Presence grace and typing coalescing windows are configurable on `Config` so tests can shorten them.
+- HTTP integration tests call `vimto_api::build_app` and exercise the router in-process (e.g., via `tower::ServiceExt::oneshot`), without binding a port; `health.rs` uses a lazy pool pointed at an unreachable port where no database is needed. WebSocket tests (`ws.rs`) bind the built app to an ephemeral local port and drive it with a `tokio-tungstenite` client. DB-backed tests read `DATABASE_URL` from the environment or the root `.env`.
 - Do not run the full suite when a targeted crate or test is sufficient during development.
 
 ### 6.3 CI
@@ -232,12 +240,12 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - **Access tokens:** HS256 JWT signed with `VIMTO_JWT_SECRET` (≥ 32 bytes), default TTL 900 s (1–3600 range enforced at startup), claims `sub`/`iat`/`exp`/`iss="vimto"`/`jti`/`typ="access"`, leeway 0. Kept in client memory only. Already-issued tokens stay valid until expiry even after logout (residual window ≤ access TTL).
 - **Refresh tokens:** 32 random bytes (base64url, no padding); only the SHA-256 hash is stored. TTL default 30 days (1–365 range enforced at startup). Rotate on every use; the replacement inherits `user_agent`; revoke the whole family on reuse and log a `warn!` with `user_id`/`family_id` only. Logout is idempotent, revokes only the caller's presented token (other sessions stay active), and is a no-op for an already-rotated token. Expired/revoked row pruning is deferred (no background workers in Phase 1).
 - **Registration codes:** `VIMTO_REGISTRATION_CODE` is required; compare trimmed + uppercased values in constant time. Never log submitted codes.
-- **Access tokens never in URLs.** From Phase 3, WebSocket auth will use single-use 60 s tickets from `POST /v1/auth/ws-ticket` (not implemented in Phase 1).
+- **Access tokens never in URLs.** WebSocket auth uses single-use tickets from `POST /v1/auth/ws-ticket` (32 random bytes, only the SHA-256 hash kept in memory, TTL default 60 s / bounds 5–300, max 20 live per user, atomic consume). If an `Origin` header is present on the WS upgrade it must match `VIMTO_CORS_ORIGINS` (ASCII case-insensitive); an absent `Origin` is allowed for native clients/tests.
 - **Client storage:** refresh tokens go in OS secure storage (desktop: OS keychain via Tauri `keyring` commands), never `localStorage`; the browser-dev fallback keeps them in memory only.
 - **Rate-limit keys:** key by the TCP peer IP (`ConnectInfo<SocketAddr>`), never trust `X-Forwarded-For`; include `Retry-After` on every 429 and expose it via CORS. Login buckets record failures only (checked before authentication); register and refresh consume on every request.
 - **CORS:** keep `VIMTO_CORS_ORIGINS` an explicit allowlist; do not enable wildcard origins with credentials. With `VIMTO_ENV=production` the variable is mandatory (unset/blank fails startup).
 - **Media:** mic/camera acquisition only after explicit user action (Join / accept). Mute and deafen are client-side state only.
-- **Rate limits:** implemented for register/refresh (every request) and login (failed attempts only) in Phase 1; apply the same trait to WS ticket issuance (Phase 3), message send (Phase 4), and LiveKit token issuance (Phase 6).
+- **Rate limits:** register, refresh, community join (`join:ip` 10/5 min/IP), WS ticket (`ws_ticket:user` 30/5 min/user), and message send (`message_send:user` 60/min/user) consume a slot on every request; login counts failed attempts only. LiveKit token issuance (Phase 6) follows the same trait.
 
 ### 7.5 Real-time and state
 
@@ -255,20 +263,24 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - Record significant architecture decisions as ADRs in `docs/adr/` (next number `0009`).
 - Clearly label planned features as planned; do not document unimplemented behavior as if it were live.
 
-## 8. Repository artifact map (after Phase 1)
+## 8. Repository artifact map (after Phase 4 backend / Phase 2 UI)
 
 | Path | Purpose |
 | --- | --- |
 | `README.md` | Project overview, quickstart, documentation index. |
-| `context.md` | Single-file agent/contributor quick context (owned by the project lead). |
-| `.env.example` | Environment template (Phase 0 + Phase 1 variables). |
+| `context.md` | Single-file agent/contributor quick context (owned by the project lead; may lag the latest phase). |
+| `docs/reports/` | Per-phase reports (e.g., `phase-1.md`). |
+| `.env.example` | Environment template (Phases 0–3 variables, including optional WS/presence settings). |
 | `Cargo.toml` | Root Cargo workspace (MIT). |
-| `crates/common` | Shared protocol/wire DTOs (`PublicUser`, auth request/response types) and protocol version. |
-| `crates/auth` | Implemented auth domain: validation, Argon2id passwords, HS256 access tokens, refresh-token rotation/family revocation, users/profile services with SQLx queries. |
-| `crates/messaging`, `crates/presence`, `crates/communities`, `crates/voice` | Domain crate placeholders for Phases 2–7. |
-| `server/api` | Axum 0.8 binary + library (`vimto-api`): config, error envelope, rate limiter, auth/user extractors, routes (`/healthz`, `/readyz`, `/v1/auth/*`, `/v1/users/*`), tests (`tests/health.rs`, `tests/auth.rs`). |
+| `crates/common` | Wire DTOs (users, auth, communities/channels, messages, read state), authoritative WebSocket protocol types (`protocol.rs`), protocol version. |
+| `crates/auth` | Auth domain: validation, Argon2id passwords, HS256 access tokens, refresh-token rotation/family revocation, users/profile services with SQLx queries. (Friends/blocks for Phase 5 in progress.) |
+| `crates/communities` | Implemented (Phase 2): community/member/channel services, role rules, invite codes, validation, SQLx queries. |
+| `crates/messaging` | Implemented (Phase 4): message and read-state services, validation, cursor pagination, typing coalescing helpers. |
+| `crates/presence` | Implemented (Phase 3): in-process `TicketStore`, `PresenceStore`, `EventBus` trait implementations. |
+| `server/api` | Axum 0.8 binary + library (`vimto-api`): config, error envelope, rate limiter, extractors, `realtime.rs` (presence/fan-out glue), routes (`/healthz`, `/readyz`, `/v1/auth/*`, `/v1/users/*`, `/v1/communities/*`, `/v1/channels/*`, `/v1/messages/*`, `/v1/ws`; `routes/ws.rs`), tests (`tests/{health,auth,communities,messages,ws}.rs`). |
+| `crates/voice` | Placeholder for Phases 6–7 (LiveKit tokens, voice/call rules). |
 | `infrastructure/docker-compose.yml` | Development Postgres 17 service. |
-| `migrations/` | SQLx migrations, embedded and applied at API startup: `20261221000001_create_auth_tables.sql` (`users`, `refresh_tokens`) and `20261221000002_refresh_tokens_expires_at_idx.sql` (index on `refresh_tokens(expires_at)` for a future pruning job). |
-| `apps/desktop` | Tauri 2 + React + TypeScript client: sign-in, invite-code registration, authenticated placeholder with profile editor and sign-out, session restore via refresh token in the OS keychain (Tauri `keyring` commands; service `com.vimto.desktop`, account `vimto-refresh-token`), access token in memory, browser-dev in-memory fallback. |
+| `migrations/` | SQLx migrations, embedded and applied at API startup: `…0001` auth tables, `…0002` `refresh_tokens(expires_at)` index, `…0003` communities/members/channels, `…0004` messages/channel_reads. |
+| `apps/desktop` | Tauri 2 + React + TypeScript client (Cordial Press design): sign-in, invite-code registration, session restore via refresh token in the OS keychain (Tauri `keyring` commands; service `com.vimto.desktop`, account `vimto-refresh-token`), three-pane community workspace (community spine, channel index, content area), create/join dialogs, community settings tabs (General / Invites / Members / Channels), ownership-transfer and leave/delete confirmations, profile dialog, sign-out, health colophon. Text channels show a Phase 4 placeholder and voice channels a later-phase placeholder; WS client/presence UI and chat UI are pending. |
 | `.github/workflows/ci.yml` | Rust and frontend CI. |
-| `docs/` | Architecture, protocol, development, roadmap, ADRs, and UX/design docs (`docs/design/`, owned by the design track). |
+| `docs/` | Architecture, protocol, development, roadmap, ADRs, reports, and UX/design docs (`docs/design/`, owned by the design track). |

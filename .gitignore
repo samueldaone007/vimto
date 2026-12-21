@@ -15,6 +15,10 @@ apps/desktop/src-tauri/gen/schemas/
 node_modules/
 dist/
 
+# Infrastructure runtime data (database dumps, TURN TLS private keys)
+infrastructure/backups/
+infrastructure/livekit/certs/
+
 # Logs
 *.log
 

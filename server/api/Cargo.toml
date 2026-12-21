@@ -8,6 +8,11 @@ license.workspace = true
 vimto-auth = { path = "../../crates/auth" }
 vimto-common = { path = "../../crates/common" }
 vimto-communities = { path = "../../crates/communities" }
+vimto-presence = { path = "../../crates/presence" }
+vimto-messaging = { path = "../../crates/messaging" }
+vimto-voice = { path = "../../crates/voice" }
+url = { workspace = true }
+futures-util = { workspace = true }
 tokio = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }
@@ -26,3 +31,4 @@ tower = { workspace = true }
 http-body-util = { workspace = true }
 sha2 = { workspace = true }
 jsonwebtoken = { workspace = true }
+tokio-tungstenite = { workspace = true }

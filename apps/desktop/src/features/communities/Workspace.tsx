@@ -16,6 +16,7 @@ import { ToastRegion } from '../../components/Toast';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { describeActionError, describeLoadFailure, isSessionExpiredError } from '../auth/error-copy';
 import { HealthIndicator } from '../shell/HealthIndicator';
+import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { ProfileDialog } from '../shell/ProfileDialog';
 import { ChannelContentArea, NoticeBand } from './ChannelContent';
 import { ChannelSidebar } from './ChannelSidebar';
@@ -25,6 +26,8 @@ import { CompactWorkspace } from './CompactWorkspace';
 import { CreateCommunityDialog } from './CreateCommunityDialog';
 import { JoinCommunityDialog } from './JoinCommunityDialog';
 import { useWorkspace } from './useWorkspace';
+import { useFriends } from '../friends/useFriends';
+import { FriendsView } from '../friends/FriendsView';
 
 export interface CommunitiesWorkspaceProps {
   user: PublicUser;
@@ -43,6 +46,8 @@ export function CommunitiesWorkspace({
 }: CommunitiesWorkspaceProps) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const workspace = useWorkspace(user.id, { autoSelectFirstCommunity: isDesktop });
+  const friends = useFriends(user.id, workspace.pushToast);
+  const [view, setView] = useState<'community' | 'friends'>('community');
 
   const [dialog, setDialog] = useState<WorkspaceDialog>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
@@ -116,6 +121,16 @@ export function CommunitiesWorkspace({
     void onSignOut();
   }
 
+  function openCommunity(communityId: string): void {
+    setView('community');
+    workspace.selectCommunity(communityId);
+  }
+
+  function activateChannel(channelId: string): void {
+    setView('community');
+    workspace.selectChannel(channelId);
+  }
+
   const dialogs = (
     <>
       <CreateCommunityDialog
@@ -123,6 +138,7 @@ export function CommunitiesWorkspace({
         onClose={() => setDialog(null)}
         onCreate={workspace.createCommunityAndSelect}
         onCreated={(community) => {
+          setView('community');
           setDialog(null);
           workspace.pushToast('success', `Created ${community.name}.`);
         }}
@@ -132,6 +148,7 @@ export function CommunitiesWorkspace({
         onClose={() => setDialog(null)}
         onJoin={workspace.joinCommunityAndSelect}
         onJoined={(community) => {
+          setView('community');
           setDialog(null);
           workspace.pushToast('success', `Joined ${community.name}.`);
         }}
@@ -184,6 +201,13 @@ export function CommunitiesWorkspace({
           onOpenProfile={() => setDialog('profile')}
           onOpenSettings={openSettings}
           onRequestLeave={requestLeave}
+          view={view}
+          onOpenFriends={() => setView('friends')}
+          onCloseFriends={() => {
+            setView('community');
+            workspace.selectCommunity(null);
+          }}
+          friends={friends}
         />
         {dialogs}
       </>
@@ -199,15 +223,43 @@ export function CommunitiesWorkspace({
         communities={workspace.communities}
         communitiesStatus={workspace.communitiesStatus}
         selectedCommunityId={workspace.selectedCommunityId}
-        onSelectCommunity={(communityId) => workspace.selectCommunity(communityId)}
+        onSelectCommunity={openCommunity}
         onCreateCommunity={() => setDialog('create')}
         onJoinCommunity={() => setDialog('join')}
         user={user}
         onOpenProfile={() => setDialog('profile')}
         onSignOut={handleSignOut}
+        friendsActive={view === 'friends'}
+        pendingFriendRequests={friends.pendingIncoming}
+        onOpenFriends={() => setView('friends')}
       />
 
-      {community ? (
+      {view === 'friends' ? (
+        <>
+          {community ? (
+            <ChannelSidebar
+              workspace={workspace}
+              community={community}
+              communityIndex={communityIndex}
+              user={user}
+              sessionPersisted={sessionPersisted}
+              onOpenSettings={() => openSettings(community.id, 'general')}
+              onOpenProfile={() => setDialog('profile')}
+              onSignOut={handleSignOut}
+              onRequestLeave={requestLeave}
+              onActivateChannel={activateChannel}
+            />
+          ) : null}
+          <main
+            id="ws-main"
+            className={`ws-content friends-main${community ? '' : ' ws-friends-wide'}`}
+            tabIndex={-1}
+            data-dialog-fallback
+          >
+            <FriendsView friends={friends} user={user} />
+          </main>
+        </>
+      ) : community ? (
         <>
           <ChannelSidebar
             workspace={workspace}
@@ -219,6 +271,7 @@ export function CommunitiesWorkspace({
             onOpenProfile={() => setDialog('profile')}
             onSignOut={handleSignOut}
             onRequestLeave={requestLeave}
+            onActivateChannel={activateChannel}
           />
           <ChannelContentArea workspace={workspace} notice={workspace.notice} />
         </>
@@ -264,7 +317,10 @@ export function CommunitiesWorkspace({
             )}
           </div>
           <footer className="ws-wide-colophon">
-            <HealthIndicator />
+            <div className="ws-wide-colophon__meta">
+              <HealthIndicator />
+              <ConnectionStatus />
+            </div>
             <span className="ws-wide-colophon__folio type-overline" aria-hidden="true">
               Vimto · Cordial Press
             </span>
