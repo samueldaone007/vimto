@@ -407,6 +407,7 @@
 /* ---------- Call controls ---------- */
 
 .call-controls {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 12px;
@@ -414,6 +415,105 @@
   border-radius: var(--call-bar-radius);
   border: var(--call-bar-border);
   background: var(--call-bar-bg);
+}
+
+/* ---------- In-call audio devices popover ---------- */
+
+.call-audio-devices {
+  display: inline-flex;
+}
+
+.call-audio-panel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  z-index: 4;
+  width: min(320px, calc(100vw - 32px));
+  max-height: min(60vh, 380px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: var(--call-bar-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-stage-surface);
+  color: var(--color-stage-text);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--color-stage-bg) 72%, transparent);
+  animation: call-audio-panel-in var(--duration-enter) var(--ease-enter);
+}
+
+.call-audio-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.call-audio-panel__title {
+  margin: 0;
+  font: var(--type-label);
+  color: var(--color-stage-text);
+}
+
+.call-audio-panel__close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-stage-surface-high);
+  color: var(--color-stage-text);
+  cursor: pointer;
+}
+
+.call-audio-panel__close:hover {
+  background: var(--color-stage-surface-highest);
+}
+
+.call-audio-panel__close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.call-audio-panel .audio-devices__label {
+  color: var(--color-stage-text);
+}
+
+.call-audio-panel .audio-devices__select {
+  background: var(--color-stage-surface-high);
+  border-color: var(--color-stage-border);
+  color: var(--color-stage-text);
+}
+
+.call-audio-panel .audio-devices__select:hover:not(:disabled) {
+  background: var(--color-stage-surface-highest);
+  border-color: var(--color-stage-text-variant);
+}
+
+.call-audio-panel .audio-devices__note {
+  color: var(--color-stage-text-variant);
+}
+
+.call-audio-panel .audio-devices__error {
+  padding-left: 6px;
+  border-left: 2px solid var(--color-error);
+  color: var(--color-stage-text);
+}
+
+/* Opacity-only so the centering transform is never overridden while entering. */
+@keyframes call-audio-panel-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .call-control {

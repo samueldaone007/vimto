@@ -6,6 +6,7 @@ import type { PushToast } from '../../lib/push';
 import { Dialog } from '../../components/Dialog';
 import { HealthIndicator } from './HealthIndicator';
 import { CallNotificationsRow } from './CallNotificationsRow';
+import { AudioDevicesSection } from './AudioDevicesSection';
 import { ProfileEditor } from './ProfileEditor';
 import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
 
@@ -24,6 +25,7 @@ export function ProfileDialog({ open, user, sessionPersisted, pushToast, onClose
       <div className="profile-dialog">
         <ProfileEditor embedded user={user} onSave={onSave} />
         <CallNotificationsRow pushToast={pushToast} />
+        <AudioDevicesSection />
         <div className="profile-dialog__meta">
           <SessionPersistenceNote persisted={sessionPersisted} className="profile-dialog__note" />
           <HealthIndicator />

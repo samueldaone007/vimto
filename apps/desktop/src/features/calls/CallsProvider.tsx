@@ -26,6 +26,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
+import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
 import { ApiError } from '../../lib/api';
@@ -213,6 +214,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const [localVideoTrack, setLocalVideoTrack] = useState<Track | null>(null);
 
   const roomRef = useRef<Room | null>(null);
+  const unregisterAudioRoomRef = useRef<(() => void) | null>(null);
   const mediaRef = useRef<CallMedia | null>(null);
   const audioEntriesRef = useRef<Map<string, CallAudioEntry>>(new Map());
   const connectedAtRef = useRef<number | null>(null);
@@ -353,6 +355,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     [detachAudioEntry],
   );
 
+  const detachRoomAudioControl = useCallback((): void => {
+    unregisterAudioRoomRef.current?.();
+    unregisterAudioRoomRef.current = null;
+  }, []);
+
   const disposeRoom = useCallback((room: Room, disconnect: boolean): void => {
     try {
       room.removeAllListeners();
@@ -386,11 +393,12 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const teardownRoom = useCallback((): void => {
     const room = roomRef.current;
     roomRef.current = null;
+    detachRoomAudioControl();
     clearReconnectTimer();
     clearCallAudio();
     if (room) disposeRoom(room, true);
     clearMediaState();
-  }, [clearCallAudio, clearMediaState, clearReconnectTimer, disposeRoom]);
+  }, [clearCallAudio, clearMediaState, clearReconnectTimer, detachRoomAudioControl, disposeRoom]);
 
   const resetToIdle = useCallback(
     (options: { closeCallId?: string } = {}): void => {
@@ -494,6 +502,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       opSeqRef.current += 1;
       connectingCallIdRef.current = null;
       roomRef.current = null;
+      detachRoomAudioControl();
       clearReconnectTimer();
       clearCallAudio();
       disposeRoom(room, true);
@@ -509,7 +518,15 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       commitPhase('ended');
       pushToastRef.current('info', 'Call ended.');
     },
-    [clearCallAudio, clearMediaState, clearReconnectTimer, commitPhase, disposeRoom, rememberClosedCall],
+    [
+      clearCallAudio,
+      clearMediaState,
+      clearReconnectTimer,
+      commitPhase,
+      detachRoomAudioControl,
+      disposeRoom,
+      rememberClosedCall,
+    ],
   );
 
   const finishConnectFailure = useCallback(
@@ -519,6 +536,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       opSeqRef.current += 1;
       if (room && roomRef.current === room) {
         roomRef.current = null;
+        detachRoomAudioControl();
         clearReconnectTimer();
         clearCallAudio();
         disposeRoom(room, true);
@@ -532,7 +550,16 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       commitError(describeCallConnectError(err));
       commitPhase('error');
     },
-    [clearCallAudio, clearMediaState, clearReconnectTimer, commitError, commitPhase, disposeRoom, rememberClosedCall],
+    [
+      clearCallAudio,
+      clearMediaState,
+      clearReconnectTimer,
+      commitError,
+      commitPhase,
+      detachRoomAudioControl,
+      disposeRoom,
+      rememberClosedCall,
+    ],
   );
 
   // ---- room listeners (bound before connect) ----
@@ -663,8 +690,10 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       connectingCallIdRef.current = callSession.id;
       const seq = ++opSeqRef.current;
       const isStale = (): boolean => opSeqRef.current !== seq;
-      const room = new Room();
+      const room = new Room(buildAudioRoomOptions());
       roomRef.current = room;
+      unregisterAudioRoomRef.current?.();
+      unregisterAudioRoomRef.current = registerActiveAudioRoom(room);
       attachCallRoomListeners(room, seq, callSession);
       mediaRef.current = media;
       commitPhase('connecting');
@@ -687,6 +716,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
           if (isStale() || isSessionExpiredError(err)) return;
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachRoomAudioControl();
             clearReconnectTimer();
             clearCallAudio();
             disposeRoom(room, true);
@@ -749,6 +779,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       commitError,
       commitMuted,
       commitPhase,
+      detachRoomAudioControl,
       disposeRoom,
       finishConnectFailure,
       refreshMediaState,
@@ -1255,11 +1286,12 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       }
       const room = roomRef.current;
       roomRef.current = null;
+      detachRoomAudioControl();
       clearCallAudio();
       if (room) disposeRoom(room, true);
       mediaRef.current = null;
     };
-  }, [clearCallAudio, clearReconnectTimer, disposeRoom]);
+  }, [clearCallAudio, clearReconnectTimer, detachRoomAudioControl, disposeRoom]);
 
   const inProgress =
     phase === 'incoming' || phase === 'outgoing' || phase === 'connecting' || phase === 'active' || phase === 'reconnecting';

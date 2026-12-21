@@ -372,6 +372,73 @@ Tauri builds, Vite dev, and non-secure origins never register or use Web Push.
   service → installed device) still needs the backend push endpoints/VAPID config deployed and a
   real iPhone/Android device check.
 
+## Microphone & speaker selection (voice channels & calls)
+
+Hosted web and Tauri builds share in-memory audio-device preferences for voice channels and 1:1
+calls. The frontend uses the installed `livekit-client` 2.26.3 APIs; no backend or API changes.
+
+- **Where to choose:** **Profile → Voice & video devices** has labelled native **Microphone** and
+  **Speaker** selects, each starting with `System default` (value `''` → no preference). During an
+  active (voice or video) or reconnecting 1:1 call, the call controls add an **Audio devices**
+  button that opens a non-modal popover with the same shared fields. The trigger exposes
+  `aria-expanded`/`aria-controls`; opening focuses the first select; Escape closes the popover
+  without declining/ending/mutating the call and returns focus to the trigger; outside pointer
+  down or the close button also dismisses it. The control is omitted when audio selection is
+  unsupported or no devices are available. The popover is centered above the call bar and fits a
+  390 px viewport with no horizontal overflow.
+- **Session-only preferences:** selected `micDeviceId` / `speakerDeviceId` live in a module-level
+  in-memory store (null = system default). They survive voice/call joins, leaves, channel ↔ call
+  transitions and Profile dialog close/reopen, and reset to `System default` on reload. Nothing is
+  written to `localStorage`, `sessionStorage` or cookies.
+- **Device lists (`src/lib/audioDevices.ts`, `useAudioDevices`):** `enumerateDevices()` provides
+  `audioinput` / `audiooutput` lists. Synthetic browser entries with deviceId `default` /
+  `communications` are filtered out of the selects (the first `System default` option represents
+  them), and `videoinput` is ignored. Empty labels fall back to `Microphone N` / `Speaker N`.
+  A `labelsAvailable` flag tracks whether any audio label is exposed; the hook refreshes on mount
+  and on `devicechange`. If a preferred device disappears, that preference clears to system
+  default without disturbing an active room; empty lists show “No microphone found.” /
+  “No speaker found.”.
+- **Permission for names:** browsers hide device names until microphone permission is granted.
+  When labels are empty the section shows “Allow microphone access to see device names.” and a
+  quiet **Allow microphone access** button. That explicit action only calls
+  `getUserMedia({ audio: true })`, immediately stops every returned track in `finally`, then
+  re-enumerates so real labels appear; it never keeps or plays the stream and never prompts on
+  dialog open. Denied/unavailable errors map to inline `role="alert"` copy (for example
+  “Microphone access is blocked in your browser settings.”).
+- **Support gating:** microphone selection requires `navigator.mediaDevices.enumerateDevices` +
+  `getUserMedia`; speaker selection requires LiveKit's exported `supportsAudioOutputSelection()`
+  (`setSinkId` support, false on Safari/WebKit including iOS). Where output selection is
+  unsupported the Speaker select is hidden and helper copy explains that the system controls the
+  speaker (iOS mentions Control Center audio routes). Camera device selection is out of scope.
+- **Room options (`buildAudioRoomOptions`):** `useVoice` and `CallsProvider` construct
+  `new Room(buildAudioRoomOptions())`. A selected microphone is passed as
+  `audioCaptureDefaults: { deviceId }` only while still present in the latest list; a selected
+  speaker is passed as `audioOutput: { deviceId }` only when supported and still present; when
+  `System default` is selected both are omitted so browser defaults apply. LiveKit's
+  `LocalParticipant.createTracks()` merges `audioCaptureDefaults` into
+  `setMicrophoneEnabled(true)`, so the selected mic is captured on Join/Accept and future joins.
+- **Live switching (`registerActiveAudioRoom`):** each active voice/call room registers on
+  creation and unregisters on every teardown, error, disconnect, forced leave and unmount path.
+  Selecting a device while a room is registered calls
+  `room.switchActiveDevice('audioinput' | 'audiooutput', target)` for the active room(s). LiveKit
+  updates `audioCaptureDefaults` + the live mic track's `setDeviceId` for input, and calls
+  `setSinkId` on attached remote audio elements (plus future remote tracks/participants) for
+  output — Vimto's `track.attach()` hidden audio elements are routed accordingly. `System default`
+  resolves to the enumerated synthetic `default` entry if present, else a device labelled
+  `Default…`, else the first selectable device of that kind, else `'default'`. A rejected/false
+  switch keeps the previous preference, leaves the room connected and shows “Couldn't switch your
+  microphone/speaker. Try again.”; unregistered rooms are never touched.
+- **Verification:** `pnpm typecheck` and `pnpm build` pass; unit harness (rolldown bundle with
+  MediaDevices/livekit stubs) **20/20** (filtering, fallback labels, prefs/options, registered-room
+  switch calls, system-default resolution, failures, unregister, devicechange removal,
+  getUserMedia stop/re-enumerate, denied, unsupported output/mic, zero devices); headless Edge
+  Profile flow **14/14** (full labels, selection persistence across dialog close, reload reset,
+  labels helper + permission, denied copy, devicechange drop, no-device copies, iOS Safari speaker
+  hidden + route copy); isolated call-popover render harness **9/9** (focus first select, Escape
+  close/focus return/no bubble, change without closing, outside click, 390 px fit, no-device
+  hiding). Integrated active-LiveKit in-call popover rendering and real hardware routing remain
+  for a real-device check.
+
 ## Communities workspace (Phase 2)
 
 - **API layer (`src/lib/communities-api.ts`):** typed DTOs (`Community`, `Channel`,
@@ -910,11 +977,12 @@ apps/desktop/
 │  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
 │  │  ├─ pwa.ts               # production SW registration + install prompt / iOS hint state (in-memory)
 │  │  ├─ push.ts              # Web Push client: config, subscribe/unsubscribe, auto-sync, logout detach, status store
+│  │  ├─ audioDevices.ts      # in-memory mic/speaker prefs, enumeration/devicechange, label permission, Room options + live switch registry
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
 │  ├─ components/             # LogoMark, Wordmark, Brand, Icon, Button, IconButton, TextField,
 │  │                          # Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs, Toast, EmptyState,
 │  │                          # ErrorState, Skeleton, ChannelRow, CopyField, RoleBadge, PwaInstallHint,
-│  │                          # MemberRow, MessageRow, ConnectionStatus, ConnectionBanner,
+│  │                          # AudioDeviceFields, MemberRow, MessageRow, ConnectionStatus, ConnectionBanner,
 │  │                          # PresenceIndicator
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh; cookie/native modes), LoginForm,
 │  │                          # RegisterForm, AuthScreen (centered auth card + tabs), SplashScreen, RestoreFailedScreen,
@@ -928,9 +996,9 @@ apps/desktop/
 │  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine), roster, VoiceChannelView,
 │  │                          # VoiceControls, VoiceBar (sidebar On Air card, compact voice strip)
 │  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
-│  │                          # connecting, active voice/video, reconnecting, error, ended)
+│  │                          # connecting, active voice/video, reconnecting, error, ended), CallAudioDevicesControl
 │  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor,
-│  │                          # CallNotificationsRow, HealthIndicator
+│  │                          # CallNotificationsRow, AudioDevicesSection, HealthIndicator
 │  ├─ styles/
 │  │  ├─ tokens.css           # Modern Cordial tokens from docs/design/DESIGN_TOKENS.md (Instrument Sans + JetBrains Mono @font-face)
 │  │  ├─ global.css           # reset, type utilities, focus ring, visually-hidden, motion/high-contrast

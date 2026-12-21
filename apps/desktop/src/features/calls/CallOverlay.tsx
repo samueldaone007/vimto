@@ -23,6 +23,7 @@ import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import type { CallPhase } from './CallsProvider';
 import { useCalls, type CallsController } from './CallsProvider';
+import { CallAudioDevicesControl } from './CallAudioDevicesControl';
 
 function formatCallDuration(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -630,6 +631,7 @@ function CallControls({ video, phase }: { video: boolean; phase: CallPhase }) {
 
   return (
     <div className="call-controls" role="group" aria-label="Call controls">
+      <CallAudioDevicesControl />
       <button
         type="button"
         className={calls.muted ? 'call-control call-control--pressed' : 'call-control'}

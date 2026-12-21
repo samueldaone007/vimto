@@ -154,3 +154,106 @@
   font: var(--type-body-sm);
   color: var(--color-error);
 }
+
+/* ---------- Voice & video devices (Profile dialog) ---------- */
+
+.audio-devices-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-low);
+}
+
+.audio-devices-section__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.audio-devices-section__title {
+  margin: 0;
+  font: var(--type-label);
+  color: var(--color-on-surface);
+}
+
+.audio-devices-section__note {
+  margin: 0;
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.audio-devices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.audio-devices__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.audio-devices__label {
+  font: var(--type-label);
+  color: var(--color-on-surface);
+}
+
+.audio-devices__select {
+  width: 100%;
+  min-height: var(--layout-control-h);
+  padding: 8px 10px;
+  border: var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-lowest);
+  color: var(--color-on-surface);
+  font: var(--type-body);
+  cursor: pointer;
+  transition:
+    border-color var(--duration-state) var(--ease-state),
+    background-color var(--duration-state) var(--ease-state);
+}
+
+.audio-devices__select:hover:not(:disabled) {
+  border-color: var(--color-outline);
+  background: var(--color-surface);
+}
+
+.audio-devices__select:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.audio-devices__select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.audio-devices__note {
+  margin: 0;
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.audio-devices__permission {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.audio-devices__error {
+  margin: 0;
+  font: var(--type-body-sm);
+  color: var(--color-error);
+}
+
+@media (pointer: coarse) {
+  .audio-devices__select {
+    min-height: var(--layout-touch-min);
+    font-size: 16px;
+  }
+}

@@ -58,7 +58,8 @@ export type IconName =
   | 'menu'
   | 'download'
   | 'bell'
-  | 'bell-off';
+  | 'bell-off'
+  | 'sliders-horizontal';
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   // Lucide "Menu"
@@ -440,6 +441,20 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M17 17H3s3-2 3-9a4.67 4.67 0 0 1 .3-1.7" />
       <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
       <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "SlidersHorizontal"
+  'sliders-horizontal': (
+    <>
+      <line x1="21" x2="14" y1="4" y2="4" />
+      <line x1="10" x2="3" y1="4" y2="4" />
+      <line x1="21" x2="12" y1="12" y2="12" />
+      <line x1="8" x2="3" y1="12" y2="12" />
+      <line x1="21" x2="16" y1="20" y2="20" />
+      <line x1="12" x2="3" y1="20" y2="20" />
+      <line x1="14" x2="14" y1="2" y2="6" />
+      <line x1="8" x2="8" y1="10" y2="14" />
+      <line x1="16" x2="16" y1="18" y2="22" />
     </>
   ),
 };

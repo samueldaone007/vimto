@@ -28,6 +28,7 @@ import {
 } from 'livekit-client';
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
+import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
 import { authedRequest } from '../auth/session';
 import {
   joinVoiceChannel,
@@ -130,6 +131,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
   const [clockNow, setClockNow] = useState<number>(() => Date.now());
 
   const roomRef = useRef<Room | null>(null);
+  const unregisterAudioRoomRef = useRef<(() => void) | null>(null);
   const audioEntriesRef = useRef<Map<string, LiveAudioEntry>>(new Map());
   const opSeqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -294,7 +296,13 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     }
   }, []);
 
+  const detachAudioRoomControl = useCallback((): void => {
+    unregisterAudioRoomRef.current?.();
+    unregisterAudioRoomRef.current = null;
+  }, []);
+
   const stopActiveConnection = useCallback((): void => {
+    detachAudioRoomControl();
     abortRef.current?.abort();
     abortRef.current = null;
     const room = roomRef.current;
@@ -305,7 +313,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       setLiveParticipants([]);
       setActiveSpeakerIds(new Set());
     }
-  }, [clearAudioElements, disposeRoom]);
+  }, [clearAudioElements, detachAudioRoomControl, disposeRoom]);
 
   const resetMediaFlags = useCallback((): void => {
     previousMutedRef.current = false;
@@ -418,6 +426,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       room.on(RoomEvent.Disconnected, () => {
         if (roomRef.current !== room) return; // intentional teardown already detached
         roomRef.current = null;
+        detachAudioRoomControl();
         clearAudioElements();
         disposeRoom(room, false);
         if (!mountedRef.current) return;
@@ -437,6 +446,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       clearAudioElements,
       commitStatus,
       detachAudioForIdentity,
+      detachAudioRoomControl,
       detachRemoteAudio,
       disposeRoom,
       resetMediaFlags,
@@ -506,14 +516,17 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         }
         if (isStale()) return;
 
-        room = new Room();
+        room = new Room(buildAudioRoomOptions());
         roomRef.current = room;
+        unregisterAudioRoomRef.current?.();
+        unregisterAudioRoomRef.current = registerActiveAudioRoom(room);
         attachRoomListeners(room, seq);
         try {
           await room.connect(joinInfo.url, joinInfo.token);
         } catch (err) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             clearAudioElements();
             disposeRoom(room, true);
           }
@@ -535,6 +548,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (isStale()) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             clearAudioElements();
             disposeRoom(room, true);
           }
@@ -552,6 +566,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         } catch (err) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             clearAudioElements();
             disposeRoom(room, true);
           }
@@ -573,6 +588,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (isStale()) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             clearAudioElements();
             disposeRoom(room, true);
           }
@@ -582,6 +598,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (!mountedRef.current) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             disposeRoom(room, true);
           }
           return;
@@ -604,6 +621,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (room) {
           if (roomRef.current === room) {
             roomRef.current = null;
+            detachAudioRoomControl();
             clearAudioElements();
             disposeRoom(room, true);
           }
@@ -622,6 +640,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       commitMuted,
       commitStatus,
       commitTarget,
+      detachAudioRoomControl,
       disposeRoom,
       resetMediaFlags,
       setCooldown,
@@ -750,10 +769,11 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       abortRef.current = null;
       const room = roomRef.current;
       roomRef.current = null;
+      detachAudioRoomControl();
       clearAudioElements();
       if (room) disposeRoom(room, true);
     };
-  }, [clearAudioElements, disposeRoom]);
+  }, [clearAudioElements, detachAudioRoomControl, disposeRoom]);
 
   // ---- cooldown countdown ----
 
