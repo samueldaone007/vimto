@@ -19,6 +19,12 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# OS secure storage for the refresh token only (access tokens stay in memory).
+# keyring 3 has no default features: pick the native store per platform.
+# - Windows: Credential Manager (`windows-native`)
+# - macOS/iOS: Keychain (`apple-native`)
+# - Linux/BSD: Secret Service over DBus (`sync-secret-service`)
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 
 # Keep this crate standalone: it is NOT a member of the repository-root Rust
 # workspace (Cargo would otherwise try to include it in the root workspace).

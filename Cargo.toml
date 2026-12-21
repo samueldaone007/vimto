@@ -28,6 +28,13 @@ sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chro
 tower-http = { version = "0.6", features = ["trace", "cors", "limit"] }
 thiserror = "2"
 chrono = { version = "0.4", features = ["serde"] }
+argon2 = "0.5"
+jsonwebtoken = "9"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.8"
+subtle = "2"
+url = "2"
 
 # dev-only
 tower = { version = "0.5", features = ["util"] }

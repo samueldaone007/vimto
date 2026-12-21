@@ -3,8 +3,11 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './styles/tokens.css';
 import './styles/global.css';
+import './styles/components.css';
+import './styles/auth.css';
+import './styles/shell.css';
 
-// Cordial Ink is dark-first (no data-theme attribute). Mirror the OS light
+// Cordial Press is dark-first (no data-theme attribute). Mirror the OS light
 // preference onto data-theme="light" so the light token layer is reachable.
 // index.html sets the initial value before first paint; keep it in sync here.
 const lightScheme =

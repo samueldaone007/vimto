@@ -1,11 +1,17 @@
-/* Generated from docs/design/DESIGN_TOKENS.md — Cordial Ink. Keep in sync. */
+/* Generated from docs/design/DESIGN_TOKENS.md — Cordial Press.
+   Signature direction: "A private cellar, set in ink — one drop, pressed by hand."
+   Keep in sync with that document; components consume semantic/component tokens only. */
 
 /* ==========================================================================
-   Bundled display face — Fraunces (SIL Open Font License 1.1)
-   Latin subset, normal style, variable axes opsz 9–144, wght 100–900,
-   SOFT 0–100, WONK 0–1. Local file only: no CDN, no runtime network request.
-   License shipped alongside: src/assets/fonts/OFL.txt.
-   UI text stays on the OS-provided stack (--font-ui).
+   Bundled display faces (both SIL Open Font License 1.1, local files only —
+   no CDN, no runtime network requests, font-display: swap)
+   - Fraunces: wordmark, posters, mastheads, page-level empty states.
+     Latin subset, normal style, variable axes opsz 9–144, wght 100–900,
+     SOFT 0–100, WONK 0–1. License: src/assets/fonts/OFL.txt.
+   - Azeret Mono: overlines, indices, timestamps, counts, codes, hints.
+     Latin subset, normal style, variable axis wght 100–900.
+     License: src/assets/fonts/azeret-mono-OFL.txt.
+   UI reading text stays on the OS-provided stack (--font-ui).
    ========================================================================== */
 
 @font-face {
@@ -16,8 +22,16 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "Azeret Mono";
+  src: url("../assets/fonts/azeret-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ==========================================================================
-   1. Primitives (theme-independent) — §2.1–§2.3
+   1. Primitives (theme-independent) — §2.1–§2.3, §3–§11
    Only semantic/component tokens consume these.
    ========================================================================== */
 
@@ -73,7 +87,7 @@
   --primitive-green-900: #0F2A1D;
   --primitive-green-950: #0A1D14;
 
-  /* Honey — warning & in-voice presence */
+  /* Honey — warning, in-voice presence & the Measure */
   --primitive-honey-50: #FEF8E7;
   --primitive-honey-100: #FCEDC8;
   --primitive-honey-200: #F8DA97;
@@ -119,18 +133,26 @@
 
   --font-ui: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "Cascadia Code", "Roboto Mono", Consolas, "Liberation Mono", monospace;
+  --font-mono: "Azeret Mono", ui-monospace, "Cascadia Mono", "Cascadia Code", "Roboto Mono", Consolas, "Liberation Mono", monospace;
+  /* Alias for mono index/meta roles (same Azeret Mono stack). */
+  --font-index: var(--font-mono);
 
   /*
    * Type roles — §3.2. Each role is a `font` shorthand (`--type-{role}`) plus
    * a tracking token (`--type-{role}-tracking`), used together as:
-   *   font: var(--type-body-md);
-   *   letter-spacing: var(--type-body-md-tracking);
+   *   font: var(--type-overline);
+   *   letter-spacing: var(--type-overline-tracking);
+   * Overline role is uppercase via `.type-overline` / component rules.
+   * Fraunces variation axes are applied in role utilities (global.css).
    */
+  --type-poster: 600 clamp(40px, 5vw, 64px) / 0.98 var(--font-display);
+  --type-poster-tracking: -0.025em;
   --type-display-lg: 600 32px/38px var(--font-display);
   --type-display-lg-tracking: -0.02em;
   --type-display-sm: 600 28px/34px var(--font-display);
   --type-display-sm-tracking: -0.015em;
+  --type-headline: 600 22px/28px var(--font-display);
+  --type-headline-tracking: -0.015em;
   --type-heading-xl: 700 24px/30px var(--font-ui);
   --type-heading-xl-tracking: -0.01em;
   --type-heading-lg: 600 20px/28px var(--font-ui);
@@ -151,12 +173,12 @@
   --type-label-sm-tracking: 0.01em;
   --type-caption: 400 12px/16px var(--font-ui);
   --type-caption-tracking: 0.01em;
-  --type-overline: 700 12px/16px var(--font-ui);
-  --type-overline-tracking: 0.08em;
+  --type-overline: 600 12px/16px var(--font-mono);
+  --type-overline-tracking: 0.12em;
   --type-mono-md: 500 14px/20px var(--font-mono);
   --type-mono-md-tracking: 0.06em;
-  --type-mono-sm: 400 12px/16px var(--font-mono);
-  --type-mono-sm-tracking: 0.02em;
+  --type-mono-sm: 450 12px/16px var(--font-mono);
+  --type-mono-sm-tracking: 0.04em;
 
   /* ---------- Spacing — §4 (base unit 4px) ---------- */
 
@@ -181,21 +203,21 @@
   --space-control-gap: 8px;
   --space-section-gap: 24px;
 
-  /* ---------- Radii — §5 ---------- */
+  /* ---------- Radii — §5 (Cordial Press shrinks radii one step) ---------- */
 
   --radius-none: 0;
   --radius-xs: 2px;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
+  --radius-xl: 10px;
   --radius-full: 9999px;
 
   /* ---------- Borders — §6 ---------- */
 
   --border-width-0: 0;
   --border-width-1: 1px;
+  --border-width-ink: 1.5px;
   --border-width-2: 2px;
   --border-width-3: 3px;
   --border-width-4: 4px;
@@ -238,7 +260,13 @@
   --layout-composer-min-h: 56px;
   --layout-composer-max-h: 160px;
   --layout-content-min-w: 360px;
-  --layout-auth-card-w: 420px;
+  --layout-auth-poster-max-w: 1180px;
+  --layout-auth-slip-w: 432px;
+  --layout-auth-slip-overlap: 24px;
+  --layout-auth-poster-min-h: 620px;
+  --layout-shell-max-w: 980px;
+  --layout-masthead-min-h: 72px;
+  --layout-shell-spread-gap: 32px;
   --layout-settings-w: 720px;
   --layout-settings-h: 560px;
   --layout-community-settings-w: 760px;
@@ -257,6 +285,8 @@
   /* ---------- Motion — §11 ---------- */
 
   --duration-instant: 0ms;
+  --duration-press: 90ms;
+  --easing-press: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 90ms;
   --duration-normal: 140ms;
   --duration-moderate: 180ms;
@@ -265,7 +295,46 @@
   --easing-decelerate: cubic-bezier(0, 0, 0.2, 1);
   --easing-accelerate: cubic-bezier(0.4, 0, 1, 1);
   --motion-ring-pulse: 2000ms ease-in-out infinite;
-  --motion-typing-dot: 1200ms ease-in-out infinite; /* staggered 150ms */
+  --motion-measure: 1100ms linear infinite; /* 5 ticks, 140ms stagger; static under reduced motion */
+  --motion-typing-drop: 800ms ease-in-out infinite; /* 3 drops, 140ms stagger, opacity 0.35->1 */
+  --motion-splash-settle: 360ms cubic-bezier(0.2, 0, 0, 1);
+  --motion-scrim: 140ms linear;
+
+  /* ---------- Signature motif tokens — Drop, Measure, Seal, rule, wordmark (§10.1) ---------- */
+
+  --motif-drop-xs: 6px;
+  --motif-drop-sm: 8px;
+  --motif-drop-md: 16px;
+  --motif-drop-lg: 40px;
+  --motif-drop-xl: 112px;
+  --motif-drop-watermark: clamp(128px, 18vw, 240px);
+  --motif-drop-viewbox: 0 0 24 24;
+  --motif-drop-tittle-size: 0.17em;
+  --motif-measure-tick-w: 2px;
+  --motif-measure-gap: 3px;
+  --motif-measure-h1: 6px;
+  --motif-measure-h2: 10px;
+  --motif-measure-h3: 14px;
+  --motif-measure-h4: var(--motif-measure-h2);
+  --motif-measure-h5: var(--motif-measure-h1);
+  --motif-measure-w: 22px;
+  --motif-measure-h: 16px;
+  --motif-typing-drop: 4px;
+  --motif-seal-sm: 40px;
+  --motif-seal-md: 64px;
+  --motif-seal-lg: 88px;
+  --motif-seal-ring-w: 1.5px;
+  --motif-seal-inset: 4px;
+  --motif-seal-drop-ratio: 36%;
+  --motif-rule-segment-w: 16px;
+  --motif-rule-height: 1.5px;
+  --wordmark-size: 28px;
+  --wordmark-weight: 620;
+  --wordmark-tracking: -0.02em;
+
+  /* Measure-grid rhythm (theme-independent steps) */
+  --pattern-ledger-step: 32px;
+  --pattern-margin-offset: 24px;
 }
 
 /* ==========================================================================
@@ -328,6 +397,17 @@
   --color-border-focus: #F4EEE3; /* neutral-50 */
   --color-border-inverse: #7A6A5B; /* neutral-500 */
 
+  /* Signature ink, Drop, print shadow and pattern tokens — §2.4 */
+  --color-border-ink: #D6C8B3; /* neutral-200 */
+  --color-print-shadow: #7A6A5B; /* neutral-500 */
+  --color-drop: #EE9EAE; /* cordial-300 */
+  --color-measure-idle: var(--color-border-strong); /* #877664 */
+  --color-measure-active: var(--color-presence-voice); /* #F2C15C */
+  --color-drop-muted: #941634; /* cordial-700 */
+  --pattern-ledger-line: rgba(214, 200, 179, 0.06);
+  --pattern-margin-rule: rgba(238, 158, 174, 0.28);
+  --poster-watermark-fg: rgba(238, 158, 174, 0.22);
+
   /* Status — success */
   --color-success-fg: #7FD3A0; /* green-300 */
   --color-success-bg-subtle: #0F2A1D; /* green-900 */
@@ -374,20 +454,11 @@
   --focus-ring-width: 2px;
   --focus-ring-offset: 2px;
   --focus-ring: 2px solid var(--color-focus-ring);
-
-  /* Elevation — §7 */
-  --shadow-0: none;
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.32);
-  --shadow-2: 0 8px 20px rgba(0, 0, 0, 0.38);
-  --shadow-3: 0 18px 48px rgba(0, 0, 0, 0.48);
-  --shadow-4: 0 24px 64px rgba(0, 0, 0, 0.56);
-  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-focus-ring);
 }
 
 /* ==========================================================================
-   3. Semantic tokens — light overrides — §2.4, §2.6, §7
-   Activated with data-theme="light". Never fork component styles or invert
-   primitives; switch at the semantic boundary only.
+   3. Semantic tokens — light overrides — §2.4, §2.6
+   Activated with data-theme="light". Switch at the semantic boundary only.
    ========================================================================== */
 
 [data-theme="light"] {
@@ -435,6 +506,17 @@
   --color-border-focus: #941634; /* cordial-700 */
   --color-border-inverse: #877664; /* neutral-450 */
 
+  /* Signature ink, Drop, print shadow and pattern tokens — §2.4 */
+  --color-border-ink: #29221C; /* neutral-900 */
+  --color-print-shadow: #29221C; /* neutral-900 */
+  --color-drop: #941634; /* cordial-700 */
+  --color-measure-idle: var(--color-border-strong); /* #7A6A5B */
+  --color-measure-active: var(--color-presence-voice); /* #85520A */
+  --color-drop-muted: #D6C8B3; /* neutral-200 */
+  --pattern-ledger-line: rgba(41, 32, 25, 0.06);
+  --pattern-margin-rule: rgba(148, 22, 52, 0.22);
+  --poster-watermark-fg: rgba(148, 22, 52, 0.16);
+
   /* Status — success */
   --color-success-fg: #196642; /* green-700 */
   --color-success-bg-subtle: #D9F1E0; /* green-100 */
@@ -478,14 +560,6 @@
 
   /* Focus */
   --color-focus-ring: #941634; /* cordial-700 */
-
-  /* Elevation — §7 (light values add a slightly stronger shadow) */
-  --shadow-0: none;
-  --shadow-1: 0 1px 2px rgba(41, 32, 25, 0.08);
-  --shadow-2: 0 8px 20px rgba(41, 32, 25, 0.12);
-  --shadow-3: 0 20px 48px rgba(41, 32, 25, 0.18);
-  --shadow-4: 0 24px 64px rgba(41, 32, 25, 0.22);
-  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-focus-ring);
 }
 
 /* ==========================================================================
@@ -498,11 +572,31 @@
 :root,
 [data-theme="dark"],
 [data-theme="light"] {
-  /* ---------- 12.1 Button ---------- */
+  /* ---------- Elevation: hard print shadows & press mechanics — §7 ---------- */
+  --press-lift: translate(-1px, -1px);
+  --press-down: translate(2px, 2px);
+  --shadow-print-0: none;
+  --shadow-print-1: 1px 1px 0 var(--color-print-shadow);
+  --shadow-print-2: 2px 2px 0 var(--color-print-shadow);
+  --shadow-print-3: 3px 3px 0 var(--color-print-shadow);
+  --shadow-print-4: 4px 4px 0 var(--color-print-shadow);
+  --shadow-print-5: 5px 5px 0 var(--color-print-shadow);
+  --shadow-print-6: 7px 7px 0 var(--color-print-shadow);
+  --shadow-focus: 0 0 0 2px var(--color-bg-canvas), 0 0 0 4px var(--color-focus-ring);
+
+  /* ---------- 12.1 Button (stamps) ---------- */
   --button-height-sm: 32px;
   --button-height-md: 40px;
   --button-height-lg: 48px;
-  --button-radius: var(--radius-md);
+  --button-radius: var(--radius-sm);
+  --button-border-width: var(--border-width-ink);
+  --button-border: var(--color-border-ink);
+  --button-shadow: var(--shadow-print-3);
+  --button-shadow-hover: var(--shadow-print-4);
+  --button-shadow-active: var(--shadow-print-0);
+  --button-press-lift: var(--press-lift);
+  --button-press-down: var(--press-down);
+  --button-transition: var(--duration-press) var(--easing-press);
   --button-pad-x-sm: 12px;
   --button-pad-x-md: 16px;
   --button-pad-x-lg: 20px;
@@ -517,11 +611,12 @@
   --button-secondary-bg-hover: var(--color-bg-surface-3);
   --button-secondary-bg-active: var(--color-bg-surface-3);
   --button-secondary-fg: var(--color-text-primary);
-  --button-secondary-border: var(--color-border-default);
+  --button-secondary-border: var(--color-border-ink);
   --button-ghost-bg: transparent;
   --button-ghost-bg-hover: var(--color-bg-hover);
   --button-ghost-bg-active: var(--color-bg-pressed);
   --button-ghost-fg: var(--color-text-primary);
+  --button-ghost-border: 0;
   --button-danger-bg: var(--color-danger-solid);
   --button-danger-bg-hover: var(--color-danger-solid-hover);
   --button-danger-bg-active: var(--color-danger-solid-active);
@@ -529,45 +624,65 @@
   --button-danger-outline-bg: var(--color-danger-bg-subtle);
   --button-danger-outline-bg-hover: var(--color-danger-bg-subtle-hover);
   --button-danger-outline-fg: var(--color-danger-fg);
-  --button-danger-outline-border: var(--color-danger-border);
+  --button-danger-outline-border: var(--color-danger-fg); /* 1.5 px tonal stamp outline */
+  --button-danger-shadow: var(--shadow-print-3);
   --button-disabled-bg: var(--color-bg-surface-3);
   --button-disabled-fg: var(--color-text-disabled);
-  --button-disabled-border: transparent;
+  --button-disabled-border: var(--color-border-subtle);
+  --button-disabled-shadow: var(--shadow-print-0);
 
   /* ---------- 12.2 TextField / Textarea / Composer ---------- */
-  --field-bg: var(--color-bg-sunken);
-  --field-bg-hover: var(--color-bg-sunken);
-  --field-bg-focus: var(--color-bg-sunken);
+  --field-bg: transparent;
+  --field-bg-hover: transparent;
+  --field-bg-focus: transparent;
   --field-bg-disabled: var(--color-bg-surface-3);
-  --field-border: var(--color-border-strong);
-  --field-border-hover: var(--color-border-strong);
+  --field-bg-boxed: var(--color-bg-sunken);
+  --field-border: var(--color-border-ink);
+  --field-border-hover: var(--color-border-ink);
   --field-border-focus: var(--color-border-focus);
   --field-border-error: var(--color-danger-fg);
+  --field-rule-width: var(--border-width-ink);
+  --field-rule-width-focus: 2px;
+  --field-rule-gap: 8px;
+  --field-code-bg: var(--color-bg-sunken);
+  --field-code-border: var(--color-border-ink);
+  --field-code-shadow: var(--shadow-print-2);
+  --field-code-radius: var(--radius-sm);
+  --field-code-prefix: var(--color-drop);
+  --field-label-row-index: var(--type-overline);
   --field-fg: var(--color-text-primary);
   --field-placeholder: var(--color-text-muted);
   --field-helper-fg: var(--color-text-muted);
   --field-error-fg: var(--color-danger-fg);
-  --field-radius: var(--radius-md);
+  --field-radius: var(--radius-sm);
   --field-height-md: 40px;
   --field-height-touch: 48px;
   --field-pad-x: 12px;
   --field-pad-y: 10px;
-  --field-font: var(--type-body-md); /* desktop; Android uses body-lg (16/24) */
+  --field-font: var(--type-body-md); /* desktop; touch uses body-lg (16/24) */
   --composer-bg: var(--color-bg-surface-2);
-  --composer-field-bg: var(--color-bg-sunken);
-  --composer-radius: var(--radius-lg);
-  --composer-pad: 8px;
+  --composer-border: var(--color-border-ink);
+  --composer-radius: var(--radius-md);
+  --composer-shadow: var(--shadow-print-3);
+  --composer-pad: 12px 12px 10px;
+  --composer-field-bg: transparent;
+  --composer-topline-fg: var(--color-text-muted);
   --composer-send-size: 40px; /* touch: 44px */
 
   /* ---------- 12.3 IconButton, Avatar, Badge, Presence ---------- */
   --icon-btn-size-md: 36px; /* touch: 44px */
   --icon-btn-size-sm: 32px;
-  --icon-btn-radius: var(--radius-md);
+  --icon-btn-radius: var(--radius-sm);
+  --icon-btn-stamp-border: var(--border-width-ink) solid var(--color-border-ink);
+  --icon-btn-stamp-shadow: var(--shadow-print-2);
   --icon-btn-fg: var(--color-text-secondary);
   --icon-btn-fg-active: var(--color-text-primary);
   --icon-btn-bg-hover: var(--color-bg-hover);
   --icon-btn-danger-fg: var(--color-danger-fg);
   --avatar-radius: var(--radius-full);
+  --avatar-bg: var(--avatar-bg-cordial);
+  --avatar-border: var(--border-width-ink) solid var(--color-border-ink);
+  --avatar-shadow: var(--shadow-print-2);
   --avatar-size-xs: 20px;
   --avatar-size-sm: 28px;
   --avatar-size-md: 40px;
@@ -578,8 +693,11 @@
   --avatar-presence-badge: 18px; /* 14px on avatars smaller than 40px */
   --badge-height-sm: 18px;
   --badge-height-md: 24px;
-  --badge-radius: var(--radius-sm); /* count badges use --radius-full */
-  --badge-bg-neutral: var(--color-bg-surface-3);
+  --badge-radius: var(--radius-xs); /* stamp badge, rectangle — never pill */
+  --badge-border: var(--border-width-ink) solid var(--color-border-ink);
+  --badge-shadow: var(--shadow-print-1);
+  --badge-font: var(--type-overline);
+  --badge-bg-neutral: var(--color-bg-surface-2);
   --badge-fg-neutral: var(--color-text-secondary);
   --badge-bg-brand: var(--color-brand-subtle-bg);
   --badge-fg-brand: var(--color-text-brand);
@@ -589,7 +707,7 @@
   --presence-icon-size: 16px;
   --presence-label-font: var(--type-caption);
 
-  /* Generated avatar palette (v1, identical in both themes) */
+  /* Generated avatar identity fills (identical in both themes; approved reserve tokens) */
   --avatar-bg-cordial: #B02042;
   --avatar-bg-ruby: #941634;
   --avatar-bg-brick: #A8321D;
@@ -608,17 +726,20 @@
   --rail-item-bg-active: var(--color-brand-subtle-bg);
   --rail-item-fg: var(--color-text-secondary);
   --rail-item-fg-active: var(--color-text-primary);
+  --rail-item-index-font: var(--type-mono-sm);
+  --rail-item-unread: var(--motif-drop-sm);
   --rail-indicator: var(--color-brand-indicator);
   --sidebar-bg: var(--color-bg-surface-1);
   --sidebar-width: var(--layout-sidebar-w);
   --sidebar-header-h: var(--layout-header-h);
   --channel-row-height: 36px; /* touch: 48px */
-  --channel-row-radius: var(--radius-md);
+  --channel-row-radius: var(--radius-sm);
   --channel-row-bg-hover: var(--color-bg-hover);
   --channel-row-bg-selected: var(--color-bg-selected);
   --channel-row-fg: var(--color-text-secondary);
   --channel-row-fg-selected: var(--color-text-primary);
-  --channel-unread-dot: 8px; /* dot size; color --color-text-primary */
+  --channel-row-index: var(--type-mono-sm);
+  --channel-unread-drop: var(--motif-drop-sm);
   --channel-unread-count-bg: var(--color-bg-surface-3);
   --tab-height: 40px; /* touch: 44px */
   --tab-fg: var(--color-text-secondary);
@@ -626,91 +747,102 @@
   --tab-indicator: var(--color-brand-indicator);
   --tab-bg-hover: var(--color-bg-hover);
   --menu-bg: var(--color-bg-surface-2);
-  --menu-border: var(--color-border-subtle);
-  --menu-radius: var(--radius-lg);
-  --menu-shadow: var(--shadow-2);
+  --menu-border: var(--border-width-ink) solid var(--color-border-ink);
+  --menu-radius: var(--radius-md);
+  --menu-shadow: var(--shadow-print-4);
   --menu-item-height: 36px; /* touch: 44px */
-  --menu-item-radius: var(--radius-md);
+  --menu-item-radius: var(--radius-xs);
   --menu-item-bg-hover: var(--color-bg-surface-3);
   --menu-item-fg: var(--color-text-primary);
   --menu-item-fg-danger: var(--color-danger-fg);
 
   /* ---------- 12.5 Overlays: Modal, BottomSheet, Toast, Tooltip ---------- */
-  --modal-bg: var(--color-bg-surface-2);
-  --modal-border: var(--color-border-subtle);
-  --modal-radius: var(--radius-xl);
-  --modal-shadow: var(--shadow-3);
+  --modal-bg: var(--color-bg-surface-1);
+  --modal-border: var(--border-width-ink) solid var(--color-border-ink);
+  --modal-radius: var(--radius-lg);
+  --modal-shadow: var(--shadow-print-5);
   --modal-pad: 24px;
   --modal-max-w-sm: 400px;
   --modal-max-w-md: 420px;
   --modal-max-w-lg: 720px;
   --modal-max-w-xl: 760px;
-  --sheet-bg: var(--color-bg-surface-2);
+  --sheet-bg: var(--color-bg-surface-1);
+  --sheet-border: var(--border-width-ink) solid var(--color-border-ink);
   --sheet-radius: var(--radius-xl);
-  --sheet-shadow: var(--shadow-3);
-  --sheet-handle: 36px 4px; /* drag handle size; color --color-border-strong, radius full */
+  --sheet-shadow: var(--shadow-print-5);
+  --sheet-handle: 36px 4px;
   --sheet-max-h: 80dvh;
   --sheet-pad-bottom: calc(16px + var(--layout-safe-bottom));
   --toast-bg: var(--color-bg-surface-2);
-  --toast-border: var(--color-border-subtle);
-  --toast-radius: var(--radius-lg);
-  --toast-shadow: var(--shadow-2);
-  --toast-pad: 12px 16px;
+  --toast-border: var(--border-width-ink) solid var(--color-border-ink);
+  --toast-radius: var(--radius-md);
+  --toast-shadow: var(--shadow-print-4);
+  --toast-pad: 10px 12px;
   --toast-fg: var(--color-text-primary);
   --toast-accent-danger: var(--color-danger-fg);
   --toast-accent-success: var(--color-success-fg);
   --tooltip-bg: var(--color-bg-tooltip);
   --tooltip-fg: var(--color-text-tooltip);
-  --tooltip-radius: var(--radius-sm);
+  --tooltip-radius: var(--radius-xs);
   --tooltip-pad: 6px 8px;
-  --tooltip-font: var(--type-caption);
-  --tooltip-shadow: var(--shadow-1);
+  --tooltip-font: var(--type-caption); /* shortcut labels use mono-sm in component CSS */
+  --tooltip-shadow: var(--shadow-print-2);
 
   /* ---------- 12.6 Messages, Composer, Banners, Empty/Error states ---------- */
   --message-row-pad-x: 16px;
-  --message-row-pad-y: 2px;
+  --message-row-pad-y: 6px;
+  --message-margin-w: 56px;
+  --message-avatar-size: var(--avatar-size-md);
+  --message-gutter: 10px;
   --message-hover-bg: rgba(244, 238, 227, 0.04);
+  --message-action-bar-bg: var(--color-bg-surface-2);
   --message-author-fg: var(--color-text-primary);
   --message-body-fg: var(--color-text-primary);
   --message-time-fg: var(--color-text-muted);
+  --message-edited-fg: var(--color-text-muted);
   --message-tombstone-fg: var(--color-text-muted);
   --message-highlight-bg: var(--color-brand-subtle-bg);
-  --message-new-divider: var(--color-brand-text);
+  --message-new-divider: var(--color-drop);
   --date-divider-line: var(--color-border-subtle);
   --date-divider-fg: var(--color-text-muted);
   --typing-fg: var(--color-text-muted);
   --banner-bg: var(--color-warning-bg-subtle);
   --banner-fg: var(--color-warning-fg);
-  --banner-border: var(--color-warning-border);
-  --banner-height: 40px; /* min; wraps up to 2 lines on mobile */
-  --banner-pad-x: 16px; /* mobile: 12px */
-  --empty-state-icon-bg: var(--color-bg-surface-2);
+  --banner-border: var(--border-width-ink) solid var(--color-warning-fg);
+  --banner-height: 40px;
+  --banner-pad-x: 16px;
+  --empty-state-seal-size: var(--motif-seal-md);
+  --empty-state-folio-fg: var(--color-text-muted);
   --empty-state-title-fg: var(--color-text-primary);
   --empty-state-body-fg: var(--color-text-secondary);
-  --error-state-bg: var(--color-danger-bg-subtle); /* inline; full-screen uses surface-2 */
+  --error-state-bg: var(--color-danger-bg-subtle);
   --error-state-fg: var(--color-danger-fg);
 
   /* ---------- 12.7 Voice and calls ---------- */
   --voice-bar-bg: var(--color-bg-surface-2);
-  --voice-bar-border: var(--color-border-subtle);
+  --voice-bar-border: var(--border-width-ink) solid var(--color-border-ink);
   --voice-bar-h: 64px; /* mobile: 56px */
   --voice-bar-pad-x: 16px; /* mobile: 8px */
-  --voice-bar-shadow: var(--shadow-2); /* mobile mini-bar only */
+  --voice-bar-shadow: none; /* mobile mini-bar only: --shadow-print-3 */
+  --voice-bar-onair-fg: var(--color-presence-voice);
+  --voice-bar-channel-font: var(--type-headline);
+  --voice-onair-tally: 8px; /* square, 2 px radius, colour --color-presence-voice */
   --voice-connected-accent: var(--color-presence-voice);
   --voice-tile-bg: var(--color-bg-surface-2);
-  --voice-tile-border: var(--color-border-subtle);
-  --voice-tile-radius: var(--radius-lg);
-  --voice-tile-speaking-ring: var(--color-presence-speaking); /* 2–3 px ring; static under reduced motion */
+  --voice-tile-border: var(--border-width-ink) solid var(--color-border-subtle);
+  --voice-tile-radius: var(--radius-md);
+  --voice-tile-speaking-ring: var(--color-presence-speaking);
   --voice-tile-muted-fg: var(--color-text-secondary);
   --call-overlay-bg: var(--color-stage-bg);
   --call-card-bg: var(--color-stage-surface);
-  --call-card-border: var(--color-stage-border);
   --call-card-fg: var(--color-stage-text);
   --call-card-fg-secondary: var(--color-stage-text-secondary);
   --call-card-radius: var(--radius-xl);
+  --call-card-border: var(--color-border-ink);
+  --call-card-shadow: var(--shadow-print-5);
   --call-control-size: 52px; /* mobile: 56px */
   --call-end-size: 52px; /* mobile: 60px */
-  --call-control-bg: #27211B; /* neutral-925 */
+  --call-control-bg: #27211B; /* neutral-925, fixed in both themes */
   --call-control-fg: var(--color-stage-text);
   --call-control-active-bg: var(--color-brand-solid);
   --call-control-off-bg: var(--color-bg-surface-3);
@@ -723,18 +855,52 @@
   /* ---------- 12.8 Community settings / Invite code ---------- */
   --invite-code-bg: var(--color-bg-sunken);
   --invite-code-fg: var(--color-text-primary);
-  --invite-code-border: var(--color-border-strong);
-  --invite-code-radius: var(--radius-md);
+  --invite-code-border: var(--border-width-ink) solid var(--color-border-ink);
+  --invite-code-radius: var(--radius-sm);
+  --invite-code-shadow: var(--shadow-print-2);
+  --invite-code-font: var(--type-mono-md);
   --invite-code-height: 48px;
   --danger-zone-bg: var(--color-danger-bg-subtle);
-  --danger-zone-border: var(--color-danger-border);
+  --danger-zone-border: var(--border-width-ink) solid var(--color-danger-fg);
   --danger-zone-fg: var(--color-danger-fg);
-  --danger-zone-radius: var(--radius-lg);
+  --danger-zone-radius: var(--radius-sm);
   --settings-nav-width: 184px;
   --settings-row-min-h: 56px;
+
+  /* ---------- 12.9 Cordial Press compositions — auth poster/slip, Phase 1 shell ---------- */
+  --poster-bg: var(--color-bg-canvas);
+  --poster-pad: clamp(32px, 5vw, 64px);
+  --poster-tagline-font: var(--type-poster);
+  --poster-folio: var(--type-overline);
+  --slip-bg: var(--color-bg-surface-2); /* light override: surface-1 */
+  --slip-border: var(--border-width-ink) solid var(--color-border-ink);
+  --slip-radius: var(--radius-sm);
+  --slip-shadow: var(--shadow-print-5);
+  --slip-spine: 4px solid var(--color-brand-solid);
+  --slip-pad: 24px;
+  --slip-overline-fg: var(--color-text-muted);
+  --slip-heading-font: var(--type-display-sm);
+  --slip-summary-stamp-font: var(--type-overline);
+  --slip-summary-stamp-bg: var(--color-brand-subtle-bg);
+  --slip-summary-stamp-fg: var(--color-text-brand);
+  --slip-summary-stamp-border: var(--border-width-ink) solid var(--color-brand-border);
+  --slip-summary-stamp-radius: var(--radius-xs);
+  --slip-summary-stamp-shadow: var(--shadow-print-0);
+  --wordmark-size-masthead: 26px;
+  --shell-masthead-bg: var(--color-bg-canvas);
+  --shell-masthead-border: var(--border-width-ink) solid var(--color-border-ink);
+  --shell-leaf-shadow: var(--shadow-print-4);
+  --shell-colophon-border: 1px solid var(--color-border-subtle);
+  --shell-memory-note-fg: var(--color-text-muted);
+  --shell-control-max-w: 360px;
+  --status-band-success-bg: var(--color-success-bg-subtle);
+  --status-band-danger-bg: var(--color-danger-bg-subtle);
+  --auth-copy-max-w: 46ch;
 }
 
-/* Component literals whose values differ in light theme (§12.6). */
+/* Component literals whose values differ in the light theme (§12.6, §12.9). */
 [data-theme="light"] {
+  --poster-watermark-fg: rgba(148, 22, 52, 0.16);
+  --slip-bg: var(--color-bg-surface-1);
   --message-hover-bg: rgba(41, 32, 25, 0.04);
 }

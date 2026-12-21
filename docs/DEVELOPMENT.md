@@ -46,9 +46,9 @@ pnpm --dir apps/desktop tauri dev  # Tauri desktop window
 
 ## 3. Environment variables
 
-The root `.env.example` is the Phase 0 template. Copy it to `.env` (untracked) and adjust values locally. **Never commit `.env` or real secrets.** The dev compose file reads its variables via `--env-file .env`, and the API reads its variables from the process environment (or the local `.env`).
+The root `.env.example` is the current template (Phases 0–1). Copy it to `.env` (untracked) and adjust values locally. **Never commit `.env` or real secrets.** The dev compose file reads its variables via `--env-file .env`, and the API reads its variables from the process environment (or the local `.env`). For local development the clearly fake placeholders in `.env.example` (`CHANGE_ME_DEV_CODE`, `change_this_to_a_long_random_secret_at_least_32_bytes`) work as-is.
 
-### 3.1 Phase 0 variables
+### 3.1 Backend and infrastructure variables
 
 | Variable | Required | Default | Read by | Notes |
 | --- | --- | --- | --- | --- |
@@ -57,16 +57,23 @@ The root `.env.example` is the Phase 0 template. Copy it to `.env` (untracked) a
 | `VIMTO_ENV` | No | `development` | API | `development` or `production`. |
 | `DATABASE_URL` | **Yes** | — | API | PostgreSQL connection string, e.g. `postgres://vimto:<POSTGRES_PASSWORD>@127.0.0.1:5432/vimto`. Must match the dev compose credentials. |
 | `POSTGRES_PASSWORD` | **Yes** (dev compose) | — | `infrastructure/docker-compose.yml` | Password for the dev `vimto` database user; keep `DATABASE_URL` in sync. Not read by the API directly. |
-| `VIMTO_CORS_ORIGINS` | No | `http://localhost:1420,tauri://localhost,https://tauri.localhost,http://tauri.localhost` | API | Comma-separated browser-origin allowlist for Tauri/Vite clients. |
+| `VIMTO_CORS_ORIGINS` | No in development; **Yes in production** | `http://localhost:1420,tauri://localhost,https://tauri.localhost,http://tauri.localhost` (development only) | API | Comma-separated browser-origin allowlist for Tauri/Vite clients. When `VIMTO_ENV=production` it must be set explicitly — unset/blank is a startup config error; development keeps the default origins. `Retry-After` is exposed via CORS. |
+| `VIMTO_REGISTRATION_CODE` | **Yes** (Phase 1) | — | API | Platform invite code required by `POST /v1/auth/register`. Must be non-empty (startup fails otherwise). Submitted and configured values are trimmed, uppercased, and compared in constant time (so casing does not matter to clients). `.env.example` has a fake dev placeholder; use a shared secret in real deployments and rotate if leaked. |
+| `VIMTO_JWT_SECRET` | **Yes** (Phase 1) | — | API | HS256 signing key for access tokens; must be at least 32 characters/bytes (startup fails otherwise). Generate a random value, e.g. `openssl rand -hex 32`. |
+| `VIMTO_ACCESS_TOKEN_TTL_SECS` | No | `900` | API | Access-token (JWT) lifetime in seconds; must be an integer in **[1, 3600]** (out-of-range fails startup). |
+| `VIMTO_REFRESH_TOKEN_TTL_DAYS` | No | `30` | API | Refresh-token lifetime in days; must be an integer in **[1, 365]** (out-of-range fails startup). |
+
+`DATABASE_URL`, `VIMTO_REGISTRATION_CODE`, and `VIMTO_JWT_SECRET` are always required, and `VIMTO_CORS_ORIGINS` is additionally required whenever `VIMTO_ENV=production` (in development it falls back to the dev origins above). Token TTLs are range-checked (`[1, 3600]` seconds, `[1, 365]` days). Configuration is validated fail-fast at startup, and `Debug` output for the config redacts the secrets (`[redacted]`).
+
+### 3.2 Frontend variable
+
+| Variable | Required | Default | Read by | Notes |
+| --- | --- | --- | --- | --- |
 | `VITE_API_URL` | No | `http://127.0.0.1:8080` | Frontend (Vite) | Base URL the frontend calls. Set in the frontend environment, not in the API. |
 
-### 3.2 Planned variables
-
-| Variable | Phase | Notes |
-| --- | --- | --- |
-| `VIMTO_REGISTRATION_CODE` | 1 (planned) | Platform registration/invite code enforced server-side during `POST /v1/auth/register`. **Not present in the Phase 0 `.env.example` and not read by the Phase 0 API.** Add it to `.env.example` with a placeholder when Phase 1 lands; keep the real value out of Git. |
-
 The `vimto-api` binary loads `.env` from the working directory when present (`dotenvy`); process environment variables take precedence as usual. It also honors the standard `RUST_LOG` tracing filter (default `vimto_api=info,tower_http=info` when unset or invalid); `RUST_LOG` is optional and not part of `.env.example`.
+
+**Startup sequence:** `dotenvy` loads `.env` → `Config` fails fast on invalid/missing values → tracing initializes → `PgPool` connects → embedded SQLx migrations run automatically (failure exits nonzero) → router is built → TCP listener binds with `ConnectInfo<SocketAddr>` → serves with graceful shutdown.
 
 Future phases will also introduce LiveKit configuration (API key/secret, URL, webhook settings) for the API and LiveKit itself; those are documented when Phase 6/8 arrives.
 
@@ -87,14 +94,21 @@ Future phases will also introduce LiveKit configuration (API key/secret, URL, we
 | Frontend production build | `pnpm --dir apps/desktop build` (`tsc --noEmit && vite build`) |
 | Format check | `cargo fmt --all --check` |
 | Lint (CI-strict) | `cargo clippy --workspace --all-targets -- -D warnings` |
-| Tests | `cargo test --workspace` (needs `DATABASE_URL` for DB-backed tests) |
+| Tests | `cargo test --workspace` (Postgres must be running and `DATABASE_URL` set — see §6) |
 | Build | `cargo build --workspace` |
+| Check Tauri shell | `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` |
 
 Frontend CI runs `pnpm install --frozen-lockfile`, `pnpm typecheck`, and `pnpm build` inside `apps/desktop`.
 
+After registering a local account, you can exercise the API with `curl` — e.g. `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/users/me`; see [PROTOCOL.md §4](PROTOCOL.md#4-authentication-and-users-implemented-phase-1-ws-ticket-planned-for-phase-3) for request/response shapes. The desktop UI (`pnpm --dir apps/desktop dev` or `tauri dev`) covers registration with an invite code, sign-in, session restore, profile editing, and sign-out.
+
 ## 5. Database migrations
 
-Migrations live in the root `migrations/` directory and are managed with `sqlx-cli`. Later phases also embed them into the API binary via `sqlx::migrate!("./migrations")` (see `migrations/README.md`); Phase 0 ships no schema yet — only a placeholder in `migrations/`.
+Migrations live in the root `migrations/` directory. Since Phase 1 they are **embedded in the API binary** via `sqlx::migrate!("../../migrations")` and **applied automatically at API startup** after the pool connects; if a migration fails, the API exits nonzero. Phase 1 ships two:
+- `migrations/20261221000001_create_auth_tables.sql` — `citext` extension plus `users` and `refresh_tokens`.
+- `migrations/20261221000002_refresh_tokens_expires_at_idx.sql` — index `refresh_tokens_expires_at_idx` on `refresh_tokens(expires_at)`, reserved for a future expiry/revocation pruning job (pruning is deferred; there are no background workers in Phase 1).
+
+`sqlx-cli` remains the tool for authoring new migrations.
 
 ### 5.1 Install the SQLx CLI (optional, one-time)
 
@@ -110,34 +124,35 @@ sqlx migrate add <descriptive_name>
 
 This creates a timestamped SQL file in `migrations/`. Write the schema change (tables, indexes, constraints) there. Use `sqlx migrate add -r <name>` if you want a paired up/down migration.
 
-### 5.3 Apply migrations
+### 5.3 Applying migrations
 
-With Postgres running and `DATABASE_URL` set (the CLI also reads the root `.env`):
+- **Normal path:** start the API (`cargo run -p vimto-api`). Pending embedded migrations are applied automatically; the server refuses to start if a migration fails.
+- **Manual/CLI path** (optional, with Postgres running and `DATABASE_URL` set — the CLI also reads the root `.env`):
 
 ```powershell
 sqlx migrate run
-sqlx migrate info    # optional: list applied/pending migrations
+sqlx migrate info    # list applied/pending migrations
 ```
 
-Phase 1 introduces the first real schema migrations (users, refresh tokens). Subsequent phases add their tables in the phase that owns them — see [ARCHITECTURE.md §4](ARCHITECTURE.md#4-data-model-planned-phase-1).
+Subsequent phases add their tables in the phase that owns them — see [ARCHITECTURE.md §4](ARCHITECTURE.md#4-data-model-phase-1-tables-implemented-later-tables-planned).
 
 ### 5.4 Rules of thumb
 
 - **Never edit a migration that has already been applied** to a shared database; add a new migration instead.
 - Migrations are forward-only in shared environments. Reversible (`-r`) migrations are for local convenience only.
-- The API's runtime SQL should live in the owning domain crate; migrations are reviewed like code.
-- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v` and re-run the compose + `sqlx migrate run` steps. This deletes local data only.
+- Runtime SQL lives in the owning domain crate (for example `crates/auth/src/service.rs`), using **runtime SQLx queries** (`query` / `query_as` with bound parameters) — not `query!` macros. Never interpolate user input into SQL strings. Migrations are reviewed like code.
+- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v`, bring Postgres back up, and start the API (or run `sqlx migrate run`). This deletes local data only. The dev database holds `users` and `refresh_tokens` rows created by the API and tests.
 
 ### 5.5 Offline/compile-time-checked queries (future)
 
-When SQLx compile-time-checked query macros (`query!`, `query_as!`) are adopted, builds need either a live `DATABASE_URL` or cached query metadata:
+Not in use today: the codebase uses SQLx runtime queries, so no `.sqlx/` offline cache is required to build. If compile-time-checked macros (`query!`, `query_as!`) are adopted later, builds will need either a live `DATABASE_URL` or cached query metadata:
 
 ```powershell
-cargo sqlx prepare             # writes .sqlx/ metadata for offline builds
-cargo sqlx prepare --check     # CI check that the cache is current
+cargo sqlx prepare             # would write .sqlx/ metadata for offline builds
+cargo sqlx prepare --check     # would verify the cache is current in CI
 ```
 
-The generated `.sqlx/` directory is committed so builds work without a database. This is planned for a later phase; the CI Postgres service currently provides a live database for Rust builds and tests. Exact command usage is documented when that workflow is adopted.
+The generated `.sqlx/` directory would then be committed. The CI Postgres service already provides a live database for tests and builds.
 
 ## 6. Testing
 
@@ -145,25 +160,31 @@ The generated `.sqlx/` directory is committed so builds work without a database.
 
 | Layer | Where | What it covers |
 | --- | --- | --- |
-| Unit tests | Domain crates (`crates/*`) | Pure domain logic: validation, role/permission helpers, token rotation rules, state transitions. No Axum or HTTP types. |
-| Integration tests | `server/api` (and crate tests that need Postgres) | Routes, extractors, error mapping, SQL queries, permission enforcement. Run against a real Postgres (local compose or CI service). |
-| Permission tests | Per phase (starting Phase 2) | Each phase's acceptance criteria include negative authorization cases (e.g., non-member rejected, member cannot rotate invite code, non-author cannot edit). |
+| Unit tests | Domain crates (`crates/*`) and `server/api` modules | Pure logic: validation, password hashing/token rules, config parsing, error mapping, rate limiter, wire DTOs. No HTTP server or database needed. |
+| Integration tests | `server/api/tests/` | Routes, extractors, error mapping, SQL queries, session rotation. `health.rs` uses an in-process router with a lazy pool (no database); `auth.rs` runs against a real Postgres (local compose or the CI service) and covers register/login/refresh/logout/users end to end. |
+| Permission tests | Per phase (starting Phase 2) | Each phase's acceptance criteria include negative authorization cases (e.g., non-member rejected, member cannot rotate invite code, non-author cannot edit). Phase 1 covers auth/ownership cases such as logout revoking only the caller's token. |
 | Frontend checks | CI frontend job | Frozen-lockfile install, typecheck, production build. |
 
 ### 6.2 Running tests
 
+**Postgres must be running and `DATABASE_URL` must be set for the database-backed tests** (the auth integration tests in `server/api/tests/auth.rs`). Bring up the dev database first, then run the suite:
+
 ```powershell
-cargo test --workspace              # all Rust tests (set DATABASE_URL for DB-backed tests)
-cargo test -p <crate>               # a single crate
-cargo fmt --all -- --check
+docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
+cargo test --workspace              # all Rust tests (reads DATABASE_URL or the root .env)
+cargo test -p vimto-api -p vimto-auth -p vimto-common   # targeted crates
+cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
+The auth integration tests run the embedded migrations themselves once per test binary (and load `DATABASE_URL` from the root `.env` if it is not already in the environment), so no manual migration step is required before `cargo test` — only a reachable Postgres. They panic with a clear message if the database cannot be reached. The current suite is 78 passing tests: 25 `vimto-api` unit tests, 24 `auth` integration tests, 5 `health` integration tests, 20 `vimto-auth` unit tests, and 4 `vimto-common` unit tests.
+
 Guidance:
 
-- Keep domain tests fast and deterministic; inject traits for clocks, RNG, and stores where behavior depends on time or randomness (token expiry, ring timeouts, tickets).
-- Use the in-memory `TicketStore`/`EventBus`/`PresenceStore` implementations in tests; Redis adapters, when added, get their own tests.
-- Integration tests call `vimto_api::build_app` and exercise the router in-process (e.g., via `tower::ServiceExt::oneshot`), without binding a port — see `server/api/tests/health.rs`. Phase 0's tests use a lazy pool pointed at an unreachable port where no database is needed; DB-backed tests should obtain `DATABASE_URL` from the environment, skip nothing silently, and remain easy to run locally via the dev compose file.
+- Keep domain tests fast and deterministic; inject traits for clocks, RNG, stores, and the rate limiter where behavior depends on time or randomness (token expiry, ring timeouts, tickets, rate-limit windows). Rate limits are configurable on `Config` so tests can override them.
+- **Test isolation without cleanup:** the auth integration tests create users with unique usernames (random suffix) per test so they are parallel-safe, rather than truncating tables; they can run against a shared dev database. Do not assume an empty database; make new tests independent of pre-existing rows.
+- Use the in-memory `RateLimiter`/`TicketStore`/`EventBus`/`PresenceStore` implementations in tests; Redis adapters, when added, get their own tests.
+- Integration tests call `vimto_api::build_app` and exercise the router in-process (e.g., via `tower::ServiceExt::oneshot`), without binding a port. `health.rs` uses a lazy pool pointed at an unreachable port where no database is needed; DB-backed tests read `DATABASE_URL` from the environment or the root `.env`.
 - Do not run the full suite when a targeted crate or test is sufficient during development.
 
 ### 6.3 CI
@@ -187,7 +208,8 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 ### 7.2 Data and identifiers
 
 - **IDs:** UUIDv7 for messages and primary entities (time-ordered, index-friendly); UUIDv4 is acceptable for opaque tokens.
-- **Usernames:** stored as `citext` and unique case-insensitively; treat them case-insensitively in validation too.
+- **SQLx:** use runtime queries (`sqlx::query` / `query_as`) with bound parameters; compile-time `query!` macros are not used yet. SQL lives in the owning domain crate; schema changes go through `migrations/`.
+- **Usernames:** stored lowercase in a `citext` unique column (3–32 chars `[a-z0-9_.]`; trimmed + lowercased on registration/login); unique case-insensitively, so casing variants are the same account.
 - **Timestamps:** store and transmit in UTC (`timestamptz` in Postgres; RFC 3339 strings on the wire).
 - **Messages:** `content` ≤ 4000 characters; deletes are tombstones (`deleted_at`), never hard deletes; deleted content is not served to clients.
 - **Friendships:** always stored canonically with `user_a < user_b` and `UNIQUE (user_a, user_b)` so duplicate and reverse requests are impossible.
@@ -198,23 +220,29 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - Use the error envelope `{ "error": { "code": "UPPER_SNAKE_CASE", "message": "..." } }` for every non-2xx REST response.
 - Domain crates return typed domain errors; `server/api` maps them to HTTP status + envelope code. Domain crates must not know HTTP status codes.
 - Do not leak sensitive details (SQL errors, tokens, internal paths) in `message`.
+- Every `/v1/*` response — success and errors — carries `Cache-Control: no-store`; `/healthz` and `/readyz` are left unchanged.
+- Oversized request bodies (> 1 MiB) are rejected with `400 BAD_REQUEST`, not `413 Payload Too Large` (pinned by a test).
+- PATCH handlers ignore unknown JSON fields and apply only allow-listed fields (no mass assignment). For `PATCH /v1/users/me`: omitted fields are unchanged, explicit `null` clears only `avatar_url` and `bio`, and `"display_name": null` behaves as omitted (unchanged).
 - WebSocket frames always use `{ "v": 1, "type": "...", "payload": { ... } }`. Wire types live in `crates/common`; keep [PROTOCOL.md](PROTOCOL.md) in sync when they change.
 
 ### 7.4 Security
 
-- **No secrets in Git.** Never commit `.env`, real credentials, API keys, or registration codes. `.env.example` holds placeholders only.
-- **Passwords:** Argon2id only. Never log passwords, password hashes, access tokens, refresh tokens, or WS tickets.
-- **Refresh tokens:** 32 random bytes; only the SHA-256 hash is stored. Rotate on every use; revoke the whole family on reuse.
-- **Access tokens never in URLs.** WebSocket auth uses single-use 60 s tickets from `POST /v1/auth/ws-ticket`.
-- **Client storage:** refresh tokens go in OS secure storage, never `localStorage`.
-- **CORS:** keep `VIMTO_CORS_ORIGINS` an explicit allowlist; do not enable wildcard origins with credentials.
+- **No secrets in Git.** Never commit `.env`, real credentials, API keys, registration codes, or JWT secrets. `.env.example` holds clearly fake dev placeholders only (`CHANGE_ME_DEV_CODE`, a placeholder JWT secret). `Config`'s `Debug` output redacts secrets; keep it that way.
+- **Passwords:** Argon2id only (default params, on `spawn_blocking`; dummy verification for unknown usernames on login). Never log passwords, password hashes, access tokens, refresh tokens, or WS tickets.
+- **Access tokens:** HS256 JWT signed with `VIMTO_JWT_SECRET` (≥ 32 bytes), default TTL 900 s (1–3600 range enforced at startup), claims `sub`/`iat`/`exp`/`iss="vimto"`/`jti`/`typ="access"`, leeway 0. Kept in client memory only. Already-issued tokens stay valid until expiry even after logout (residual window ≤ access TTL).
+- **Refresh tokens:** 32 random bytes (base64url, no padding); only the SHA-256 hash is stored. TTL default 30 days (1–365 range enforced at startup). Rotate on every use; the replacement inherits `user_agent`; revoke the whole family on reuse and log a `warn!` with `user_id`/`family_id` only. Logout is idempotent, revokes only the caller's presented token (other sessions stay active), and is a no-op for an already-rotated token. Expired/revoked row pruning is deferred (no background workers in Phase 1).
+- **Registration codes:** `VIMTO_REGISTRATION_CODE` is required; compare trimmed + uppercased values in constant time. Never log submitted codes.
+- **Access tokens never in URLs.** From Phase 3, WebSocket auth will use single-use 60 s tickets from `POST /v1/auth/ws-ticket` (not implemented in Phase 1).
+- **Client storage:** refresh tokens go in OS secure storage (desktop: OS keychain via Tauri `keyring` commands), never `localStorage`; the browser-dev fallback keeps them in memory only.
+- **Rate-limit keys:** key by the TCP peer IP (`ConnectInfo<SocketAddr>`), never trust `X-Forwarded-For`; include `Retry-After` on every 429 and expose it via CORS. Login buckets record failures only (checked before authentication); register and refresh consume on every request.
+- **CORS:** keep `VIMTO_CORS_ORIGINS` an explicit allowlist; do not enable wildcard origins with credentials. With `VIMTO_ENV=production` the variable is mandatory (unset/blank fails startup).
 - **Media:** mic/camera acquisition only after explicit user action (Join / accept). Mute and deafen are client-side state only.
-- **Rate limits:** apply to auth, WS ticket issuance, message send, and LiveKit token issuance; keep the limiter behind its trait.
+- **Rate limits:** implemented for register/refresh (every request) and login (failed attempts only) in Phase 1; apply the same trait to WS ticket issuance (Phase 3), message send (Phase 4), and LiveKit token issuance (Phase 6).
 
 ### 7.5 Real-time and state
 
 - WebSocket events are best-effort; REST is the source of truth after reconnect. Never make correctness depend on receiving a WS frame.
-- In-process state (`EventBus`, `PresenceStore`, `TicketStore`, rate limiter) must be accessed through its trait so Redis adapters can be added without rewriting domain logic. The system is single-instance until those adapters exist.
+- In-process state (the `RateLimiter`, and later `EventBus`, `PresenceStore`, `TicketStore`) must be accessed through its trait so Redis adapters can be added without rewriting domain logic. The system is single-instance until those adapters exist.
 
 ### 7.6 Rust and TypeScript style
 
@@ -227,17 +255,20 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - Record significant architecture decisions as ADRs in `docs/adr/` (next number `0009`).
 - Clearly label planned features as planned; do not document unimplemented behavior as if it were live.
 
-## 8. Phase 0 artifact map
+## 8. Repository artifact map (after Phase 1)
 
 | Path | Purpose |
 | --- | --- |
 | `README.md` | Project overview, quickstart, documentation index. |
-| `.env.example` | Phase 0 environment template. |
+| `context.md` | Single-file agent/contributor quick context (owned by the project lead). |
+| `.env.example` | Environment template (Phase 0 + Phase 1 variables). |
 | `Cargo.toml` | Root Cargo workspace (MIT). |
-| `crates/common`, `crates/auth`, `crates/messaging`, `crates/presence`, `crates/communities`, `crates/voice` | Domain crates and shared protocol crate. |
-| `server/api` | Axum 0.8 API binary (package `vimto-api`) exposing `/healthz` and `/readyz`. |
+| `crates/common` | Shared protocol/wire DTOs (`PublicUser`, auth request/response types) and protocol version. |
+| `crates/auth` | Implemented auth domain: validation, Argon2id passwords, HS256 access tokens, refresh-token rotation/family revocation, users/profile services with SQLx queries. |
+| `crates/messaging`, `crates/presence`, `crates/communities`, `crates/voice` | Domain crate placeholders for Phases 2–7. |
+| `server/api` | Axum 0.8 binary + library (`vimto-api`): config, error envelope, rate limiter, auth/user extractors, routes (`/healthz`, `/readyz`, `/v1/auth/*`, `/v1/users/*`), tests (`tests/health.rs`, `tests/auth.rs`). |
 | `infrastructure/docker-compose.yml` | Development Postgres 17 service. |
-| `migrations/` | SQLx migrations (first real migrations arrive in Phase 1). |
-| `apps/desktop` | Tauri 2 + React + TypeScript frontend shell. |
+| `migrations/` | SQLx migrations, embedded and applied at API startup: `20261221000001_create_auth_tables.sql` (`users`, `refresh_tokens`) and `20261221000002_refresh_tokens_expires_at_idx.sql` (index on `refresh_tokens(expires_at)` for a future pruning job). |
+| `apps/desktop` | Tauri 2 + React + TypeScript client: sign-in, invite-code registration, authenticated placeholder with profile editor and sign-out, session restore via refresh token in the OS keychain (Tauri `keyring` commands; service `com.vimto.desktop`, account `vimto-refresh-token`), access token in memory, browser-dev in-memory fallback. |
 | `.github/workflows/ci.yml` | Rust and frontend CI. |
 | `docs/` | Architecture, protocol, development, roadmap, ADRs, and UX/design docs (`docs/design/`, owned by the design track). |

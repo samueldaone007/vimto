@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+vimto-auth = { path = "../../crates/auth" }
+vimto-common = { path = "../../crates/common" }
+vimto-communities = { path = "../../crates/communities" }
 tokio = { workspace = true }
 axum = { workspace = true }
 serde = { workspace = true }
@@ -16,7 +19,10 @@ sqlx = { workspace = true }
 tower-http = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 tower = { workspace = true }
 http-body-util = { workspace = true }
+sha2 = { workspace = true }
+jsonwebtoken = { workspace = true }

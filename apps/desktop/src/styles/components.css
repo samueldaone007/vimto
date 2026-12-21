@@ -1,0 +1,968 @@
+/* Vimto shared components — Cordial Press.
+   Tokens only (tokens.css): no raw hex values, no blurred shadows, no glow,
+   no glass, no gradients except the decorative measure-grid pattern on poster
+   and splash backdrops. Radii: 2 px tags, 4 px stamps/slips, 6 px wells,
+   8 px dialogs, 10 px sheets; full round only for avatars and the seal. */
+
+/* ---------- Signature motifs: Drop, Measure, Seal, Wordmark ---------- */
+
+.drop {
+  display: inline-block;
+  flex: none;
+  width: var(--motif-drop-md);
+  height: var(--motif-drop-md);
+}
+
+/* CordialMeasure — five rounded ticks, heights 6/10/14/10/6, bottom-aligned. */
+.measure {
+  flex: none;
+  display: inline-block;
+  overflow: visible;
+  color: var(--color-measure-idle);
+}
+
+.measure__tick {
+  fill: currentColor;
+}
+
+.measure__tick--active {
+  fill: var(--color-measure-active);
+}
+
+.measure--animated {
+  color: var(--color-measure-active);
+}
+
+.measure--animated .measure__tick {
+  opacity: 0.3;
+  animation: vimto-measure var(--motion-measure);
+}
+
+@keyframes vimto-measure {
+  0%,
+  45%,
+  100% {
+    opacity: 0.3;
+  }
+
+  12%,
+  24% {
+    opacity: 1;
+  }
+}
+
+/* CordialSeal — circular stamp: ink ring, inner rule, Drop at 36%, honey Measure. */
+.seal {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: var(--motif-seal-md);
+  height: var(--motif-seal-md);
+  border: var(--motif-seal-ring-w) solid var(--color-border-ink);
+  border-radius: var(--radius-full);
+  background-color: var(--color-bg-surface-2);
+  box-shadow: var(--shadow-print-4);
+  color: var(--color-drop);
+}
+
+.seal::before {
+  content: '';
+  position: absolute;
+  inset: var(--motif-seal-inset);
+  border: var(--border-width-1) solid var(--color-border-subtle);
+  border-radius: var(--radius-full);
+  pointer-events: none;
+}
+
+.seal--sm {
+  width: var(--motif-seal-sm);
+  height: var(--motif-seal-sm);
+  box-shadow: var(--shadow-print-2);
+}
+
+.seal--md {
+  width: var(--motif-seal-md);
+  height: var(--motif-seal-md);
+  box-shadow: var(--shadow-print-4);
+}
+
+.seal--lg {
+  width: var(--motif-seal-lg);
+  height: var(--motif-seal-lg);
+  box-shadow: var(--shadow-print-5);
+}
+
+.seal__drop {
+  position: relative;
+  width: var(--motif-seal-drop-ratio);
+  height: var(--motif-seal-drop-ratio);
+  color: var(--color-drop);
+}
+
+.seal__measure {
+  position: relative;
+  color: var(--color-measure-active);
+}
+
+.seal__measure .measure__tick {
+  fill: var(--color-measure-active);
+  opacity: 1;
+}
+
+/* Wordmark — Fraunces "Vımto" (dotless ı) with the CordialDrop as its tittle. */
+.wordmark {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--wordmark-size);
+  line-height: 1;
+  letter-spacing: var(--wordmark-tracking);
+  font-variation-settings: 'opsz' 96, 'wght' 620, 'SOFT' 70, 'WONK' 1;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.wordmark--sm {
+  --wordmark-size: 22px;
+}
+
+.wordmark--md {
+  --wordmark-size: 28px;
+}
+
+.wordmark--lg {
+  --wordmark-size: 38px;
+}
+
+.wordmark__i {
+  position: relative;
+  display: inline-block;
+}
+
+.wordmark__tittle {
+  position: absolute;
+  left: 50%;
+  top: 0.01em;
+  transform: translateX(-50%);
+  width: var(--motif-drop-tittle-size);
+  height: var(--motif-drop-tittle-size);
+  color: var(--color-drop);
+}
+
+/* Measure rule — Cordial bar + ink rule (section heads, not a card border). */
+.measure-rule {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.measure-rule__segment {
+  flex: none;
+  width: var(--motif-rule-segment-w);
+  height: var(--border-width-2);
+  border-radius: 1px;
+  background-color: var(--color-brand-indicator);
+}
+
+.measure-rule__line {
+  flex: 1;
+  min-width: 0;
+  height: var(--motif-rule-height);
+  background-color: var(--color-border-ink);
+}
+
+/* ---------- Icon, spinner, press keyframes ---------- */
+
+.icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.spinner {
+  animation: vimto-spin 0.9s linear infinite;
+}
+
+@keyframes vimto-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vimto-settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- Brand lockup (wordmark + optional tagline) ---------- */
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.brand__tagline {
+  font: var(--type-body-md);
+  letter-spacing: var(--type-body-md-tracking);
+  color: var(--color-text-secondary);
+  max-width: var(--auth-copy-max-w);
+}
+
+.brand--hero {
+  align-items: center;
+  text-align: center;
+}
+
+.brand--hero .brand__tagline {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: var(--type-display-sm-tracking);
+  font-variation-settings: 'opsz' 72, 'wght' 600, 'SOFT' 55, 'WONK' 1;
+  color: var(--color-text-primary);
+}
+
+/* ---------- Stamp button ---------- */
+
+.button {
+  --button-rest-shadow: var(--button-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--button-gap);
+  min-height: var(--button-height-md);
+  padding: 0 var(--button-pad-x-md);
+  border: var(--button-border-width) solid transparent;
+  border-radius: var(--button-radius);
+  font: var(--button-font-md);
+  letter-spacing: var(--type-label-md-tracking);
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  background-color: transparent;
+  box-shadow: var(--button-rest-shadow);
+  transition:
+    transform var(--button-transition),
+    box-shadow var(--button-transition),
+    background-color var(--button-transition),
+    border-color var(--button-transition),
+    color var(--button-transition);
+}
+
+.button__label {
+  display: inline-block;
+}
+
+.button--sm {
+  min-height: var(--button-height-sm);
+  padding: 0 var(--button-pad-x-sm);
+  --button-rest-shadow: var(--shadow-print-2);
+}
+
+.button--lg {
+  min-height: var(--button-height-lg);
+  padding: 0 var(--button-pad-x-lg);
+  font: var(--button-font-lg);
+  letter-spacing: 0;
+}
+
+.button--full {
+  width: 100%;
+}
+
+.button--primary {
+  background-color: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+  border-color: var(--button-border);
+}
+
+.button--secondary {
+  background-color: var(--button-secondary-bg);
+  color: var(--button-secondary-fg);
+  border-color: var(--button-secondary-border);
+}
+
+.button--ghost {
+  --button-rest-shadow: var(--shadow-print-0);
+  background-color: var(--button-ghost-bg);
+  color: var(--button-ghost-fg);
+  border-width: var(--button-ghost-border);
+  border-color: transparent;
+}
+
+.button--danger-outline {
+  --button-rest-shadow: var(--button-danger-shadow);
+  background-color: var(--button-danger-outline-bg);
+  color: var(--button-danger-outline-fg);
+  border-color: var(--button-danger-outline-border);
+}
+
+.button--danger {
+  background-color: var(--button-danger-bg);
+  color: var(--button-danger-fg);
+  border-color: var(--button-border);
+}
+
+/* Hover lift only on hover-capable fine pointers. */
+@media (hover: hover) and (pointer: fine) {
+  .button:not(:disabled):not([aria-disabled='true']):hover {
+    transform: var(--button-press-lift);
+    box-shadow: var(--button-shadow-hover);
+  }
+
+  .button--primary:not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--button-primary-bg-hover);
+  }
+
+  .button--secondary:not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--button-secondary-bg-hover);
+  }
+
+  .button--ghost:not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--button-ghost-bg-hover);
+    transform: none;
+    box-shadow: var(--shadow-print-0);
+    text-decoration: underline;
+    text-decoration-thickness: var(--border-width-ink);
+    text-underline-offset: 3px;
+  }
+
+  .button--danger-outline:not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--button-danger-outline-bg-hover);
+  }
+
+  .button--danger:not(:disabled):not([aria-disabled='true']):hover {
+    background-color: var(--button-danger-bg-hover);
+  }
+}
+
+/* Press: 90 ms down + shadow collapse (also fires on touch). */
+.button:not(:disabled):not([aria-disabled='true']):active {
+  transform: var(--button-press-down);
+  box-shadow: var(--button-shadow-active);
+}
+
+.button--primary:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--button-primary-bg-active);
+}
+
+.button--secondary:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--button-secondary-bg-active);
+}
+
+.button--ghost:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--button-ghost-bg-active);
+  transform: none;
+  box-shadow: var(--shadow-print-0);
+}
+
+.button--danger-outline:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--button-danger-outline-bg-hover);
+}
+
+.button--danger:not(:disabled):not([aria-disabled='true']):active {
+  background-color: var(--button-danger-bg-active);
+}
+
+/* Loading keeps the variant fill + label, settles the shadow, blocks activation. */
+.button--loading {
+  box-shadow: var(--shadow-print-2);
+  cursor: progress;
+}
+
+.button--loading.button--ghost {
+  box-shadow: var(--shadow-print-0);
+}
+
+/* Explicit disabled state: neutral fill, faint boundary, no shadow. */
+.button:disabled {
+  background-color: var(--button-disabled-bg);
+  color: var(--button-disabled-fg);
+  border-color: var(--button-disabled-border);
+  box-shadow: var(--button-disabled-shadow);
+  transform: none;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+/* Quiet text action (view switches, Retry in colophon). */
+.link-button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--color-text-brand);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled) {
+  text-decoration-thickness: 2px;
+}
+
+.link-button:disabled {
+  color: var(--color-text-disabled);
+  text-decoration: none;
+  cursor: not-allowed;
+}
+
+/* ---------- Alert: stamp-like notice / status band ---------- */
+
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  border: var(--border-width-ink) solid transparent;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-print-1);
+  font: var(--type-body-md);
+  letter-spacing: var(--type-body-md-tracking);
+}
+
+.alert--band {
+  border-radius: var(--radius-sm);
+}
+
+.alert__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 22px;
+}
+
+.alert__body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.alert--danger {
+  background-color: var(--color-danger-bg-subtle);
+  border-color: var(--color-danger-fg);
+  color: var(--color-danger-fg);
+}
+
+.alert--band.alert--danger {
+  background-color: var(--status-band-danger-bg);
+}
+
+.alert--warning {
+  background-color: var(--color-warning-bg-subtle);
+  border-color: var(--color-warning-fg);
+  color: var(--color-warning-fg);
+}
+
+.alert--success {
+  background-color: var(--color-success-bg-subtle);
+  border-color: var(--color-success-fg);
+  color: var(--color-success-fg);
+}
+
+.alert--band.alert--success {
+  background-color: var(--status-band-success-bg);
+}
+
+.alert--info {
+  background-color: var(--color-info-bg-subtle);
+  border-color: var(--color-info-fg);
+  color: var(--color-info-fg);
+}
+
+/* ---------- Fields: numbered labels, ruled inputs, code stamp box, textarea slip ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--field-rule-gap);
+  min-width: 0;
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.field-followup {
+  font: var(--type-body-sm);
+  letter-spacing: var(--type-body-sm-tracking);
+  color: var(--color-text-secondary);
+}
+
+.field__label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.field__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  font: var(--type-label-md);
+  letter-spacing: var(--type-label-md-tracking);
+  color: var(--color-text-primary);
+}
+
+.field__index {
+  flex: none;
+  font: var(--field-label-row-index);
+  letter-spacing: var(--type-overline-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+.field__required {
+  font: var(--type-caption);
+  font-weight: 400;
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--color-text-muted);
+}
+
+.field__counter {
+  flex: none;
+  font: var(--type-mono-sm);
+  letter-spacing: var(--type-mono-sm-tracking);
+  font-variant-numeric: tabular-nums;
+  color: var(--field-helper-fg);
+  white-space: nowrap;
+}
+
+.field__control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.field__input {
+  width: 100%;
+  min-width: 0;
+  color: var(--field-fg);
+  font: var(--field-font);
+  letter-spacing: 0;
+}
+
+.field__input::placeholder,
+.field__textarea::placeholder {
+  color: var(--field-placeholder);
+  opacity: 1;
+}
+
+.field__input:disabled,
+.field__textarea:disabled {
+  background-color: var(--field-bg-disabled);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+/* Ruled single-line field: text sits on the slip surface above a 1.5 px ink rule. */
+.field__input--ruled {
+  min-height: var(--field-height-md);
+  padding: 8px 0 10px;
+  border: 0;
+  border-bottom: var(--field-rule-width) solid var(--field-border);
+  border-radius: 0;
+  background-color: var(--field-bg);
+  transition:
+    border-color var(--duration-press) var(--easing-press),
+    background-color var(--duration-press) var(--easing-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .field__input--ruled:hover:not(:disabled):not(:focus) {
+    border-bottom-width: var(--field-rule-width-focus);
+    border-bottom-color: var(--field-border-hover);
+    padding-bottom: 9.5px;
+  }
+}
+
+.field__input--ruled:focus {
+  border-bottom-width: var(--field-rule-width-focus);
+  border-bottom-color: var(--field-border-focus);
+  padding-bottom: 9.5px;
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.field--error .field__input--ruled,
+.field__input--ruled[aria-invalid='true'] {
+  border-bottom-width: var(--field-rule-width-focus);
+  border-bottom-color: var(--field-border-error);
+  padding-bottom: 9.5px;
+}
+
+.field__input--ruled:disabled {
+  border-bottom-color: var(--color-border-subtle);
+}
+
+/* Boxed single-line field (future forms). */
+.field__input--boxed {
+  min-height: var(--field-height-md);
+  padding: var(--field-pad-y) var(--field-pad-x);
+  background-color: var(--field-bg-boxed);
+  border: var(--border-width-ink) solid var(--field-border);
+  border-radius: var(--field-radius);
+}
+
+.field__input--boxed:hover:not(:disabled):not(:focus) {
+  border-color: var(--field-border-hover);
+}
+
+.field__input--boxed:focus {
+  border-color: var(--field-border-focus);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.field--error .field__input--boxed,
+.field__input--boxed[aria-invalid='true'] {
+  border-color: var(--field-border-error);
+}
+
+/* Registration-code stamp box: sunken fill, 1.5 px ink outline, 2 px hard shadow, Drop prefix. */
+.field__control--code {
+  gap: var(--space-2);
+  min-height: var(--field-height-md);
+  padding: 0 var(--field-pad-x);
+  background-color: var(--field-code-bg);
+  border: var(--border-width-ink) solid var(--field-code-border);
+  border-radius: var(--field-code-radius);
+  box-shadow: var(--field-code-shadow);
+  transition: border-color var(--duration-press) var(--easing-press);
+}
+
+.field--error .field__control--code {
+  border-color: var(--field-border-error);
+  box-shadow: 0 0 0 0.5px var(--field-border-error), var(--field-code-shadow);
+}
+
+.field__control--code:focus-within {
+  border-color: var(--field-border-focus);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.field__code-prefix {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  color: var(--field-code-prefix);
+}
+
+.field__code-prefix .drop {
+  width: var(--motif-drop-md);
+  height: var(--motif-drop-md);
+}
+
+.field__input--code {
+  flex: 1;
+  min-height: 38px;
+  padding: 8px 0;
+  border: 0;
+  background-color: transparent;
+  font: var(--type-mono-md);
+  letter-spacing: var(--type-mono-md-tracking);
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.field__input--code:focus,
+.field__input--code:focus-visible {
+  outline: none;
+}
+
+.field__input--code::placeholder {
+  /* Example text keeps its natural case ("e.g. REG-7K2Q-9XPD"); typed values display uppercase. */
+  text-transform: none;
+}
+
+.field__input--code:disabled {
+  background-color: transparent;
+}
+
+/* Boxed textarea slip (Bio). */
+.field__textarea {
+  display: block;
+  min-height: calc(var(--space-20) + var(--space-4));
+  padding: var(--space-3);
+  background-color: var(--field-bg-boxed);
+  color: var(--field-fg);
+  border: var(--border-width-ink) solid var(--field-border);
+  border-radius: var(--field-radius);
+  font: var(--field-font);
+  line-height: 22px;
+  letter-spacing: 0;
+  resize: vertical;
+  transition: border-color var(--duration-press) var(--easing-press);
+}
+
+.field__textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--field-border-hover);
+}
+
+.field__textarea:focus {
+  border-color: var(--field-border-focus);
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.field--error .field__textarea,
+.field__textarea[aria-invalid='true'] {
+  border-color: var(--field-border-error);
+  box-shadow: inset 0 0 0 1px var(--field-border-error);
+}
+
+/* Password reveal: quiet icon control inside the ruled field's trailing edge. */
+.field__control--trailing .field__input {
+  padding-right: calc(var(--icon-btn-size-md) + var(--space-2));
+}
+
+.field__reveal {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--icon-btn-size-md);
+  height: var(--icon-btn-size-md);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--icon-btn-radius);
+  background-color: transparent;
+  color: var(--icon-btn-fg);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--easing-standard),
+    color var(--duration-fast) var(--easing-standard);
+}
+
+.field__reveal:hover:not(:disabled) {
+  background-color: var(--icon-btn-bg-hover);
+  color: var(--icon-btn-fg-active);
+}
+
+.field__reveal:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.field__meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.field__helper {
+  font: var(--type-caption);
+  letter-spacing: var(--type-caption-tracking);
+  color: var(--field-helper-fg);
+  max-width: 60ch;
+}
+
+.field__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  font: var(--type-body-sm);
+  letter-spacing: var(--type-body-sm-tracking);
+  color: var(--field-error-fg);
+  max-width: 60ch;
+}
+
+.field__error .icon {
+  margin-top: 2px;
+}
+
+/* ---------- Avatar & stamp badge ---------- */
+
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  overflow: hidden;
+  width: var(--avatar-size-md);
+  height: var(--avatar-size-md);
+  border: var(--avatar-border);
+  border-radius: var(--avatar-radius);
+  background-color: var(--avatar-bg);
+  color: var(--color-text-on-status);
+  font: var(--type-label-md);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.avatar--stamp {
+  box-shadow: var(--avatar-shadow);
+}
+
+.avatar--sm {
+  width: 36px;
+  height: 36px;
+}
+
+.avatar--lg {
+  width: var(--avatar-size-lg);
+  height: var(--avatar-size-lg);
+  font: var(--type-heading-md);
+  font-weight: 600;
+}
+
+.avatar__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--badge-height-sm);
+  padding: 1px var(--space-2);
+  border: var(--badge-border);
+  border-radius: var(--badge-radius);
+  background-color: var(--badge-bg-neutral);
+  color: var(--badge-fg-neutral);
+  box-shadow: var(--badge-shadow);
+  font: var(--badge-font);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------- Touch pointers: >= 44 px targets, 16 px field text ---------- */
+
+@media (pointer: coarse) {
+  .button,
+  .button--sm {
+    min-height: var(--layout-touch-min);
+  }
+
+  .button--lg {
+    min-height: var(--button-height-lg);
+  }
+
+  .field__input--ruled {
+    min-height: var(--field-height-touch);
+    padding-top: 10px;
+    padding-bottom: 12px;
+    font: var(--type-body-lg);
+    letter-spacing: 0;
+  }
+
+  .field__input--ruled:focus,
+  .field--error .field__input--ruled,
+  .field__input--ruled[aria-invalid='true'] {
+    padding-bottom: 11.5px;
+  }
+
+  .field__input--boxed {
+    min-height: var(--field-height-touch);
+    font: var(--type-body-lg);
+    letter-spacing: 0;
+  }
+
+  .field__control--code {
+    min-height: var(--field-height-touch);
+  }
+
+  .field__input--code {
+    min-height: 44px;
+    font: 400 16px/24px var(--font-mono);
+  }
+
+  .field__textarea {
+    line-height: 24px;
+    font: var(--type-body-lg);
+  }
+
+  .field__control--trailing .field__input {
+    padding-right: calc(var(--layout-touch-min) + var(--space-2));
+  }
+
+  .field__reveal {
+    width: var(--layout-touch-min);
+    height: var(--layout-touch-min);
+  }
+}
+
+/* ---------- Reduced motion: no press transforms, static Measure ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .button:not(:disabled):hover,
+  .button:not(:disabled):active {
+    transform: none;
+    box-shadow: var(--button-rest-shadow);
+  }
+
+  .button--loading {
+    box-shadow: var(--button-rest-shadow);
+  }
+
+  .measure--animated .measure__tick {
+    animation: none;
+    opacity: 0.3;
+  }
+
+  .measure--animated .measure__tick:nth-child(2),
+  .measure--animated .measure__tick:nth-child(3),
+  .measure--animated .measure__tick:nth-child(4) {
+    opacity: 1;
+  }
+
+  .field__input--ruled:hover:not(:disabled):not(:focus) {
+    border-bottom-width: var(--field-rule-width);
+    padding-bottom: 10px;
+  }
+}
+
+/* ---------- Forced colors: hard print shadows disappear, ink outlines remain ---------- */
+
+@media (forced-colors: active) {
+  .button,
+  .badge,
+  .alert,
+  .avatar,
+  .seal,
+  .leaf,
+  .auth-slip {
+    box-shadow: none !important;
+  }
+}

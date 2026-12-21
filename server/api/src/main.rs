@@ -1,12 +1,13 @@
 //! `vimto-api` binary entry point.
 
+use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
-use vimto_api::{AppState, build_app, config::Config};
+use vimto_api::{AppState, build_app, config::Config, run_migrations};
 
 /// Default log filter used when `RUST_LOG` is unset (or invalid).
 const DEFAULT_LOG_FILTER: &str = "vimto_api=info,tower_http=info";
@@ -18,6 +19,7 @@ async fn main() -> ExitCode {
     // Load `.env` if present; missing files and malformed lines are ignored.
     dotenvy::dotenv().ok();
 
+    // 1. Validate configuration first so misconfiguration fails fast.
     let config = match Config::from_env() {
         Ok(config) => config,
         Err(error) => {
@@ -28,6 +30,7 @@ async fn main() -> ExitCode {
 
     init_tracing();
 
+    // 2. Connect to PostgreSQL.
     let pool = match PgPoolOptions::new()
         .max_connections(DB_MAX_CONNECTIONS)
         .acquire_timeout(DB_ACQUIRE_TIMEOUT)
@@ -42,8 +45,21 @@ async fn main() -> ExitCode {
         }
     };
 
-    let app = build_app(AppState { pool }, &config);
+    // 3. Apply embedded forward-only migrations; abort startup on failure.
+    match run_migrations(&pool).await {
+        Ok(()) => tracing::info!("database migrations applied"),
+        Err(error) => {
+            tracing::error!(%error, "failed to apply database migrations");
+            eprintln!("vimto-api: failed to apply database migrations: {error}");
+            return ExitCode::FAILURE;
+        }
+    }
 
+    // 4. Build shared state and router.
+    let state = AppState::new(pool, &config);
+    let app = build_app(state, &config);
+
+    // 5. Bind the listener.
     let addr = config.socket_addr();
     let listener = match TcpListener::bind(addr).await {
         Ok(listener) => listener,
@@ -61,9 +77,13 @@ async fn main() -> ExitCode {
         "vimto-api listening"
     );
 
-    match axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
+    // 6. Serve with peer addresses available via `ConnectInfo<SocketAddr>`.
+    match axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
     {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

@@ -9,7 +9,7 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 | Phase | Name | Status | Primary outcome |
 | --- | --- | --- | --- |
 | 0 | Foundations | ✅ Complete | Repository, modular-monolith workspace, API skeleton, dev Postgres, frontend shell, CI, docs/ADRs. |
-| 1 | Auth & users | 🔜 Planned | Invite-code registration, Argon2id logins, rotating refresh tokens, profiles and `/users/me`, auth rate limits. |
+| 1 | Auth & users | ✅ Complete | Invite-code registration, Argon2id logins, HS256 access JWT + rotating refresh tokens, profiles and `/users/me`, auth rate limits, desktop auth UI. |
 | 2 | Communities & channels | 🔜 Planned | Community and channel CRUD, roles, rotatable invite codes, permission tests. |
 | 3 | Real-time core | 🔜 Planned | WebSocket gateway with tickets, in-process event bus, presence, `ready` snapshot. |
 | 4 | Messaging | 🔜 Planned | Send/list/edit/tombstone-delete messages, cursor pagination, read state, typing indicator. |
@@ -43,22 +43,31 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 
 ---
 
-## Phase 1 — Auth & users 🔜 Planned
+## Phase 1 — Auth & users ✅ Complete
 
-**Scope:** invite-code-only registration using the server-side `VIMTO_REGISTRATION_CODE` (added to `.env.example` as a placeholder in this phase), Argon2id password hashing, short-lived access JWT + opaque rotating refresh tokens with family revocation, `POST /v1/auth/ws-ticket` may land with Phase 3, `/v1/users/me` (GET/PATCH) and `/v1/users/{id}`, case-insensitive `citext` usernames, initial SQLx migrations (`users`, `refresh_tokens`), auth rate limits.
+**Delivered**
+
+- `crates/auth` implemented: validation, Argon2id password hashing (`argon2` 0.5.3, default params, on `spawn_blocking`, dummy verification for unknown usernames), HS256 access JWTs (`jsonwebtoken` 9.3.1; claims `sub`, `iat`, `exp`, `iss="vimto"`, `jti`, `typ="access"`; leeway 0; default TTL 900 s, range 1–3600), opaque 32-byte base64url refresh tokens stored as SHA-256 (TTL default 30 days, range 1–365), rotation via `replaced_by` with full `family_id` revocation on reuse (reuse logs `warn!` with `user_id`/`family_id` only), profile updates. SQLx runtime queries (`query`/`query_as`), not macros.
+- Migrations embedded via `sqlx::migrate!("../../migrations")` and applied automatically at API startup (failure exits nonzero): `20261221000001_create_auth_tables.sql` (`citext` extension, `users`, `refresh_tokens` with indexes on `user_id`/`family_id`) and `20261221000002_refresh_tokens_expires_at_idx.sql` (index on `refresh_tokens(expires_at)` for a future pruning job; pruning itself is deferred — no background workers in Phase 1).
+- Endpoints: `POST /v1/auth/register` (`201 {user}`, `403 FORBIDDEN` invalid registration code, `409 CONFLICT` username taken), `POST /v1/auth/login`, `POST /v1/auth/refresh` (both return the token bundle including `user`; rotation copies `user_agent` to the replacement), `POST /v1/auth/logout` (`204`, idempotent, revokes only the caller's presented token — other login sessions stay active, and an already-rotated token is a no-op), `GET/PATCH /v1/users/me` (optional fields; explicit `null` clears only `avatar_url`/`bio`; `"display_name": null` behaves as omitted; unknown fields ignored), `GET /v1/users/{id}` (unknown id `404`, malformed UUID `400`). All `/v1/*` responses carry `Cache-Control: no-store`. Oversized bodies return `400 BAD_REQUEST` (pinned by a test). Login inputs over 32-byte username / 128-char password get the generic `401` before DB/Argon2 work.
+- Config: `VIMTO_REGISTRATION_CODE` (required; trimmed + uppercased, constant-time compare), `VIMTO_JWT_SECRET` (required, ≥ 32 bytes), `VIMTO_ACCESS_TOKEN_TTL_SECS` (default 900, 1–3600), `VIMTO_REFRESH_TOKEN_TTL_DAYS` (default 30, 1–365), `VIMTO_CORS_ORIGINS` (dev default; mandatory when `VIMTO_ENV=production`). Fail-fast startup; `Config` `Debug` redacts secrets. `.env.example` updated with fake dev placeholders and comments.
+- In-process sliding-window rate limiter behind a `RateLimiter` trait (`check`/`consume`/`record`), keyed from `ConnectInfo<SocketAddr>` (no `X-Forwarded-For` trust): register 5/hour/IP and refresh 60/5 min/IP consume on every request; login checks 10/5 min/IP + 5/5 min/normalized username before authentication and records **only failed logins** — successful logins don't consume slots, but an exhausted bucket still blocks correct credentials. `Retry-After` = seconds until the oldest recorded failure leaves the window, exposed via CORS. Limits are configurable on `Config` for tests.
+- Frontend (`apps/desktop`): sign-in and invite-code registration ("Sign in" / "Create account"; registration code input auto-uppercases), automatic sign-in after registration (fallback: Sign in with username prefilled and a banner), authenticated Phase 1 placeholder with profile editor and Sign out, session restore via refresh token stored in the OS keychain through Tauri `keyring` commands (`com.vimto.desktop` / `vimto-refresh-token`), access token in memory, in-memory fallback for browser dev.
+- Tests: 78 passing — 25 `vimto-api` unit, 24 auth integration, 5 health integration, 20 `vimto-auth` unit, 4 `vimto-common` unit.
+- **Deferred:** `POST /v1/auth/ws-ticket` moved to Phase 3 (no WS tickets exist yet). Deferred hardening (Phase 8/later): trusted-proxy client-IP handling + IPv6 `/64` rate-limit keying behind Caddy, refresh-token pruning job, post-logout access-token residual window (≤ access TTL). Not in scope for v1: password reset, email, account lockout.
 
 **Acceptance criteria**
 
-- [ ] Register → login → refresh → old refresh token is rejected → logout revokes the session.
-- [ ] Duplicate username (including different casing) is rejected.
-- [ ] Login is rate-limited.
-- [ ] No plaintext tokens (refresh tokens, WS tickets) are stored in the database — only hashes.
+- [x] Register → login → refresh → old refresh token is rejected → logout revokes the session. (Covered by the auth integration tests. Registration returns only the user; the desktop client signs in automatically via login, falling back to a prefilled Sign in form with a banner if that fails.)
+- [x] Duplicate username (including different casing) is rejected — username trimmed/lowercased into `citext`, `409 CONFLICT` "Username is already taken".
+- [x] Login is rate-limited — failed logins are counted per IP and per normalized username (successful logins don't consume slots, and an exhausted bucket still blocks); attempts over the limit return `429 TOO_MANY_REQUESTS` with `Retry-After`.
+- [x] No plaintext tokens are stored in the database — refresh tokens are stored only as SHA-256 hashes (`token_hash bytea UNIQUE`); access tokens are stateless JWTs. (WS tickets are deferred to Phase 3 and will be in-memory only.)
 
 ---
 
 ## Phase 2 — Communities & channels 🔜 Planned
 
-**Scope:** community CRUD, unique rotatable invite codes and join-by-code, membership and roles (`owner`/`admin`/`member`), text and voice channel CRUD, role-based authorization, permission test suite.
+**Scope:** community CRUD, unique rotatable community invite codes and join-by-code, membership and roles (`owner`/`admin`/`member`), text and voice channel CRUD, role-based authorization, permission test suite. (Community invite codes are separate from the Phase 1 platform registration code.)
 
 **Acceptance criteria**
 
@@ -71,7 +80,7 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 
 ## Phase 3 — Real-time core 🔜 Planned
 
-**Scope:** WebSocket gateway (`GET /v1/ws?ticket=...`) with single-use 60 s tickets from `POST /v1/auth/ws-ticket`, `EventBus`, `PresenceStore`, `TicketStore` behind traits (in-process implementations), `ready` snapshot, presence updates, protocol types finalized in `crates/common`, serverside permission filtering of fan-out.
+**Scope:** WebSocket gateway (`GET /v1/ws?ticket=...`) with single-use 60 s tickets from `POST /v1/auth/ws-ticket` (the ticket endpoint was deferred from Phase 1 to this phase; rate-limited), `EventBus`, `PresenceStore`, `TicketStore` behind traits (in-process implementations), `ready` snapshot, presence updates, protocol types finalized in `crates/common`, server-side permission filtering of fan-out.
 
 **Acceptance criteria**
 
@@ -169,6 +178,7 @@ Items intentionally deferred, in rough priority order:
 - Push notifications
 - Horizontal scaling (multiple API replicas)
 - Linux desktop client
+- Password reset / email delivery / account lockout (no email addresses are collected)
 
 ## Status reporting
 

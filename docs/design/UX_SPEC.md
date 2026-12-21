@@ -1,11 +1,11 @@
 # Vimto UX Specification
 
-**Status:** Phase 0 design baseline — visual identity revised to **Cordial Ink**  
+**Status:** Phase 0 design baseline — visual identity revised to **Cordial Press** (signature story + motif specs in `BRAND.md`)  
 **Product:** Vimto — "Private communication, without the bloat."  
 **Clients in scope:** Windows PC (Tauri 2 desktop) and Android phone (Tauri 2 mobile), sharing one React + TypeScript UI.  
-**Companion documents:** `docs/design/DESIGN_TOKENS.md` (visual direction, anti-slop guardrails, tokens), `docs/design/COMPONENTS.md`, `docs/design/WIREFRAMES.md`.
+**Companion documents:** `docs/design/BRAND.md` (Cordial Press concept, Drop/Measure/Seal motif geometry, research and voice), `docs/design/DESIGN_TOKENS.md` (visual direction, anti-slop guardrails, tokens), `docs/design/COMPONENTS.md`, `docs/design/WIREFRAMES.md`.
 
-This document defines behavior, structure, copy, and accessibility. Visual values and the "Cordial Ink" direction live in `DESIGN_TOKENS.md` (§0 guardrails, palette, type, motion); component APIs and states live in `COMPONENTS.md`; ASCII layouts live in `WIREFRAMES.md`. Flows, information architecture, layouts, and microcopy below are unchanged by the visual revision.
+This document defines behavior, structure, copy, and accessibility. Visual values and the "Cordial Press" direction live in `BRAND.md` and `DESIGN_TOKENS.md` (§0 guardrails, palette, type, motion); component APIs and states live in `COMPONENTS.md`; ASCII layouts live in `WIREFRAMES.md`. Flows, information architecture, layouts, and microcopy below are unchanged by the visual revision; Phase 1 behavior shipped in `apps/desktop` is marked where relevant, with the Cordial Press visual restyle as the frontend target.
 
 ---
 
@@ -20,19 +20,49 @@ This document defines behavior, structure, copy, and accessibility. Visual value
 | **One voice, one vocabulary** | Buttons, dialogs, and empty states use the same words everywhere. | See the terminology table in §6.2. "Community" is the user-facing word for a server. Voice channels are joined and disconnected; calls are accepted and ended. |
 | **Accessible by construction (WCAG 2.2 AA)** | Accessibility is part of each component and flow, not a later audit. | Visible focus, 44 px touch targets on Android, 4.5:1 text contrast, never color alone for status, reduced-motion support, and keyboard-complete desktop flows. |
 | **Honest about state** | The interface never pretends something succeeded or is live when it is not. | Loading, sending, reconnecting, offline, and denied-permission states have explicit copy. Tombstones replace deleted messages rather than silently removing them. |
-| **Crafted, not templated** | The visual language should feel authored for a small private space, not assembled from a generic app template. | Warm ink and oat-paper neutrals, one deep cordial-red accent, quiet platform-native UI type, and display character reserved for the wordmark and page-level empty states. No synthetic gradient accents, glow, glass blur, emoji icons, or pill-shaped-everything. Destructive actions read differently from primary actions by treatment, icon, and verb — never by color alone. See `DESIGN_TOKENS.md` §0. |
+| **Pressed, not templated** | The UI should look like a small private press made it for this group — recognisable before you read the name. | **Cordial Press**: one recurring Cordial Drop (the tittle in the "i", unread mark, seal, app icon), physical stamp controls (1.5 px ink outline + hard offset print shadow + 90 ms press), numbered ledger indices, ruled paper slips and poster-style auth — warm ink/oat neutrals with one carmine Cordial red. Standard controls stay conventional; no cool synthetic gradients, glow, glass blur, emoji icons, pill-everything or random decoration. Destructive and primary actions differ by treatment, icon and verb as well as colour. See `BRAND.md` and `DESIGN_TOKENS.md` §0. |
 
-### 1.1 Brand and visual direction (Cordial Ink)
+### 1.1 Brand and signature direction — Cordial Press
 
-Vimto's private, low-noise product character is expressed visually as **Cordial Ink**: warm charcoal/ink surfaces (`#171411` canvas, `#1D1915` surface-1) and unbleached oat-paper light surfaces (`#F4EEE3` / `#FFFDF8`), with a single deep ruby-carmine **Cordial red** accent (`#B02042` dark, `#941634` light) used for primary actions, active navigation, links, and focus. Honey amber is functional (warning and in-voice presence); green is functional (success and online presence); teal is functional (info and in-call presence); vermilion is functional (danger/destructive).
+**Concept:** *Cordial Press — a private cellar, set in ink; one drop, pressed by hand.* Vimto is a cordial (a concentrate shared with friends), and the UI is a small hand-set press for that private cellar: printed slips and posters, numbered ledger entries, stamped buttons, ruled fields, and one recurring **Cordial Drop**. Press means the fruit press, the printing press, and the thumb press on a button. Full story, motif SVG paths, voice notes and research references are in **`BRAND.md`**.
 
-- **Dark is primary.** Chat is an evening, long-session surface; dark surfaces are warm layered charcoals, never pure or cool black. Light is mapped completely for a later option.
-- **Accent discipline.** Cordial red fills only the primary action per region and selected/active markers. Destructive entry points are tonal vermilion buttons (soft vermilion surface, vermilion text/icon, 1 px border) with a destructive icon and explicit verb; solid vermilion is reserved for the final commitment (Delete/Kick/Rotate confirm, End call while active). Errors use vermilion text + icon + message, never Cordial tokens.
-- **Quiet UI, character at the edges.** UI text uses Segoe UI Variable on Windows and Roboto on Android. A single bundled open-source variable serif, **Fraunces** (SIL OFL 1.1), appears only in the wordmark, auth brand moment, app icon letterform, and page-level empty-state titles.
-- **Restraint over effect.** Small-to-moderate radii (6 px controls, 8 px cards/tiles, 12 px overlays; pills only for avatars/presence dots/count badges), hairline separators, opacity-free text colors, small shadow scale used only for floating layers, and fast functional motion (90–240 ms) that honors reduced motion.
-- **Accessibility stays foundational.** Grayscale hierarchy first, measured contrast in both themes, visible 2 px focus rings, ≥ 44 px touch targets on Android, ≥ 16 px message/input text on Android, icon + label + color for every status, and no reliance on hue to distinguish brand from destructive actions.
+**The five signature moves**
 
-The complete token tables, measured contrast pairs, typography/licensing notes, and do/don't guardrails are in `DESIGN_TOKENS.md`.
+1. **The drop is the tittle.** The wordmark reads `Vımto` in Fraunces with a solid **CordialDrop** tittle over the dotless `ı`. The same Drop is the unread/new marker, the registration-code prefix, the centre of the **CordialSeal** in Splash and empty states, and the app-icon glyph. One shape, one family of meanings — never a presence dot, bullet or error mark.
+2. **Every action is a stamp.** Buttons are rectangular (4 px radius) with a 1.5 px ink outline and a hard offset print shadow (3 px 3 px 0, zero blur). Hover lifts −1 px / shadow 4 px (fine pointers only); press moves +2 px and collapses the shadow in 90 ms. Focus remains a separate 2 px, 2 px-offset high-contrast ring. Disabled stamps lose shadow/outline.
+3. **The interface is numbered like a ledger.** Azeret Mono indices orient real sequences: community plates `01`, channels `01 # general` / `02 ~ lounge`, sequential form fields `01 — Username` / `02 — Password`, and the placeholder rows `01 Communities / 02 Messaging / 03 Voice`. Indices that duplicate adjacent labels are `aria-hidden`.
+4. **Ledger messages, not bubble chat.** Messages are margin-and-body rows on a clean surface: mono timestamp in the left margin (desktop), monogram avatar + author + stamp role badge on a group's first line, plain 16 px body text aligned to one column, a ruled date divider, a Drop-led `NEW` rule, and a struck-row tombstone. Hover/focus (desktop) or long-press/More (Android) actions are stamp buttons. The composer is an index-card slip (`TO: #general`, mono counter, rectangular Send stamp).
+5. **Auth and empty moments are printed matter.** Desktop auth is a two-leaf paste-up: a ruled **poster** (huge stacked Fraunces tagline, oversized Drop watermark, measure-grid and folio) and an overlapping **invitation slip** (numbered overline, Drop seal, numbered ruled fields, a Drop-stamped monospace registration-code box, stamp primary button). Splash is a seal + wordmark + Measure loader. Empty states use the seal and a one-word folio before the Fraunces heading.
+
+**Palette & material:** cordial red (`#B02042` dark / `#941634` light), Cordial Drop (`#EE9EAE` dark / `#941634` light), warm ink/oat paper and one functional honey for warning/in-voice/the Measure; teal = in-call/info, green = online/success, vermilion = destructive/error only. Dark-first; light is the morning proof. Paper-grain is forbidden; only a deterministic CSS **measure grid** (32 px rules + one vertical Cordial margin) on poster/backdrop surfaces. No blur shadows, glass, glow, gradients, emoji icons or rotated stickers.
+
+**Type:** UI reading text and every message/form/button stay in Segoe UI Variable (Windows) / Roboto (Android) at 14 px minimum (messages 16/24). **Fraunces** (bundled OFL 1.1, 118 KB) sets the wordmark, auth poster, community/channel mastheads, `You're in` and page empty-state headings. **Azeret Mono** (one new bundled OFL 1.1 variable font, 25.6 KB Latin WOFF2) sets overlines, indices, margin timestamps, counts, invite codes and hints — never paragraphs or message bodies.
+
+**Motif placement map (what appears where)**
+
+| Surface | Drop | Measure (5 ticks) | Seal / folio | Numbering (Azeret Mono) |
+|---|---|---|---|---|
+| Splash / restore | Seal centre + wordmark tittle | Loader (replaces spinner) | Seal md + footer folio | `RESTORING YOUR SESSION` |
+| Auth poster / masthead | Wordmark tittle + watermark | Poster footer end mark (optional) | Watermark; folio `PRIVATE CORDIAL · SMALL CIRCLE · EST. 2026` | `INVITATION No. 01` overline |
+| Invitation slip | Tittle; slip overline lead; code-box prefix | Optional footer micro mark | Small overline stamp `RETURNING MEMBER` / `NEW MEMBER` | Field indices `01`–`04`; switch line plain |
+| Authenticated shell masthead | Wordmark tittle; avatar monogram fill | — | — | `@username` mono, server line, colophon |
+| `You're in` leaf | Watermark top-right (decorative) | — | Optional seal-md stamp | Row indices `01/02/03`; `COMING LATER` stamp badges |
+| Profile slip | Monogram avatar fill; success band without Drop | — | — | `PROFILE · 01`, bio `n / 280`, field indices optional |
+| Community rail / sidebar (future) | Unread Drop on community plate/channel row | — | — | Plate `01`, channel `01 # general` |
+| Messages (future) | `NEW` rule lead; typing drops | Typing = 3 drops, not Measure | — | Margin timestamps `10:02`, date `21 DEC 2026`, edited marker |
+| Voice / calls (future) | — (never honey/recolor Drop) | Speaking meter in tiles/ON AIR strip; active ticks honey | — | `ON AIR`, participant count, call timer |
+| Empty states | Seal centre Drop | Seal ticks on md/lg | `CordialSeal` + folio `PLATE 01` | Folio is mono overline; no fake counts |
+
+The authoritative values, font/icon specs, contrast pairs and component tokens are in `DESIGN_TOKENS.md`; the brand rationale, motif SVG geometry and research notes are in `BRAND.md`. Flows, naming and normative copy in this document are unchanged by the signature system.
+
+### 1.2 Implementation status — Phase 1 baseline (shipped)
+
+`apps/desktop` implements the Phase 1 auth slice and an authenticated placeholder shell (behavior below). **Cordial Press** is the signature visual system the frontend is to apply to those Phase 1 screens and icons; the rest of this document describes target behavior for later phases.
+
+- **Auth screens (A1–A3) — behavior shipped, Cordial Press restyle target:** Splash/restore, restore-failed, Login, and Register are implemented; Login/Register swap in place; labels and validation follow F-01/F-02 (including case-insensitive registration codes, 3–32 `[a-z0-9_.]` usernames, 8–128 passwords, and 201 → immediate automatic sign-in with Login fallback). The Cordial Press presentation replaces the current centered card with the poster + ruled invitation slip / Splash seal composition specified in A1–A3, `BRAND.md` and `DESIGN_TOKENS.md`.
+- **Placeholder authenticated shell — behavior shipped, Cordial Press restyle target:** a masthead header (Cordial Press: Drop-tittle wordmark left; right-side user block with avatar — profile image URL or generated monogram on Cordial fill — display name, `@username` in Azeret Mono, and a direct tonal-vermilion **Sign out** stamp with LogOut icon and no confirmation dialog in Phase 1). Main is the Cordial Press two-leaf spread: a **"You're in" membership leaf** (numbered rows `01 Communities`, `02 Messaging`, `03 Voice`, each with a rectangular stamp badge `Coming later` — copy "Your account is ready, {display name}. Communities, text channels, and voice are arriving in later phases — there is nothing to join or send yet.") and a **compact Profile slip**. Footer colophon line: `Server: checking…` / `Server: connected` + app name/version / `Server: unreachable` + **Retry**. Browser preview shows the memory-only session note.
+- **Compact Profile editor (current baseline for M6 Profile):** Display name (required, 1–64, helper "The name shown in chats."), Bio (optional, ≤280, helper "Optional. A short note about you.", placeholder "Tell people a little about yourself.", counter always shown as `{n} / 280`), Avatar URL (optional, ≤512, full `http://` or `https://` image URL, helper "Optional. A direct image link (http or https, up to 512 characters).", placeholder `https://…`). **Save changes** is disabled until the form is dirty and valid (loading label "Saving changes…"); the client PATCHes only changed fields and sends explicit `null` when Bio or Avatar URL is cleared; **Discard changes** restores server values; success shows an inline `role="status"` alert "Profile updated."; errors show inline alerts (offline: "You're offline. Reconnect to save your profile."; fallback: "Couldn't save your profile. Try again."). The header helper reads "Signed in as @{username}. Usernames can't be changed in this release." There is **no avatar color picker**; an invalid/failed image URL falls back to the generated monogram.
+- **Not yet implemented (design targets):** communities, channel rail/sidebar, messaging, Friends, voice/calls, community settings, the full Settings dialog with Account / Voice & video / Notifications tabs, confirmation dialogs (including Settings → Account sign-out confirmation), and their empty/loading/offline states. Frames 3–10 except the Phase 1 shell elements and M1–M7 future sections are forward designs, not claims about current code.
 
 ---
 
@@ -98,45 +128,48 @@ Vimto
 
 Notation: every flow lists the path, numbered behavior, and state handling. Copy shown in `"quotes"` is normative and matches §6.
 
-### F-01 First run: register with an invite code → login
+### F-01 First run: register with an invite code → automatic sign-in (Login fallback)
 
-**Entry:** first launch, or "Create one with a registration code" from Login.  
-**Goal:** create an account without a public sign-up path, then sign in explicitly.
+**Entry:** first launch, or the Login switch link "New to Vimto? Create an account with a registration code."  
+**Goal:** create an account without a public sign-up path and enter the app through an immediate automatic sign-in; Login remains the fallback if that automatic sign-in fails.
 
-1. App boot checks for a stored session. None exists → Login screen opens with a subdued first-run note and a link: "New to Vimto? Create an account with a registration code."
-2. User activates **Create account**. Register screen opens (desktop: centered 420 px card; Android: full-height scrolling form).
+1. App boot checks for a stored session. None exists → Login screen opens with the switch line "New to Vimto?" and the button/link "Create an account with a registration code."
+2. User activates **Create an account with a registration code.** Register screen opens (desktop: Cordial Press poster + invitation slip paste-up; Android: compact masthead + scrolling slip). Initial focus is Registration code on desktop and the slip heading on touch viewports.
 3. Form fields, in order:
-   - **Registration code** — text input, required, auto-capitalizes on Android, whitespace trimmed. Helper: "Ask the person who invited you for a code."
-   - **Username** — required; helper: "3–20 characters. Letters, numbers, and underscores. This is how friends find you."
-   - **Display name** — required; helper: "The name shown in chats. You can change it later."
-   - **Password** — required, masked, with a show/hide icon button; helper: "At least 8 characters."
+   - **Registration code** — text input, required. Helper: "Ask the person who invited you for a code." Codes are **case-insensitive** (the server trims and compares case-insensitively); the input displays uppercase while typing (`text-transform: uppercase` plus `autoCapitalize="characters"`) in monospace with `autoComplete="off"`, `autoCorrect="off"`, and `spellCheck={false}`. Uppercase is display convenience only — lowercase input is accepted. The client trims whitespace and checks non-empty locally; it never decides validity.
+   - **Username** — required, 3–32 characters matching `[a-z0-9_.]`; input is lowercased as the user types. Helper: "3–32 characters. Lowercase letters, numbers, periods, and underscores. This is how friends find you."
+   - **Display name** — required, 1–64 characters. Helper: "The name shown in chats. You can change it later."
+   - **Password** — required, 8–128 characters, not trimmed, masked with a show/hide icon button; helper: "At least 8 characters. Up to 128."
 4. Client validates on blur and on submit. Errors appear under the field with `aria-describedby`; focus moves to the first invalid field.
 5. User activates **Create account**. Button enters loading state with label "Creating account…" and is disabled; all fields become read-only during the request.
-6. **Success:** client discards the password, navigates to Login, prefills the username, shows a success banner "Account created. Sign in to continue.", and focuses the password field. **No session is issued by the Register screen itself.**
-7. User signs in through F-02.
+6. **Account created (HTTP 201 `{ user }`):** the client keeps the password only in memory long enough to immediately call `POST /v1/auth/login` with the same normalized username and password. If automatic sign-in succeeds, the client stores the session as in F-02 and enters the app directly — no Login stop and no "Account created" notice. In Phase 1 this opens the placeholder authenticated shell; later phases continue with the F-02 bootstrap restore.
+7. **Fallback — automatic sign-in fails after 201:** any partial session is cleared; the client switches to Login with the username prefilled and an inline success notice "Account created. Sign in to continue." On desktop initial focus lands on Password (heading on touch). The user then signs in through F-02.
 
 | State | UI behavior / copy |
 |---|---|
 | Idle | CTA enabled only when required fields are non-empty; validation messages appear after blur or submit. |
-| Invalid registration code | Inline field error: "That registration code isn't valid or has already been used." Form remains filled except the code may be corrected. |
-| Username taken | Inline error: "That username is already taken. Try another." |
-| Weak/invalid password or username | Inline error with the specific rule; never clear other fields. |
-| Rate limited | Form-level alert: "Too many attempts. Try again in {seconds} seconds." Submit disabled until the timer ends. |
-| Offline | Form-level alert: "You're offline. Connect to the internet to create your account." Submit disabled; Retry available from the banner. |
-| Server error | Form-level alert: "Something went wrong on our side. Try again." with a **Try again** action. |
+| Invalid registration code (403) | Inline field error under Registration code: "That registration code isn't valid or has already been used." Form remains filled; focus returns to Registration code. |
+| Username taken (409) | Inline field error under Username: "That username is already taken. Try another." plus follow-up "Already yours? Log in instead" — a text button that switches to Login with the normalized username prefilled. |
+| Invalid username | Inline errors: "Enter a username." / "Username must be 3–32 characters." / "Use only letters, numbers, periods, and underscores." |
+| Invalid display name / password | Inline errors: "Enter a display name." / "Display name must be 64 characters or fewer." / "Enter a password." / "Password must be at least 8 characters." / "Password must be 128 characters or fewer." Never clear other fields. |
+| Rate limited (429) | Form-level warning alert: "Too many attempts. Try again in {seconds} seconds." (or "in a moment" when no `Retry-After` is supplied). Submit disabled with a countdown until the window ends. |
+| Offline | Form-level alert: "You're offline. Connect to the internet to create your account." Fields remain filled; submit can be retried. |
+| Server error | Form-level alert: "Something went wrong on our side. Try again." Focus moves to the alert; fields remain filled. |
 | Loading | Spinner inside button; "Creating account…". No duplicate submissions. |
+| Created, auto sign-in succeeds | Enter the authenticated shell directly; session persisted per F-02. |
+| Created, auto sign-in fails | Clear partial session; switch to Login with username prefilled and inline success notice "Account created. Sign in to continue."; focus Password on desktop (heading on touch). |
 
-**Rules:** Registration codes are single-use and validated only by the server. The client normalizes whitespace and letter case for display/input convenience, but never decides validity locally. The screen must not disclose whether an unused code exists independently of submitting the form.
+**Rules:** Registration codes are single-use, trimmed, case-insensitive, and validated only by the server. The client's uppercase display and trimming are input convenience, never a requirement for users to type uppercase, and never a local validity decision. The screen must not disclose whether an unused code exists independently of submitting the form.
 
 ---
 
 ### F-02 Login → last community restored
 
-**Entry:** launch with no session, after registration, or after sign-out/session expiry.
+**Entry:** launch with no session, after sign-out/session expiry, or after the registration fallback (account created but automatic sign-in failed).
 
-1. Login shows **Username**, **Password** (with show/hide), **Sign in** primary button, and the Register link.
+1. Login shows **Username**, **Password** (with show/hide), the primary **Sign in** button, and the switch line "New to Vimto?" with the button/link "Create an account with a registration code."
 2. User submits. Button shows "Signing in…"; fields are read-only. Password is never logged or placed in URLs.
-3. Client stores the returned session token using the platform's secure storage mechanism (Tauri store/keyring abstraction) and fetches the bootstrap payload: own profile, communities, friends summary, presence, and pending-request count.
+3. Client stores the returned session through the secure-store adapter and continues to the bootstrap step below (future phases) or to the Phase 1 placeholder shell. **Session storage:** in the Tauri app the refresh token is persisted in OS secure storage via the Rust `secure_store` commands (Windows Credential Manager; platform keychain/secure store elsewhere); in the non-Tauri browser dev preview it is kept in module memory only, is lost on page reload, and is never written to web storage. The browser preview shows a short note that the session ends on reload, and the signed-in shell shows the same note when the session is memory-only. Future phases fetch the bootstrap payload: own profile, communities, friends summary, presence, and pending-request count.
 4. Client reads the persisted `lastCommunityId` for this user:
    - If that community still exists and the user is still a member, open it.
    - Otherwise, if the user belongs to at least one community, open the first community by server order.
@@ -151,7 +184,7 @@ Notation: every flow lists the path, numbered behavior, and state handling. Copy
 | Missing fields | Inline errors: "Enter your username." / "Enter your password." |
 | Rate limited | "Too many attempts. Try again in {seconds} seconds." Button disabled with countdown. |
 | Offline | "You're offline. Connect to the internet to sign in." Keep the form filled; show offline banner. |
-| Server unreachable | "Can't reach Vimto right now. Try again in a moment." with **Try again**. |
+| Server unreachable | Form-level alert "Can't reach Vimto right now. Try again in a moment."; fields remain filled and submit can be retried. |
 | Restore fails (community fetch error) | Shell opens in a safe empty state with an inline error panel "Couldn't load your communities." and **Retry**; do not silently sign the user out. |
 | Stored session rejected (401/expired) | Navigate to Login with banner "Your session has expired. Sign in again." Clear stale tokens. |
 
@@ -449,51 +482,54 @@ Each screen lists purpose, key components, states, and any screen-specific copy 
 | ID | Screen | Purpose | Entry |
 |---|---|---|---|
 | A1 | Bootstrap / Splash | Restore session and route to Auth or Main. | App launch. |
-| A2 | Login | Authenticate an existing account. | Signed out, session expired, sign-out. |
-| A3 | Register | Create an account using a registration code. | Login → Create account. |
+| A2 | Login | Authenticate an existing account. | Signed out, session expired, registration auto-sign-in fallback. |
+| A3 | Register | Create an account using a registration code (auto-signs in on 201; Login fallback). | Login → "Create an account with a registration code." |
 | M1 | Communities / Channel list | Browse communities and channels; join with a code. | Communities tab (mobile), community selection (desktop). |
 | M2 | Text channel | Read and send messages. | Channel selection. |
 | M3 | Voice channel | See participants and join/switch/disconnect voice. | Voice channel selection. |
 | M4 | Friends | Manage friends, requests, blocked users; start calls. | Friends tab (mobile), Friends rail item (desktop). |
 | M5 | User profile | View a user's profile and act (call, friend, block). | Avatar/name in friends, messages, member list. |
-| M6 | Settings / You | Edit profile, view account, see audio/video and notification placeholders. | You tab (mobile), user panel/rail (desktop). |
+| M6 | Settings / You | Edit profile, view account, see audio/video and notification placeholders. Phase 1 ships the compact Profile editor + footer health line in the placeholder shell; tabs and other sections remain future. | You tab (mobile), user panel/rail (desktop); Phase 1 shell card. |
 | M7 | Community settings | Manage invite code, members/roles, channels; owner can delete community. | Community header menu → Community settings (owner/admin only). |
 | O1 | Join community dialog | Enter a community invite code. | Rail +, switcher, empty state. |
 | O2 | Call overlay | Ring and conduct 1:1 voice/video calls. | Friend row/profile call actions; incoming call event. |
 
-### A1 — Bootstrap / Splash
+### A1 — Bootstrap / Splash (Cordial Press)
 
-- **Purpose:** avoid flashing Login when a valid session exists; make startup feel fast on Windows and Android.
-- **Components:** brand mark, product name "Vimto", tagline "Private communication, without the bloat.", subtle progress indicator.
+- **Purpose:** avoid flashing Login when a valid session exists; make startup feel like opening a private press.
+- **Layout:** full-viewport `--color-bg-canvas` with the subtle measure-grid pattern (`--pattern-ledger-line`; no pattern noise), centred column: `CordialSeal` md → wordmark (`Vımto`, Fraunces + CordialDrop tittle) → tagline "Private communication, without the bloat." in Fraunces `display-sm` → Azeret Mono status line `RESTORING YOUR SESSION` with `CordialMeasure` tick loader → footer folio `PRIVATE CORDIAL · SMALL CIRCLE` in muted overline. On mobile, seal sm/md, wordmark 32 px, same column with safe-area padding. The seal/Drop may play one 360 ms settle (opacity + 4 px Y); reduced motion shows it static.
+- **Components:** `CordialSeal`, `Brand/Wordmark`, `CordialMeasure` loader, status text, folio.
 - **States:**
-  - Loading: centered on `--color-bg-canvas`, max 3 seconds before showing a "Taking longer than expected…" helper with **Retry** (never stuck forever).
-  - No session → Login.
-  - Valid session → Main shell (F-02).
-  - Session invalid → Login with expiry banner.
-  - Offline with no cache → Offline full-screen state (§3 F-10 step 8).
-- **Note for Phase 0 shell:** the existing scaffold's name/tagline + backend health check at `GET /healthz` maps to this startup surface. Present health as a small, secondary status line ("Server: connected" / "Server: unreachable"), not as a primary CTA. Unreachable server must not block the user from reaching Login/Register UI; sign-in itself then reports the connection error.
+  - Loading: Measure ticks sequence (static three-tick pattern under reduced motion); max 3 seconds before showing a stamped notice "Taking longer than expected…" with **Retry** (never stuck forever).
+  - No session → Login (poster + invitation slip, A2).
+  - Valid session → future Main shell (F-02); Phase 1 authenticated placeholder shell.
+  - Session invalid → Login slip with expiry notice.
+  - Offline with no cache → future offline full-screen state (§3 F-10 step 8), stamped slip styling.
+- **Note for the implemented shell (Phase 1):** the backend health check at `GET /healthz` appears as a small, secondary **colophon** footer line in the authenticated shell: `Server: checking…` while probing, `Server: connected` plus app name/version when healthy, and `Server: unreachable` with a **Retry** stamp-ghost button when not. It uses Azeret Mono `mono-sm` with a status icon; never a primary CTA and never blocks Login/Register. The auth/splash screens do not block on health.
 
-### A2 — Login
+### A2 — Login (Cordial Press invitation slip)
 
 - **Purpose:** sign in; first-run discovery of registration.
-- **Layout:** desktop centered 420 px card on canvas with a quiet brand column/brand mark above; Android full-height scroll with top safe-area padding and 24 px side padding.
-- **Key components:** brand mark, heading "Welcome back", Username `TextField`, Password `TextField` with reveal `IconButton`, inline form alert, primary **Sign in** `Button`, divider, link "New to Vimto? Create an account with a registration code.", optional success/expiry `ConnectionBanner`-style inline alert.
-- **States:** idle, field errors, submitting, wrong credentials, rate-limited countdown, offline, server unreachable, session-expired banner, account-created banner.
-- **Copy:** heading "Welcome back"; subcopy "Sign in to your private corner of Vimto." (optional, hidden on short screens); button "Sign in" / "Signing in…".
+- **Layout:** **desktop ≥1024 px — two-leaf paste-up**, not a centered card: a max `1180px` grid with a left **poster leaf** (~58%) and a right **invitation slip** (432 px, overlapping the poster by 24 px, on `z-raised`). Poster: measure-grid backdrop, wordmark top-left, stacked Fraunces `poster` tagline "Private / communication, / without the / bloat.", oversized CordialDrop watermark bottom-right (decorative), footer colophon `PRIVATE CORDIAL · SMALL CIRCLE · EST. 2026`. Slip: `--slip-bg` (surface-2 dark / surface-1 light), 1.5 px ink outline, 4 px radius, 5 px 5 px hard print shadow, flat 4 px Cordial spine strip at the left edge; top overline `VIMTO CORDIAL Co. — INVITATION No. 01` with a 8 px Drop lead, small summary stamp `RETURNING MEMBER` top-right, Fraunces `display-sm` heading "Welcome back", UI subcopy "Sign in to your private corner of Vimto.", then numbered `01` Username and `02` Password ruled-line fields (mono index + UI label, 1.5 px bottom ink rule; Password has show/hide `IconButton` and 14 px helper), inline notice/form alerts, full-width **Sign in** Cordial stamp (`size="lg"` 48 px, 4 px radius, 1.5 px ink border, 3 px hard shadow, 90 ms press), and the switch line "New to Vimto?" + underlined button/link "Create an account with a registration code." No "Remember me".
+  **Android <768 px:** single column — compact poster masthead (wordmark, Fraunces `display-sm` line "Private communication, / without the bloat.", small seal or Drop watermark, measure grid, ~160–190 px tall) above the slip (16 px side margins, 4 px radius, 3 px hard shadow, 18–20 px padding, starts within first viewport). Primary stamp 48 px full width; safe-area insets.
+- **Key components:** `Brand/Wordmark` (wordmark with Drop tittle), `CordialDrop` watermark, `CordialSeal`/folio, invitation slip, numbered `TextField` ruled variant, Password reveal, stamp `Button` (primary), underlined switch link, inline `Alert` notice stamp, optional browser-preview note in Azeret Mono `mono-sm`.
+- **States:** idle, field errors (rule thickens in vermilion + icon + message), submitting, wrong credentials, rate-limited countdown, offline, server unreachable, inline session-expired notice ("Your session has expired. Sign in again."), inline signed-out notice ("Signed out."), account-created fallback notice, browser-preview note ("Browser preview: sign-in works, but your session ends when you reload this page." shown only when not running under Tauri).
+- **Copy:** heading "Welcome back"; subcopy "Sign in to your private corner of Vimto." (hidden on short desktop windows); labels **Username** / **Password** (with mono field indices `01`/`02`, `aria-hidden`); button "Sign in" / "Signing in…"; switch "New to Vimto?" → "Create an account with a registration code." There is no "Remember me" control and no "Log in" label. Initial focus: Username (Password when the username was prefilled, e.g. after the registration fallback) on desktop; slip heading on touch viewports.
 
-### A3 — Register
+### A3 — Register (Cordial Press invitation slip)
 
 - **Purpose:** create an account only with a valid registration code.
-- **Key components:** heading "Create your account", Registration code, Username, Display name, Password (with reveal + helper), form alert, primary **Create account**, secondary text link "Already have an account? Sign in".
-- **States:** idle, validation errors, submitting, invalid code, username taken, rate limited, offline, server error. Success transitions to Login with banner.
-- **Copy:** note under heading: "Vimto is invite-only. You'll need a registration code to join." Field helpers per F-01. Button "Create account" / "Creating account…".
+- **Layout:** same poster + invitation slip composition as A2. Slip overline `INVITATION No. 01` with summary stamp `NEW MEMBER`; Fraunces heading "Create your account"; subcopy "Vimto is invite-only. You'll need a registration code to join." Fields in order: `01 — Registration code` (full **stamp box**: surface sunken, 1.5 px ink outline, 2 px 2 px hard shadow, 4 px radius, 16 px CordialDrop prefix, Azeret Mono value, uppercase display for convenience), `02 — Username`, `03 — Display name`, `04 — Password` (ruled-line fields; Password keeps show/hide). Duplicate-username state adds the follow-up "Already yours? Log in instead" under Username. Primary **Create account** Cordial stamp full width (`size="lg"`); switch line "Already have an account?" + underlined "Sign in".
+- **States:** idle, validation errors, submitting, invalid code, username taken (with "Log in instead"), rate-limited countdown, offline, server error. On 201 the client signs in automatically with the same credentials and enters the app; only if that automatic sign-in fails does it transition to Login with the username prefilled, the notice "Account created. Sign in to continue.", and Password focused on desktop (heading on touch).
+- **Copy:** subcopy under heading: "Vimto is invite-only. You'll need a registration code to join."; field helpers per F-01 ("Ask the person who invited you for a code."; "3–32 characters. Lowercase letters, numbers, periods, and underscores. This is how friends find you."; "The name shown in chats. You can change it later."; "At least 8 characters. Up to 128."); button "Create account" / "Creating account…"; switch "Already have an account?" → "Sign in". Registration codes are case-insensitive; uppercase input display is not a requirement. Field details/autocomplete attributes are listed in A3's earlier spec (Registration code: `autoComplete="off"`, `autoCapitalize="characters"`, `autoCorrect="off"`, `spellCheck={false}`, monospace; Username: lowercased, `autoComplete="username"`; Display name: `autoComplete="nickname"`; Password: `autoComplete="new-password"`).
 
 ### M1 — Communities / Channel list
 
 - **Purpose:** switch communities, browse channels, enter channels, join another community.
 - **Desktop/compact:** sidebar is the channel list; community rail handles switching. Content area shows a selected channel or the **Choose a channel** empty state. If a community has no channels, content shows "No channels yet".
 - **Android Communities root:** community switcher header; list grouped as **Text Channels** and **Voice Channels**; channel rows show icon, name, unread state for text, participant count/avatars for voice; muted-style styling is not needed (no notification settings in v1).
-- **Key components:** `CommunityRailItem` (desktop), community switcher button, `ChannelListItem`, `Avatar` stack for voice, `EmptyState`, `ErrorState`, `ConnectionBanner`.
+- **Cordial Press shell (future):** the desktop rail is a numbered **spine** of community plates (`01`, `02` in Azeret Mono + monogram, hard print shadow on hover/active) with an 8 px Cordial Drop for unread; the 240 px sidebar becomes a ruled **channel index** — community masthead in Fraunces `headline`, measure-rule section overlines, rows `01 # general` / `02 ~ lounge` with mono indices, unread Drop + count stamp, and a flat selected tint with a 2 px Cordial edge marker. Android reuses the same numbering inside the Communities tab; unread counts remain numeric/accessible.
+- **Key components:** `CommunityRailItem` (desktop), community switcher button, `ChannelListItem`, `Avatar` stack for voice, `EmptyState` (seal + folio), `ErrorState`, `ConnectionBanner`.
 - **States:**
   - Loading: skeleton rows (6 channel rows + 2 headers).
   - Empty (no communities): "No communities yet" / "Have an invite code? Join a private community to start chatting." / **Join with code** / secondary "You can also find this under + in the community rail" (desktop: omit).
@@ -507,6 +543,7 @@ Each screen lists purpose, key components, states, and any screen-specific copy 
 ### M2 — Text channel
 
 - **Purpose:** read history and exchange real-time messages.
+- **Cordial Press message ledger (future, no bubble clones):** content masthead uses a 1.5 px bottom rule, Azeret Mono overline `CHANNEL 01 · TEXT` with `# general` set in Fraunces `headline`, topic in UI sans, member toggle and overflow as stamp IconButtons. Message rows have no bubbles or rounded fills: desktop uses a 56 px left margin for `mono-sm` timestamps, a 40 px outlined monogram stamp (Cordial fill or profile image), author in UI 600, optional role stamp badge, and 16/24 body aligned to one text column. Grouped messages omit avatar/name and keep the column; hover/focus reveals stamp action buttons (Copy, More) and a margin timestamp. The date divider is a 1 px rule with an Azeret mono label (`21 DEC 2026`), the unread divider is a 1 px rule led by a small Drop + `NEW`, tombstones are struck muted rows, and typing uses three small Drops in `--color-drop` + UI caption. The composer is an index-card slip (`TO: #general` mono overline, border-ink + hard shadow, optional Drop on focus) with a rectangular Send stamp, not a floating pill input.
 - **Key components:** content header (`# name`, topic, member toggle, header menu), message list with `DateDivider`, `MessageItem`, `TypingIndicator`, tombstone states, "New messages" jump button, `MessageComposer`, `ConnectionBanner`, optional member list.
 - **States:**
   - Loading history: skeleton bubbles (6 rows) with a subtle shimmer disabled under reduced motion; header already visible.
@@ -525,6 +562,7 @@ Each screen lists purpose, key components, states, and any screen-specific copy 
 ### M3 — Voice channel
 
 - **Purpose:** show who is in a voice channel and provide the explicit join/switch/disconnect controls.
+- **Cordial Press voice language (future):** connected voice is an **ON AIR** broadcast strip, not a floating media card. The docked desktop `VoiceControlBar` is a full-width `surface-2` strip with a 1.5 px top ink rule, an Azeret Mono honey `ON AIR` overline + 8 px square tally, channel name in Fraunces `headline`, participant count in mono, Mute/Deafen as neutral stamp/ghost controls and **Disconnect** as a tonal danger-outline stamp (PhoneOff + label). Android's 56 px mini-bar is a stamped strip with the same tally/status and accessible icon buttons; the expanded sheet is a bottom sheet whose speaking rows use `CordialMeasure` five-tick honey meters (static three-tick pattern under reduced motion) next to participant names — never the brand Drop in honey. Labels stay plain: Join voice, Disconnect, Mute, Deafen. Member/participant counts and badges stay readable as numbers; no decorative animation when nobody is speaking.
 - **Key components:** content header (voice icon + name, participant count, member toggle), pre-join explainer, `VoiceParticipantTile` responsive grid, primary CTA **Join voice** or **Switch here**, connected status panel, `VoiceControlBar` (desktop) / mini-bar + sheet (Android), `ConnectionBanner` when offline.
 - **States:**
   - Empty, disconnected: no participants; `EmptyState` "No one's here yet" / "Join voice to start talking. Your microphone stays off until you join." / primary **Join voice**.
@@ -570,25 +608,26 @@ Each screen lists purpose, key components, states, and any screen-specific copy 
 ### M6 — Settings / You
 
 - **Purpose:** manage own profile, account, and see future device/sound settings.
-- **Presentation:** desktop dialog 720×560 px (max 90vw/85vh) with left tab list (Profile, Account, Voice & video, Notifications & sounds) and Close. Android **You** tab root: profile summary card at top (Avatar, display name, `@username`, presence "Online") + scrollable sections or segmented sub-tabs for Profile / Account / Voice & video / Notifications & sounds; profile edit is inline on the You tab.
-- **Profile section:**
-  - Avatar preview (96 px) with initials generated from display name; avatar color swatches from the tested identity fills (accessible radio group "Avatar color", labels "Cordial", "Ruby", "Brick", "Honey", "Pine", "Teal", plus "Olive" and "Ink" on wrap; selected swatch has check icon + ring).
-  - Editable: Display name (required, 1–32 chars), Bio (optional, ≤160 chars, counter at 140), helper "This doesn't change your username."
-  - Read-only: Username `@handle`.
-  - **Save changes** primary; disabled until dirty and valid; saving state; success toast "Profile updated."; error inline "Couldn't save your profile. Try again."
+- **Presentation:** desktop dialog 720×560 px (max 90vw/85vh) with left tab list (Profile, Account, Voice & video, Notifications & sounds) and Close. Android **You** tab root: profile summary slip at top (Avatar, display name, `@username`, presence "Online") + scrollable sections or segmented sub-tabs for Profile / Account / Voice & video / Notifications & sounds; profile edit is inline on the You tab.
+- **Profile section (reconciled with the shipped Phase 1 compact editor):**
+  - Avatar preview showing the profile image when Avatar URL is valid and loads; otherwise a generated initials monogram on the Cordial identity fill (white initials). There is **no avatar color picker/swatches**; an image that fails to load falls back to the monogram.
+  - Editable: **Display name** (required, 1–64; helper "The name shown in chats."; error "Display name must be 64 characters or fewer."), **Bio** (optional, ≤280; helper "Optional. A short note about you."; placeholder "Tell people a little about yourself."; counter always visible as `{n} / 280`), **Avatar URL** (optional, ≤512; full `http://` or `https://` image URL; helper "Optional. A direct image link (http or https, up to 512 characters)."; placeholder `https://…`; error "Enter a full http:// or https:// image URL.").
+  - Read-only: Username `@handle` (helper "Signed in as @{username}. Usernames can't be changed in this release.").
+  - **Save changes** primary, disabled until the form is dirty and valid; saving label "Saving changes…". The client PATCHes only fields whose trimmed value changed and sends explicit `null` when Bio or Avatar URL is cleared. **Discard changes** is a secondary/ghost button (disabled when not dirty) that restores the server values and clears errors. Success is an inline `role="status"` alert "Profile updated." (not a toast); errors render inline (offline: "You're offline. Reconnect to save your profile."; generic: "Couldn't save your profile. Try again."; 429: "Too many attempts. Try again in …").
+  - In Phase 1 the editor is a compact ruled Profile slip directly in the authenticated placeholder shell (no Settings tabs yet); the future Settings dialog reuses the same fields and behavior.
 - **Account section:**
-  - Username (`@handle`, helper "Usernames can't be changed in this release."), role summary? No.
-  - **Sign out** secondary/danger-ish button with confirm dialog "Sign out of Vimto? You'll need to sign in again on this device." / **Cancel** / **Sign out**. Sign-out disconnects voice/call, clears session, returns to Login, toast "Signed out."
-  - Change password: placeholder in v1. Rendered as a disabled row "Change password — Coming in a later update" with explanation? If backend supports it, lead can enable; design treats it as a placeholder, not an active form. Avoid presenting nonfunctional controls as enabled.
-  - App version and "Server: connected/unreachable" diagnostic line (ties to Phase 0 health check) plus links to licences? Keep app version + server status; no external links required.
+  - Username (`@handle`, helper "Usernames can't be changed in this release.").
+  - **Sign out:** the Phase 1 authenticated shell provides a direct tonal-vermilion `danger-outline` **Sign out** button (LogOut icon) in the header with **no confirmation dialog**. It clears the local session (and persisted refresh token), makes a best-effort server revoke without blocking, returns to Login, and shows the inline info notice "Signed out." Future Settings → Account adds a confirmation dialog: "Sign out of Vimto?" / "You'll need to sign in again on this device." / **Cancel** / **Sign out**; future sign-out also disconnects voice/calls.
+  - Change password: placeholder in v1. Rendered as a disabled row "Change password — Coming in a later update" (not an active form).
+  - App name/version and the footer server health line ("Server: checking…" / "Server: connected" + app/version / "Server: unreachable" + **Retry**) are implemented in the Phase 1 shell footer; no external links required.
 - **Voice & video section (placeholders, visually enabled-looking but disabled with clear "Coming later" badges):**
   - Microphone select (placeholder "System default microphone"), Speaker select ("System default speaker"), Camera select ("System default camera"), each disabled with lock/soon cue and helper "Device selection is coming in a later update. Vimto currently uses your system defaults."
   - "Test microphone" disabled placeholder; "Camera preview" disabled placeholder.
   - Informational active behavior: "Microphone access is only requested when you join a voice channel or start or accept a call." plus current permission status if available ("Microphone: Allowed / Blocked / Not requested yet") with **Open settings** on Android where supported. This is the one functional element of the section if platform APIs allow; otherwise status text only.
 - **Notifications & sounds section (placeholders, in-app only):**
-  - Explanatory card: "Vimto only notifies you while the app is open. Push notifications for closed-app messages and calls are planned for a later release."
+  - Explanatory note (a flat tonal notice band, not a card): "Vimto only notifies you while the app is open. Push notifications for closed-app messages and calls are planned for a later release."
   - Disabled toggles with "Coming later" badges: "Message sounds" (off), "Message notifications" (in-app, future), "Push notifications (mobile)" (future), "Call ringtone" — show "On (in-app)" for v1 and disabled toggle? Since ringtone is active in v1, display it as a non-interactive status row "Incoming call ringtone: On while Vimto is open" and note volume is controlled by system/media volume. Keep sound behavior in §8.
-- **States:** loading own profile (skeleton), load error "We couldn't load your settings." / **Try again**, validation, saving, saved toast, offline (Save disabled; read-only notice).
+- **States (future Settings dialog; Phase 1 profile editor states per §1.2):** loading own profile (skeleton), load error "We couldn't load your settings." / **Try again**, validation, saving, saved status "Profile updated.", offline (Save disabled; read-only notice).
 
 ### M7 — Community settings
 
@@ -597,7 +636,7 @@ Each screen lists purpose, key components, states, and any screen-specific copy 
 **Presentation:** desktop dialog 760×580 px with tabs **Invites**, **Members**, **Channels** and a close button. Android pushed screen with app bar **Community settings**, Back, and tab row or segmented control. Header shows community avatar + name.
 
 **Tab: Invites**
-- Card "Community invite code": `InviteCodeDisplay` with large monospace code split into readable groups (e.g. `VIMT-7K2Q-9XPD`), a **Copy** icon button with label, and helper "Anyone with this code can join this community. Share it only with people you trust."
+- Invite-code stamp box "Community invite code": `InviteCodeDisplay` with large Azeret Mono code split into readable groups (e.g. `VIMT-7K2Q-9XPD`), a **Copy** icon button with label, and helper "Anyone with this code can join this community. Share it only with people you trust."
 - **Rotate code** secondary/danger-outline button opens confirmation dialog: title "Rotate invite code?", body "The current code will stop working immediately. People who already joined stay in the community.", fields none, buttons **Cancel** / **Rotate code** (danger). On success: code field updates, toast "Invite code rotated. The old code no longer works." Focus moves to the new code with an announcement.
 - Copy success: button icon changes to check for 2 seconds, live region "Invite code copied."; failure: toast "Couldn't copy. Select the code and copy it manually."
 - Loading: code skeleton; error "We couldn't load the invite code." / **Try again**.
@@ -628,7 +667,7 @@ Covered in F-03. Desktop centered 400 px dialog; Android bottom sheet or full-wi
 
 ### O2 — Call overlay
 
-Covered in F-08/F-09. Full-viewport overlay above the shell (`--z-call-overlay`) on a fixed opaque warm dark stage (`--color-stage-bg`) with stage card/controls and no shell interaction behind it. On desktop, content is centered in a card-like stage (incoming/outgoing 420 px; active voice 560 px; active video fills the overlay with controls overlaid). On Android, fills the screen including behind status/navigation bars, respecting safe-area insets for controls. Incoming call overlay has no close X — only **Decline** and **Accept**; outgoing has **Cancel**; active has **End call**.
+Covered in F-08/F-09. Full-viewport overlay above the shell (`--z-call-overlay`) on a fixed opaque warm dark stage (`--color-stage-bg`) with stage card/controls and no shell interaction behind it. Centered on an opaque `--call-card-bg` stage card (1.5 px ink outline, `radius-xl` 10 px, hard print shadow; incoming/outgoing 420 px; active voice 560 px) with stage stamps for avatars/controls. Active video fills the overlay with controls overlaid. On Android, fills the screen including behind status/navigation bars, respecting safe-area insets for controls. Incoming call overlay has no close X — only **Decline** and **Accept**; outgoing has **Cancel**; active has **End call**.
 
 **Voice-only active call:** remote `VoiceParticipantTile`-like stage with avatar and speaking ring; controls [Mute] [End call]. **Video active call:** remote video stage, self-view inset, [Mute] [Camera] [End call].
 
@@ -695,7 +734,14 @@ Covered in F-08/F-09. Full-viewport overlay above the shell (`--z-call-overlay`)
 | Offline launch, auth | "You're offline. Connect to the internet to sign in." |
 | Session expired | Title "Your session has expired."; body "Sign in again to continue."; action **Sign in** |
 | Invalid registration code | "That registration code isn't valid or has already been used." |
-| Username taken | "That username is already taken. Try another." |
+| Username taken | "That username is already taken. Try another." Follow-up link: "Already yours? Log in instead" (switches to Login with the username prefilled). |
+| Invalid username | "Enter a username." / "Username must be 3–32 characters." / "Use only letters, numbers, periods, and underscores." |
+| Invalid display name / password | "Enter a display name." / "Display name must be 64 characters or fewer." / "Enter a password." / "Password must be at least 8 characters." / "Password must be 128 characters or fewer." |
+| Registration code field | Label "Registration code"; helper "Ask the person who invited you for a code."; empty error "Enter your registration code."; case-insensitive (server-trimmed); uppercase display is convenience only. |
+| Username helper | "3–32 characters. Lowercase letters, numbers, periods, and underscores. This is how friends find you." (input lowercased; allowed `[a-z0-9_.]`). |
+| Account created, auto sign-in succeeds | Enters the app directly; no notice. |
+| Account created, auto sign-in fails | Login inline success notice "Account created. Sign in to continue." with username prefilled. |
+| Signed out | Login inline info notice "Signed out." |
 | Wrong credentials | "Incorrect username or password." |
 | Login rate limited | "Too many attempts. Try again in {seconds} seconds." |
 | Invalid invite code | "That invite code is invalid or has expired." |
@@ -727,8 +773,9 @@ Covered in F-08/F-09. Full-viewport overlay above the shell (`--z-call-overlay`)
 | Message send failed | Toast "Message wasn't sent. Try again."; bubble "Not sent" |
 | Message delete confirm | Title "Delete message?"; body "This can't be undone."; actions **Cancel** / **Delete** |
 | Message delete failed | Toast "Couldn't delete the message. Try again." |
-| Profile updated | Toast "Profile updated." |
-| Signed out | Toast "Signed out." |
+| Profile updated | Inline `role="status"` alert in the profile editor: "Profile updated." (persists until the next edit or discard; not a toast). |
+| Profile save failed | Inline alert: "Couldn't save your profile. Try again." / offline: "You're offline. Reconnect to save your profile." |
+| Profile fields | Display name 1–64; Bio optional ≤280 with "0 / 280" counter; Avatar URL optional ≤512 `http(s)` link; **Save changes** / "Saving changes…"; **Discard changes**. |
 | Invite code copied | Live region "Invite code copied." |
 | Invite code copied (toast optional) | "Invite code copied." |
 | Invite code copy failed | Toast "Couldn't copy. Select the code and copy it manually." |
@@ -741,7 +788,7 @@ Covered in F-08/F-09. Full-viewport overlay above the shell (`--z-call-overlay`)
 | Delete voice channel confirm | Title "Delete {name}?"; body "Anyone connected will be disconnected. This can't be undone."; actions **Cancel** / **Delete channel** |
 | Deleted community toast | "Deleted {community}." |
 | Channel deleted while viewing | Toast "This channel was deleted." |
-| Sign out confirm | Title "Sign out of Vimto?"; body "You'll need to sign in again on this device."; actions **Cancel** / **Sign out** |
+| Sign out confirm (future Settings → Account) | Title "Sign out of Vimto?"; body "You'll need to sign in again on this device."; actions **Cancel** / **Sign out**. Not present in Phase 1, where the shell's **Sign out** button signs out directly with no confirmation dialog. |
 
 Placeholders in braces are replaced with real values and never shown literally.
 
@@ -749,7 +796,7 @@ Placeholders in braces are replaced with real values and never shown literally.
 
 - Buttons are verb-first and specific: **Join voice**, **Create account**, **Send request**, **Save changes**, **Delete message**, **Rotate code**, **End call**. Avoid generic "OK" and "Submit".
 - Secondary/cancel wording is consistent: **Cancel**, **Close**, **Back**, **Dismiss**, **Try again**, **Retry**. Use **Try again** for user-initiated retry buttons; **Retry** is reserved for per-message resend and offline banner actions, matching this doc.
-- Loading labels keep the verb and append an ellipsis: "Create account" → "Creating account…".
+- Loading labels keep the verb and append an ellipsis: "Create account" → "Creating account…"; "Sign in" → "Signing in…"; "Save changes" → "Saving changes…".
 - Icon-only buttons always have an accessible name that matches the visible tooltip/label ("Mute", "Unmute", "Deafen", "Undeafen", "Disconnect", "More actions", "Copy invite code"). Where space allows on primary mobile controls, show text.
 
 ---
@@ -884,7 +931,7 @@ These are represented only as clearly disabled placeholders or documentation not
 | Direct messages (text) | Not in v1; no "Message" action on friends/profiles. |
 | Community creation UI | Not in v1. Communities are created/seeded out of band; rail/switcher CTA is **Join community** only. |
 | Changing username / password / email | Username immutable in v1; password change and email are placeholders or absent. |
-| Avatar image upload | Not in v1; generated initials + selectable color only. |
+| Avatar image upload | No file upload in v1. Profile edit accepts an optional direct image URL (`http`/`https`, ≤512 characters); otherwise the avatar is a generated initials monogram on the Cordial fill. There is no avatar color picker. |
 | Custom status, DND/away, read receipts, reactions, threads, search | Not in v1; no placeholders in the main UI. |
 | Shortcuts customization, quick switcher | Reserved; Ctrl/Cmd+K documented only. |
 
@@ -894,9 +941,9 @@ These are represented only as clearly disabled placeholders or documentation not
 
 These are UX-level assumptions embedded in the copy and flows. If the backend contract differs, update the affected labels/states in this document rather than silently diverging in the UI.
 
-1. **Credentials:** username + password sign-in; registration accepts a single-use registration code plus username, display name, and password. No email is collected.
-2. **Register then login:** registration does not need to auto-issue a session; F-01 explicitly routes to Login with a success banner. If the backend auto-issues a session, the flow can skip to F-02 but the Login screen must still exist for subsequent sign-ins.
-3. **Session storage:** a session token can be persisted securely on Windows and Android so the app can restore the last community on launch (F-02).
+1. **Credentials:** username + password sign-in. Usernames are normalized lowercase and must be 3–32 characters from `[a-z0-9_.]`; registration accepts a single-use, trimmed, **case-insensitive** registration code plus username, display name (1–64 characters), and password (8–128 characters). No email is collected. Profile updates accept display name (1–64), optional bio (≤280), and optional `avatar_url` (≤512, full `http`/`https` URL).
+2. **Register then login:** `POST /v1/auth/register` creates the account only (201 `{ user }`) and does not issue a session. On 201 the client immediately calls login with the same username and password and enters the app on success. Only if that automatic login fails does it land on Login with the username prefilled and the notice "Account created. Sign in to continue." Login remains available for all subsequent sign-ins.
+3. **Session storage:** in Tauri, the refresh token is persisted through the Rust `secure_store` commands in OS credential storage (Windows Credential Manager; platform keychain/secure store where available) so the app can restore a session on launch (F-02). In the non-Tauri browser dev preview, the refresh token is kept in module memory only, ends on page reload, and is never written to web storage; the UI notes this on both auth and authenticated screens. Later phases restore the last community after the bootstrap fetch.
 4. **Bootstrap payload:** own profile, communities, channels per community, unread counts, friends summary, incoming pending-request count, and presence can be fetched in one or few calls so the shell can restore without waterfalls.
 5. **Realtime events needed:** message created/deleted, typing (optional), presence updates (online/offline/in-voice/in-call, optional last seen), voice channel participant updates and speaking state, friend request lifecycle, member/role/channel changes, call signaling (ring/accept/decline/cancel/timeout/end). Message send acknowledgements carry an idempotency key/client nonce so pending bubbles reconcile and retry never duplicates.
 6. **Caching for offline reading:** offline banner copy promises "messages will be available when you reconnect." For read-only offline browsing to work, the client needs a local cache (at minimum the last opened community/channel and recent messages). If Phase 0 cannot ship a cache, show the offline banner plus an `ErrorState` ("Messages will be available when you reconnect.") inside content rather than blank space; do not change the promise of the banner.

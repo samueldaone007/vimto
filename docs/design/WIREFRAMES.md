@@ -1,468 +1,470 @@
 # Vimto Wireframes
 
-**Status:** Phase 0 design baseline  
-**Related:** `docs/design/UX_SPEC.md`, `docs/design/DESIGN_TOKENS.md`, `docs/design/COMPONENTS.md`.
+**Status:** Cordial Press signature-system wireframes. Phase 1 behavior is implemented in `apps/desktop`; the Cordial Press visual restyle and icons are the next frontend pass. Future-phase frames are forward designs, not claims about current code.
+**Related:** [BRAND.md](./BRAND.md) (signature concept + motif SVG geometry), [DESIGN_TOKENS.md](./DESIGN_TOKENS.md) (authoritative tokens), [UX_SPEC.md](./UX_SPEC.md), [COMPONENTS.md](./COMPONENTS.md).
 
-These are **structural, low-fidelity ASCII wireframes** for the Phase 0 design baseline. They are not pixel mockups. Real UI uses the **Cordial Ink** dark-first theme (warm ink/oat-paper neutrals + deep cordial-red accent; see `DESIGN_TOKENS.md` §0), Lucide outline icons, generated-color avatars, safe-area insets, and the exact copy in `UX_SPEC.md` §6. An ellipsis inside a frame is shown as `...` for monospace stability; the shipped UI uses `…`. Visual revisions changed colors, typography, radii, and depth only; these ASCII layouts are intentionally unchanged.
+These are structural, low-fidelity ASCII wireframes, not pixel mockups. ASCII cannot draw the hard offset print shadow, so stamped controls use double brackets and annotations. Exact colours, fonts, dimensions, focus rings and contrast pairs are in DESIGN_TOKENS.md, and every CSS variable referenced here exists there.
 
-## Legend
+## Legend and Cordial Press markers
 
 | Marker | Meaning |
 |---|---|
-| `[ Label ]` | Button, link, tab, or pressable control. Brackets are annotation only. |
-| `[x]`, `[v]`, `[<]`, `[...]` | Close, confirm/check, Back, More actions. |
-| `>` | Currently selected item/tab/screen. |
-| `#` | Text channel (rendered with a Hash icon). |
-| `~` | Voice channel (rendered with a Volume2 icon). |
-| `(AV)`, `(SA)` | Generated initials avatar, e.g. Alex, Sam. `(AV)` = Alex, `(SA)` = Sam, `(JO)` = Jo, `(MA)` = Max, `(LE)` = Lee, `(HH)` = Hearth & Home, `(DG)` = Design Guild, `(GW)` = Game Night. |
-| `@`, `~`, `-`, `c` | Compact ASCII presence in narrow member columns: `@` Online, `~` In voice, `c` In a call, `-` Offline. Real UI shows icon + text label, never color alone. |
-| `(!)` | Offline / warning / error icon. |
-| `(o)` | Live voice indicator icon. |
-| `(spinner)` | Progress indicator (static under reduced motion). |
-| `====` | Bottom-sheet drag handle (decorative). |
-| `[status bar]` / `[gesture bar]` | Android safe-area / system bar regions; content pads with `env(safe-area-inset-*)`. |
+| `[[ Label ]]` | **Stamped control** (Cordial Press): 4 px radius, 1.5 px ink outline, hard print shadow (3 px 3 px 0), 90 ms press. Double brackets are annotation only. |
+| `[ Label ]` | Quiet control: ghost button, underlined switch link, icon button or tab. |
+| `(*)` | **CordialDrop** position: wordmark tittle, 8 px unread marker, registration-code prefix, seal centre, folio lead. Never a presence dot. |
+| `|||||` | **CordialMeasure** position: five-tick voice/Splash meter (honey ticks); typing uses three small Drops. |
+| `( Seal )` / `SEAL` | **CordialSeal** position: circular ink-ring seal with Drop + Measure. |
+| `<< ... >>` | Layout/motif annotation, not UI text. |
+| `01`, `02` before labels/rows | Real ordering index in Azeret Mono (`aria-hidden` when adjacent text names the item). |
+| `#` / `~` | Text channel / voice channel (Lucide Hash / Volume2 in real UI). |
+| `(AV)`, `(SA)` ... | Initials monogram on Cordial fill (or profile image): (AV)=Alex, (SA)=Sam, (JO)=Jo, (MA)=Max, (LE)=Lee, (HH)=Hearth & Home. |
+| `[status bar]`, `[gesture bar]` | Android safe-area regions (`env(safe-area-inset-*)`). |
+| `@`, `~`, `-` in compact lists | ASCII presence shorthand only: Online, In voice, Offline. Real UI uses icon + text label. |
+| `...` | Ellipsis stabilised as three dots; shipped UI uses U+2026. |
 
-Dashed lines `---` inside a frame represent pane dividers, not literal text. Frames are drawn at a fixed character width so they remain readable in monospace. Desktop frames are 84–96 columns; Android frames are 44 columns.
+### Implementation status (Phase 1)
 
----
-
-## 1. Register (invite code required) — desktop
-
-Centered 420 px card on `--color-bg-canvas`. Android renders the same fields in a full-height vertical scroll with 24 px side padding and a 48 px full-width primary button. The registration code is a single-use account-creation code, distinct from a community invite code.
-
-```text
-+----------------------------------------------------------------------------------------------+
-|  Vimto                                                                                       |
-|                                                                                              |
-|                             +------------------------------------------+                     |
-|                             |  Create your account                     |                     |
-|                             |                                          |                     |
-|                             |  Vimto is invite-only. You'll need a     |                     |
-|                             |  registration code to join.              |                     |
-|                             |                                          |                     |
-|                             |  Registration code (required)            |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | e.g. REG-7K2Q-9XPD               |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  Ask the person who invited you for a    |                     |
-|                             |  code.                                   |                     |
-|                             |                                          |                     |
-|                             |  Username (required)                     |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | e.g. alex_v                      |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  3-20 characters: letters, numbers, and  |                     |
-|                             |  underscores.                            |                     |
-|                             |                                          |                     |
-|                             |  Display name (required)                 |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | Alex                             |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |                                          |                     |
-|                             |  Password (required)            [Show]   |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | ................................ |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  At least 8 characters.                  |                     |
-|                             |                                          |                     |
-|                             |           [ Create account ]             |                     |
-|                             +------------------------------------------+                     |
-|                                                                                              |
-|                    Already have an account?  [ Sign in ]                                     |
-|                                                                                              |
-+----------------------------------------------------------------------------------------------+
-```
-
-**Interaction labels**
-
-- `[Show]` is a labelled icon button (`Show password` / `Hide password`, `aria-pressed`). It sits inside the Password field's trailing edge.
-- `[ Create account ]` is the only primary action; during submit it reads `Creating account...` with an inline spinner and the fields become read-only.
-- Inline errors replace the helper text below the relevant field (danger icon + text, e.g., `That registration code isn't valid or has already been used.`). Form-level alerts (rate limit, offline, server error) appear above the button in an alert block.
-- Success never signs the user in directly: navigate to **Login** with username prefilled, banner `Account created. Sign in to continue.`, focus on Password.
-
-```text
-+----------------------------------------------+
-|  Create your account                         |
-|                                              |
-|  Registration code (required)                |
-|  +----------------------------------------+  |
-|  | REG-9X2Q-7KPD                          |  |
-|  +----------------------------------------+  |
-|  (!) That registration code isn't valid or   |
-|      has already been used.                  |
-|                                              |
-|  [ Create account ... (spinner, disabled) ]  |
-+----------------------------------------------+
-```
-
-The error example above shows the field-level error anatomy; the success path moves to Login (§2).
+- **Shipped behavior (apps/desktop):** Splash/restore, restore-failed, Login, Register (case-insensitive registration code shown uppercase as convenience; usernames 3-32 `[a-z0-9_.]`; 201 auto-signs in with the same credentials, Login fallback notice "Account created. Sign in to continue."), and the authenticated placeholder shell. Labels are **Sign in** / Signing in..., **Create account** / Creating account..., switch links **Create an account with a registration code.** and **Sign in**.
+- **Phase 1 shell behavior:** masthead user block (avatar image or Cordial monogram, display name, `@username`) with a direct tonal-vermilion **Sign out** stamp (no confirmation dialog yet); welcome leaf "You're in" with numbered rows Communities / Messaging / Voice marked Coming later; compact Profile slip (Display name, Bio with `n / 280` counter, Avatar URL; Save changes sends only changed fields and null clears; Discard changes; inline role=status alert "Profile updated."); colophon footer server line with Retry; browser-preview memory-only session note. No avatar color picker.
+- **Cordial Press restyle target:** frontend applies this signature system: wordmark with Drop tittle, poster + invitation slip auth, ruled numbered fields, code stamp box, stamp buttons, seal/motif placement, hard print shadows and Azeret Mono meta roles. All field behavior, focus rules, labels and copy stay as implemented.
+- **Not yet implemented (future frames):** communities/rail/sidebar, messaging, Friends, voice/calls, community settings, full tabbed Settings dialog, runtime empty/offline states. Sections §5-§17 are forward designs.
 
 ---
 
-## 2. Login — desktop
+## 1. Splash / restore (Phase 1 restyle)
 
-Same 420 px card layout. Android stacks identically, full-height scroll with safe-area top padding. Focus starts on Username (or Password when arriving from Register with username prefilled).
+Shared desktop and Android composition. Canvas + measure grid; motifs are decorative except the status text.
 
 ```text
-+----------------------------------------------------------------------------------------------+
-|  Vimto                                                                                       |
-|                                                                                              |
-|                             +------------------------------------------+                     |
-|                             |  Welcome back                            |                     |
-|                             |                                          |                     |
-|                             |  [v] Account created.                    |                     |
-|                             |      Sign in to continue.                |                     |
-|                             |  Username (required)                     |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | alex                             |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |                                          |                     |
-|                             |  Password (required)            [Show]   |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |  | ................................ |    |                     |
-|                             |  +----------------------------------+    |                     |
-|                             |                                          |                     |
-|                             |                                          |                     |
-|                             |                                          |                     |
-|                             |              [ Sign in ]                 |                     |
-|                             |                                          |                     |
-|                             +------------------------------------------+                     |
-|                                                                                              |
-|                    New to Vimto?  [ Create an account ]                                      |
-|                    (Create an account with a registration code.)                             |
-|                                                                                              |
-+----------------------------------------------------------------------------------------------+
++----------------------------------------------------------+
+|  : : : : : : : measure grid (32px rules) : : : : : : : : |
+|                                                          |
+|                         .-------------.                  |
+|                        /               \                 |
+|                       |      (*)        |                |
+|                       |     |||||       |                |
+|                        \               /                 |
+|                         '-------------'                  |
+|                                                          |
+|                          V (*) m t o                     |
+|                            |                             |
+|                      Drop tittle                         |
+|                                                          |
+|               Private communication,                     |
+|                 without the bloat.                       |
+|                                                          |
+|             [|] RESTORING YOUR SESSION   |||             |
+|                                                          |
+|       PRIVATE CORDIAL  -  SMALL CIRCLE  -  EST. 2026     |
+|                                                          |
+|  : : : : : : : : : : : : : : : : : : : : : : : : : : :   |
++----------------------------------------------------------+
 ```
 
-**States & copy (outside the resting frame)**
+**Motif placement:** Seal md = 1.5 px ink ring + inner rule + CordialDrop (36% diameter) + honey Measure (22x16) below; wordmark = Fraunces `Vımto` with CordialDrop tittle; status = Azeret Mono overline + honey Measure loader (static three ticks under reduced motion); folio = Azeret Mono overline muted. Canvas + measure grid only; no card.
 
-- Submitting: button becomes `Signing in...` with inline spinner; fields read-only.
-- Wrong credentials: form alert `Incorrect username or password.`; focus returns to Password; never say which field was wrong.
-- Rate limited: `Too many attempts. Try again in {seconds} seconds.` with countdown-disabled button.
-- Offline: `You're offline. Connect to the internet to sign in.` plus the ConnectionBanner at top.
-- Expired session arrival: info banner `Your session has expired. Sign in again.` replaces the success banner.
-- On success: validate stored `lastCommunityId`; restore that community and its last channel, else first community, else open **No communities** empty state (§13A). The Login screen itself has no "Remember me" control.
+**States:** loading (one 360 ms seal settle; Measure ticks animate at 1100 ms, static under reduced motion); after 3 s shows a stamped notice "Taking longer than expected..." with `[[ Retry ]]`; no session -> Login; valid session -> Phase 1 shell or future Main; invalid -> Login with expiry notice; offline/no cache -> stamped offline slip (future).
 
 ---
 
-## 3. Desktop main layout — community + text channel
+## 2. Register (Cordial Press two-leaf auth)
 
-Default desktop at ≥1024 px: 72 px rail (drawn 9 cols), 240 px sidebar (22 cols), flexible content (44 cols in this schematic; wider in real pixels), optional 240 px member list (16 cols) default open at ≥1280 px. Shown with member list open, no voice connection.
+Desktop >=1024 px: poster leaf + overlapping invitation slip (max 1180 px paste-up; slip 432 px, overlap 24 px, 5 px 5 px hard shadow, flat 4 px Cordial spine at left). Compact/Android: compact masthead + slip stack. The frame is schematic; copy/validation are listed below.
 
 ```text
-+---------+----------------------+--------------------------------------------+----------------+
-|   (V)   | Hearth & Home    [v] | # general                    [Members] [i] | Members (5)    |
-|         |                      |--------------------------------------------|                |
-|         |                      |                                            | -------------- |
-|         | TEXT CHANNELS        |                                            | OWNER          |
-|[Friends]|># general            |                                            | (AV) Alex   You|
-| [HH]    | # random         (3) |-------------------------------- Today -----| ADMIN          |
-| [DG]    | # off-topic          | (SA) Sam   10:02 AM                        | (SA) Sam    ~  |
-| [GW]  . |                      | Hello everyone! Welcome to Hearth & Home.  | MEMBERS        |
-|         | VOICE CHANNELS       |                                            | (JO) Jo     @  |
-|         | ~ Lounge         (2) | (AV) Alex (You)  10:03 AM                  | (MA) Max    @  |
-|         | ~ AFK                | Happy Friday!                              | (LE) Lee    -  |
-|         |                      |                                            |                |
-|         |                      | [x] This message was deleted.              |                |
-|         |                      |                                            |                |
-|         |                      |                                            |                |
-|         |                      | Sam is typing...                           |                |
-|  [+]    |----------------------|+------------------------------------------+|                |
-|         | (AV) Alex        [*] || Message #general                  [Send] ||                |
-| [You]   |                      |+------------------------------------------+|                |
-+---------+----------------------+--------------------------------------------+----------------+
++--------------------------------------------------------------------------------------+
+|  [V(*)mto]   wordmark 36-40px     |   (*) VIMTO CORDIAL Co.  INVITATION No. 01       |
+|  CORDIAL PRESS - PRIVATE CELLAR   |                           [[ NEW MEMBER ]]       |
+|                                   |   ---------------------------------------------  |
+|                                   |   Create your account  << Fraunces 28/34 >>      |
+|  Private                          |   Vimto is invite-only. You'll need a            |
+|  communication,                   |   registration code to join.                     |
+|  without the                      |                                                  |
+|  bloat.                           |   01  Registration code (required)               |
+|  << Fraunces poster 40-64px >>    |   +------------------------------------------+   |
+|  << line-height 0.98 >>           |   | (*) REG-9X2Q-7KPD                        |   |
+|                                   |   +------------------------------------------+   |
+|          << giant CordialDrop >>  |   Ask the person who invited you for a code.     |
+|      << watermark, aria-hidden >> |   << code stamp box: ink 1.5px + 2px shadow >>   |
+|        << partial crop at edge >> |                                                  |
+|                                   |   02  Username (required)                        |
+|  measure grid: 32px hairlines     |   __________________________________________     |
+|  + 1 vertical Cordial margin rule |   alex_v                        << ruled line >> |
+|  at 24px from text edge           |   3-32 characters. Lowercase letters,            |
+|                                   |   numbers, periods, and underscores.             |
+|  PRIVATE CORDIAL - SMALL CIRCLE   |   This is how friends find you.                  |
+|  EST. 2026                        |                                                  |
+|                                   |   03  Display name (required)                    |
+|                                   |   __________________________________________     |
+|                                   |   Alex                                           |
+|                                   |                                                  |
+|                                   |   04  Password (required)          [Show]        |
+|                                   |   __________________________________________     |
+|                                   |   .......................................        |
+|                                   |   At least 8 characters. Up to 128.              |
+|                                   |                                                  |
+|                                   |   [[            Create account            ]]     |
+|                                   |   << Cordial stamp: ink outline + hard shadow >> |
+|                                   |   << 90ms press; hover lift fine pointers only >>|
+|                                   |                                                  |
+|                                   |   Already have an account?     Sign in <<link>>  |
+|                                   |   << slip: 4px Cordial spine, 5px 5px shadow >>  |
++--------------------------------------------------------------------------------------+
 ```
 
-**Interactive elements and behavior**
+**Phase 1 behavior and labels (unchanged):** four required fields. Username is lowercased while typing, 3-32 chars `[a-z0-9_.]`; helper "3–32 characters. Lowercase letters, numbers, periods, and underscores. This is how friends find you." Display name 1-64; helper "The name shown in chats. You can change it later." Password 8-128 with show/hide `IconButton` (`aria-label` Show/Hide password, `aria-pressed`); helper "At least 8 characters. Up to 128." Registration code is case-insensitive; displays uppercase in monospace for convenience (`text-transform: uppercase`, `autoCapitalize="characters"`, `autoComplete="off"`, `autoCorrect="off"`, `spellCheck={false}`); helper "Ask the person who invited you for a code."; empty error "Enter your registration code."
 
-| Element | Label / action |
-|---|---|
-| Rail `(V)` | Product mark / app identity (decorative). |
-| Rail `[Friends]` | Opens Friends; tooltip `Friends`; shows pending-request badge when > 0. |
-| Rail `[HH]` (selected) | Community `Hearth & Home`; selected indicator bar on the left edge (4×28 px, Cordial brand token) + selected background; tooltip shows name. |
-| Rail `[DG]`, `[GW] .` | Other communities; `.` = unread dot (accessible `Game Night, unread messages`). |
-| Rail `[+]` | `Join community`; opens Join dialog (§UX F-03 / O1). |
-| Rail `[You]` | `You / Settings`; opens Settings (§11). |
-| Sidebar header `[v]` | Community menu: `Community settings` (owner/admin only), `Leave community` (members; not in v1 admin frame). |
-| Sidebar `># general` | Selected text channel; `>` is the selected background + left indicator in real UI. `aria-current="page"`. |
-| Sidebar `# random (3)` | Unread count badge `3`; bold name + count; accessible `3 unread messages`. |
-| Sidebar `~ Lounge (2)` | Voice channel with 2 connected; selecting opens voice view and never activates the mic. |
-| Sidebar user panel `[*]` | Settings gear button labelled `Settings`; panel shows avatar, display name, `@username` (truncated if long), own presence text `Online`. |
-| Content header `[Members]` | Toggles the member list (`aria-expanded`); hidden when no channel is open. |
-| Content header `[i]` | Channel info / community settings shortcut for owner/admin (in v1 this is the channel menu: `Community settings` if allowed, `Copy channel name` not required). |
-| Messages | Hover/focus reveals Copy text + More actions `[...]`; More menu: `View profile`, `Delete message` (own messages only). |
-| Composer | Placeholder `Message #general`; `[Send]` disabled until text is entered; Enter sends, Shift+Enter newline on desktop. |
-| Member list | Clicking a member opens their profile; presence text is rendered in real UI (icon + label). `[Members]` hidden in compact layouts unless drawer opened. |
+**States:** primary stamp "Create account" -> "Creating account..." with spinner, fields read-only; 403 field error "That registration code isn't valid or has already been used."; 409 field error "That username is already taken. Try another." followed by "Already yours? Log in instead" link (switches to Login with username prefilled); 429 warning band "Too many attempts. Try again in N seconds." + countdown-disabled stamp; offline form alert "You're offline. Connect to the internet to create your account."; server error "Something went wrong on our side. Try again."; **on 201** client immediately signs in with the same username/password and enters the Phase 1 shell; only if auto sign-in fails does it switch to Login with username prefilled + success notice "Account created. Sign in to continue." (Password focused on desktop, heading on touch). Field indices are `aria-hidden`; real labels remain "Registration code", "Username", "Display name", "Password".
 
-**Notes:** The rail and sidebar do not scroll with messages. Content header is sticky; message list scrolls between header and composer. No "voice connected" bar is shown because the user is not in voice. If a new message arrives while scrolled up, a floating `New messages` button (rectangular, 6 px radius) with a down arrow appears just above the composer.
+**Android <768 px:** compact masthead (~160-190 px): wordmark 28-30 px + Fraunces 28/34 "Private communication, / without the bloat." + small Drop watermark/seal on canvas + measure grid; slip below with 16 px side margins, 4 px radius, 3 px hard shadow, 18-20 px padding, starts within first viewport. Fields 48 px touch height / 16 px input text; code box 48 px with 16 px Drop prefix; primary stamp full-width 48 px; switch link 44 px hit height; bottom padding includes safe-area inset; vertical scroll only; no hover-only cues.
 
 ---
 
-## 4. Desktop voice channel view + connected voice bar
+## 3. Login (Cordial Press two-leaf auth)
 
-Same desktop shell; `["~ Lounge"]` selected. The microphone is requested only after the user activates `[ Join voice ]`. The frame shows the **connected** state: two participant tiles, status row, and the 64 px VoiceControlBar spanning the content + member-list columns.
+Same paste-up as Register; slip variant is RETURNING MEMBER. The success notice slot inside the slip is shown only for the registration fallback; all notices are inline status bands (not a banner or modal).
 
 ```text
-+---------+----------------------+--------------------------------------------+----------------+
-|   (V)   | Hearth & Home    [v] | ~ Lounge                     [Members] [i] | Members (5)    |
-|         |                      |--------------------------------------------|                |
-|         |                      |                                            | -------------- |
-|         | TEXT CHANNELS        |  +-----------------+  +-----------------+  | OWNER          |
-|[Friends]| # general            |  |   (SA) Sam      |  |   (AV) Alex     |  | (AV) Alex   You|
-| [HH]    | # random         (3) |  |    [speaking]   |  |  (You) Connected|  | ADMIN          |
-| [DG]    | # off-topic          |  +-----------------+  +-----------------+  | (SA) Sam    ~  |
-| [GW]  . |                      |                                            | MEMBERS        |
-|         | VOICE CHANNELS       |  Connected to Lounge (2)                   | (JO) Jo     @  |
-|         |>~ Lounge        (2)  |  Browse other channels - voice stays on.   | (MA) Max    @  |
-|         | ~ AFK                |                                            | (LE) Lee    -  |
-|         |                      |                                            |                |
-|         |                      |                                            |                |
-|         |                      |                                            |                |
-|         |                      |                                            |                |
-|         |                      |                                            |                |
-|  [+]    |                      |                                            |                |
-|         |----------------------+--------------------------------------------+----------------+
-| [You]   | (AV) Alex        [*] | (o) Lounge  Voice connected (2) [Mic] [Deaf] [Disconnect]   |
-|         |                      +-------------------------------------------------------------+
-+---------+----------------------+--------------------------------------------+----------------+
++--------------------------------------------------------------------------------------+
+|  [V(*)mto]   wordmark 36-40px     |   (*) VIMTO CORDIAL Co.  INVITATION No. 01       |
+|  CORDIAL PRESS - PRIVATE CELLAR   |                       [[ RETURNING MEMBER ]]     |
+|                                   |   ---------------------------------------------  |
+|                                   |   Welcome back          << Fraunces 28/34 >>     |
+|  Private                          |   Sign in to your private corner of Vimto.       |
+|  communication,                   |                                                  |
+|  without the                      |   +------------------------------------------+   |
+|  bloat.                           |   | [v] Account created. Sign in to continue. |  |
+|  << Fraunces poster 40-64px >>    |   +------------------------------------------+   |
+|                                   |   << optional success notice: ONLY when       >> |
+|          << giant CordialDrop >>  |   << registration auto sign-in failed         >> |
+|      << watermark, aria-hidden >> |                                                  |
+|                                   |   01  Username (required)                        |
+|  measure grid: 32px hairlines     |   __________________________________________     |
+|  + vertical Cordial margin rule   |   alex_v                        << ruled line >> |
+|                                   |                                                  |
+|  PRIVATE CORDIAL - SMALL CIRCLE   |   02  Password (required)          [Show]        |
+|  EST. 2026                        |   __________________________________________     |
+|                                   |   .......................................        |
+|                                   |                                                  |
+|                                   |   [[              Sign in               ]]       |
+|                                   |   << Cordial stamp, full width 48px >>           |
+|                                   |                                                  |
+|                                   |                                                  |
+|                                   |   New to Vimto?                                  |
+|                                   |   Create an account with a registration code.    |
+|                                   |   << underlined switch link, 44px touch >>       |
+|                                   |                                                  |
+|                                   |   << slip: flat 4px Cordial spine at left, >>    |
+|                                   |   << 1.5px ink outline, 5px 5px hard shadow >>   |
++--------------------------------------------------------------------------------------+
 ```
 
-**Connected-state details**
+**Phase 1 behavior and labels (unchanged):** heading "Welcome back"; subcopy "Sign in to your private corner of Vimto."; fields **Username** (index 01; `autoComplete="username"`, lowercased) and **Password** (index 02; show/hide, `autoComplete="current-password"`, helper none); primary stamp **Sign in** -> "Signing in..." (disabled while submitting; fields read-only); switch line "New to Vimto?" + **Create an account with a registration code.** No "Remember me".
 
-- Participant tile (md): surface-2, radius 12 px, 1 px border, centered 64–72 px initials avatar, speaking ring, name + `You` badge; muted/deafened states add MicOff/HeadphoneOff icons with visible `Muted` / `Deafened` text (none shown in this frame).
-- Status row `Connected to Lounge (2)` + helper `Browse other channels - voice stays on.` live in the channel view; the persistent proof is the VoiceControlBar.
-- VoiceControlBar (64 px, spans content + member list; on compact it spans from the rail/sidebar edge to the window edge):
-  - Left: AudioLines icon + `Lounge` (button that opens the voice channel view) + `Voice connected · 2 connected` status. While reconnecting, this reads `Reconnecting voice...` with a progress glyph.
-  - `[Mic]`: toggle, accessible `Mute microphone`, `aria-pressed`; when muted reads `Unmute`/icon swaps and status announces `You are muted`. Tooltip includes `Ctrl+Shift+M`.
-  - `[Deaf]`: toggle, accessible `Deafen`; when deafened forces muted mic and disables `[Mic]` with explanation `Undeafen to change your microphone.`
-  - `[Disconnect]`: danger-outline button with PhoneOff icon; accessible name `Disconnect from Lounge`; ends voice, removes the bar, shows toast `Disconnected from Lounge.`
+**States:** 401 "Incorrect username or password." (focus Password; never say which field); missing fields "Enter your username." / "Enter your password."; 429 countdown-disabled warning band; offline "You're offline. Connect to the internet to sign in."; network "Can't reach Vimto right now. Try again in a moment."; inline notices: "Signed out." (info after sign-out), "Your session has expired. Sign in again." (warning/info), "Account created. Sign in to continue." (success fallback only). Inline notice = stamp band (1.5 px tone outline, tonal subtle fill, 2 px radius, optional 2 px print shadow; icon + text; `role="status"`/`role="alert"`).
 
-**Other states of this screen (not separately drawn)**
+**Focus:** desktop -> Username (Password when username prefilled from fallback); touch -> slip heading. Ring 2 px focus colour, 2 px offset. On success -> Phase 1 shell (future: F-02 bootstrap). Non-Tauri browser preview shows under the slip in muted mono/caption with Info icon: "Browser preview: sign-in works, but your session ends when you reload this page."
 
-- **Not connected, empty:** participant grid area replaced by `EmptyState`: `No one's here yet` / `Join voice to start talking. Your microphone stays off until you join.` / primary `[ Join voice ]`; no bar; no permission prompt has occurred.
-- **Not connected, occupied:** participant tiles + primary `[ Join voice ]` (or `[ Switch here ]` with caption `You're connected to General.` when already in another channel). Member list shows `~` for connected users.
-- **Requesting permission:** CTA disabled and reads `Requesting microphone access...`; OS prompt appears; `[ Cancel ]` available.
-- **Permission denied / no mic:** inline alert `Microphone access is blocked. Allow microphone access in your device settings, then try again.` + `[ Try again ]` (+ `[ Open settings ]` on Android when permanently denied). No bar appears. Alternate copy: `We couldn't find a microphone. Connect one and try again.`
-- **Connecting:** status `Connecting...` + `[ Cancel ]`.
-- **Connected, muted:** `[Mic]` swaps to MicOff and pressed styling; bar status adds `· You are muted`.
-- **Reconnecting:** bar stays, status `Reconnecting voice...`; Mic/Deafen disabled; `[Disconnect]` active; after 15 s the bar is removed and an alert offers `[ Reconnect ]` / `[ Dismiss ]`.
-- **Switching channels:** selecting another voice channel while connected shows that channel view with primary `[ Switch here ]`; activating it shows connecting state in the target; toast on success `Switched to Lounge.` / failure falls back to reconnect or disconnect error.
+**Android:** same compact masthead + slip stack as Register (RETURNING MEMBER; heading Welcome back; two fields; full-width Sign in stamp).
 
 ---
 
-## 5. Android — channel list (Communities tab)
+## 4. Phase 1 authenticated placeholder shell + Profile (Cordial Press restyle)
 
-44-column frame; 42-column content area. Bottom tab bar is visible on root tabs; the integration hint below is annotation, not UI copy. No voice connected.
+Shipped Phase 1 information architecture, restyled. Desktop >=900 px shows the two leaves side by side (welcome left, profile right) within a 980 px max-width spread; the frame stacks them so fields stay legible. Android stacks exactly as drawn with the masthead tightened.
+
+```text
++------------------------------------------------------------------------------+
+|  [V(*)mto]  PRIVATE CELLAR        (AV) Alex  @alex         [[ Sign out ]]    |
+|  << masthead 72px, ink bottom rule; avatar 40px ink ring + hard shadow >>    |
+|  ==========================================================================  |
+|  +--- MEMBERSHIP - PRIVATE CELLAR -------------------+   << leaf 1 >>        |
+|  |  (*) MEMBERSHIP - PRIVATE CELLAR         ( Seal ) |                       |
+|  |                                         << Drop + Measure >>              |
+|  |  You're in                << Fraunces 32/38 >>     |                      |
+|  |  Your account is ready, Alex. Communities,        |                       |
+|  |  text channels, and voice are arriving in later   |                       |
+|  |  phases -- there is nothing to join or send yet.  |                       |
+|  |  ================================================ |                       |
+|  |  01   [users] Communities       [[ COMING LATER ]] |                      |
+|  |  ------------------------------------------------ |                       |
+|  |  02   [msg]   Messaging         [[ COMING LATER ]] |                      |
+|  |  ------------------------------------------------ |                       |
+|  |  03   [voice] Voice             [[ COMING LATER ]] |                      |
+|  |  ================================================ |                       |
+|  |  SHEET 01 - PRIVATE CELLAR    << optional folio >> |                      |
+|  +---------------------------------------------------+                       |
+|  << mobile: leaf 1 stacks FIRST; Drop watermark crops in top-right >>        |
+|  << rows are a ledger: mono index + Lucide icon + label + stamp badge >>     |
+|                                                                              |
+|  +--- PROFILE - 01 ---------------------------------+   << leaf 2 >>         |
+|  |  Profile                    << Fraunces headline >> |                     |
+|  |  Signed in as @alex. Usernames can't be changed   |                       |
+|  |  in this release.                                 |                       |
+|  |  ================================================ |                       |
+|  |  (ok) Profile updated.     << inline status band >> |                     |
+|  |  ------------------------------------------------ |                       |
+|  |  01  Display name (required)                      |                       |
+|  |  _______________________________________________  |                       |
+|  |  Alex                                             |                       |
+|  |  The name shown in chats.                         |                       |
+|  |                                                   |                       |
+|  |  02  Bio                                 0 / 280  |                       |
+|  |  +---------------------------------------------+  |                       |
+|  |  | Tell people a little about yourself.        |  |                       |
+|  |  |                                             |  |                       |
+|  |  +---------------------------------------------+  |                       |
+|  |  Optional. A short note about you.                |                       |
+|  |  << boxed textarea, 1.5px ink outline, 4px radius>> |                     |
+|  |                                                   |                       |
+|  |  03  Avatar URL                                   |                       |
+|  |  _______________________________________________  |                       |
+|  |  https://...                                      |                       |
+|  |  Optional. A direct image link (http or https,    |                       |
+|  |  up to 512 characters).                           |                       |
+|  |                                                   |                       |
+|  |  [[ Save changes ]]     [ Discard changes ]       |                       |
+|  |  << primary stamp 40px >>  << quiet/disabled >>   |                       |
+|  +---------------------------------------------------+                       |
+|  ==========================================================================  |
+|  + SERVER: (ok) connected  vimto-api 0.1.0    VIMTO - CORDIAL PRESS          |
+|  << colophon mono-sm; unreachable shows (!) Server: unreachable + Retry >>   |
++------------------------------------------------------------------------------+
+```
+
+**Motif placement:** Drop tittle in masthead wordmark; avatar monogram fills Cordial; seal md + Drop watermark in welcome leaf; measure rule above the numbered rows; row indices `01`-`03` and stamp badge text use Azeret Mono; profile overline `PROFILE - 01`; both leaves are 4 px-radius slips with 1.5 px ink outlines and 4 px 4 px hard print shadows (no rounded-card SaaS look); no Drop in buttons, fields, status bands or footer. The memory-only browser note appears above the leaves as a quiet info band: "This session is kept in memory only and ends when you reload the app." (Tauri builds hide it).
+
+**Shipped copy and behavior (must stay identical):** heading "You're in"; body "Your account is ready, {display name}. Communities, text channels, and voice are arriving in later phases — there is nothing to join or send yet."; upcoming rows "Communities", "Messaging", "Voice" + "Coming later". Profile: Display name 1-64 helper "The name shown in chats."; Bio optional <=280 helper "Optional. A short note about you." placeholder "Tell people a little about yourself." counter always visible `n / 280`; Avatar URL optional <=512 full `http`/`https` image URL helper "Optional. A direct image link (http or https, up to 512 characters)." placeholder `https://…`. Save changes disabled until dirty+valid, loading label "Saving changes…", PATCHes only changed fields and explicit `null` clears Bio/Avatar URL; Discard changes disabled when clean, restores values; success is the inline `role="status"` alert "Profile updated." (persistent band, not toast); errors inline as implemented (offline "You're offline. Reconnect to save your profile."). Header Sign out = tonal vermilion `danger-outline` stamp (LogOut icon + label, no dialog, 44 px min touch). Footer server line: checking / connected + app name/version / unreachable + Retry. An invalid Avatar URL image silently falls back to the monogram; there is no color picker.
+
+**Responsive:** desktop >=900 px = two leaves side by side, 32 px gutter; 768-899 px single column; Android <768 px single column, 16 px side padding + safe areas, leaf padding 18-20 px, 3 px print shadow, Save changes above Discard changes as full-width 48 px stamps, masthead 64 px min (Sign out may move to its own row under 360 px); identity truncates but Sign out never does. Press transform 90 ms (disabled under reduced motion); focus ring 2 px / 2 px offset never clipped by print shadows.
+
+---
+
+## 5. Desktop main shell + text channel (future Cordial Press target)
+
+Conceptual layout: numbered community plates in the spine, ruled channel index, masthead header, ledger message rows (no bubbles), index-card composer. Structure and IA stay as UX_SPEC; this is the target visual language.
+
+```text
+ +---------+------------------------+-----------------------------------------------+-------------+      
+ | [V(*) ] |  HEARTH & HOME  [menu] |  01  # general             [Members] [stamp] |  MEMBERS  4 |       
+ |  SPINE  |  COMMUNITY 01          |  ===========================================  |  ========== |      
+ |  (01)   |  ====================  |  TODAY                                      |  OWNER      |        
+ |  [HH]   |  TEXT CHANNELS - 01-03 |  -------------------------------------------  |  (AV) Alex  |      
+ |  [v]    |  01  # general         |  | 10:02 | (SA) Sam  [ADMIN]                 |  ADMIN      |       
+ |  [02]   |  02  # random      (*)|  |       | Hello everyone! Welcome to      |  (SA) Sam ~ |          
+ |  [03]   |  03  # off-topic       |  |       | Hearth & Home.                 |  MEMBERS    |          
+ |  ...    |  ====================  |  |       |                                |  (JO) Jo  @ |          
+ |  +      |  VOICE CHANNELS - 04+  |  | 10:03 | (AV) Alex (You)                |  (MA) Max @ |          
+ |  (You)  |  04  ~ Lounge     (2)  |  |       | Happy Friday!                  |  (LE) Lee - |          
+ |         |  05  ~ AFK             |  |       |               << no bubble >>   |             |         
+ |         |                        |  |       | [Copy] [More]   << hover/focus |             |          
+ |         |  ====================  |  |       |                   stamp bar >>|             |           
+ |         |  (AV) Alex  @alex  [*] |  |       |                                |             |          
+ |         |                        |  | 10:07 | (SA) Sam  [ADMIN]              |             |          
+ |         |                        |  |       | This message was deleted.      |             |          
+ |         |                        |  |       | << struck ledger tombstone >>  |             |          
+ |         |                        |  |       |                                |             |          
+ |         |                        |  | 10:14 | (JO) Jo                        |             |          
+ |         |                        |  +-------+--------------------------------+-------------+          
+ |         |                        |  +-------------------------------------------+                     
+ |         |                        |  | (*) TO: #general         0 / 2,000       |                      
+ |         |                        |  | Message #general                          |                     
+ |         |                        |  |                     [[ Send ]]  <<stamp>> |                     
+ |         |                        |  +-------------------------------------------+                     
+ +---------+------------------------+-----------------------------------------------+                    
+ | << rail: 48px numbered plates, 8px unread Drop (*), 2px Cordial edge marker for selected; bg sunken >>
+ +---------+------------------------+-----------------------------------------------+                    
+ << sidebar masthead = Fraunces headline; section headings = Azeret overline + measure rule >>           
+```
+
+**Motif placement:** rail = 72 px spine with 48 px numbered plates (Azeret index + monogram), unread 8 px Drop, selected 4x28 Cordial indicator bar; channel rows = `index 01 | icon | name` ledger rows with unread Drop + rectangular count stamp, selected 2 px Cordial edge marker; sidebar masthead in Fraunces `headline` with overline `COMMUNITY 01`; content header overline `CHANNEL 01 - TEXT` + Fraunces `headline` `# general`; message rows = 56 px timestamp margin (Azeret Mono `mono-sm`), 40 px avatar stamp, author 600 + role stamp badge, 16/24 body, no bubbles; hover/focus reveals 28 px stamp action buttons; date divider = 1 px rule + Azeret Mono uppercase `21 DEC 2026`; new divider = Drop lead + `NEW`; tombstone = struck muted row; composer = index-card slip with `TO: #general` mono overline, rectangular Send stamp, no pill input; member list = flat ledger with mono counts and stamp role badges.
+
+**States:** loading skeleton rows (flat ledger lines, static under reduced motion); empty channel = CordialSeal + folio `FIRST PAGE` + Fraunces "This is the start of #general." + body + active slip; unread = Drop + rectangular count; failed send = tonal danger wash + icon + "Not sent" + Retry/Remove; scroll-up = rectangular "New messages" stamp button; offline = honey notice strip + disabled slip; empty community = seal + "No channels yet".
+
+---
+
+## 6. Desktop voice channel view + ON AIR strip (future)
+
+```text
+ +---------+------------------------+-----------------------------------------------+-------------+               
+ |  SPINE  |  HEARTH & HOME  [menu] |  04  ~ Lounge            [Members] [stamp]   |  MEMBERS  2 |                
+ |  [HH]   |  TEXT CHANNELS - 01-03 |  ===========================================  |  ========== |               
+ |  [v]    |  01  # general         |  (SA) Sam  [ADMIN]  ~ In voice               |  (SA) Sam ~ |                
+ |  ...    |  02  # random          |  +--------------------------+                 |  (AV) Alex |                
+ |  (You)  |  VOICE CHANNELS - 04+  |  |   (SA) Sam               |                 |  << flat   |                
+ |         |  04  ~ Lounge  (2) (*)|  |   |||||  << honey meter >>|                 |    list,   |                
+ |         |  05  ~ AFK             |  |   Speaking               |                 |    no card>>|               
+ |         |                        |  +--------------------------+                 |             |               
+ |         |                        |  +--------------------------+                 |             |               
+ |         |                        |  |   (AV) Alex  (You)       |                 |             |               
+ |         |                        |  |   |||||  connected       |                 |             |               
+ |         |                        |  +--------------------------+                 |             |               
+ |         |                        |  << slabs: surface-2, 6px radius, ink hairline>>|             |             
+ |         |                        |                                               |             |               
+ |         |                        |  You can browse other channels; voice stays.  |             |               
+ |         |                        +-----------------------------------------------+-------------+               
+ |         |  ======================+-----------------------------------------------+-------------+               
+ |         |                        | [ON AIR] (*) Lounge  ||||| Voice connected  [Mute] [Deaf] [[ Disconnect ]] |
+ |         |                        | << honey square tally + Azeret ON AIR; Fraunces channel name >> |           
+ +---------+------------------------+-----------------------------------------------+-------------+               
+```
+
+**Motif placement:** voice slab = 6 px-radius surface-2 with 1.5 px hairline, avatar stamp 40-72 px, 5-tick CordialMeasure in honey when speaking (centre-out fill; static three-tick pattern under reduced motion), neutral MicOff/HeadphoneOff + visible "Muted"/"Deafened" labels. ON AIR strip = full-width docked surface-2 with 1.5 px top ink rule, 8x8 px honey square tally + Azeret Mono overline `ON AIR` in honey + Fraunces `headline` channel name + mono count; Mute/Deafen are neutral ghost controls; Disconnect is a tonal vermilion stamp (1.5 px danger-fg outline, PhoneOff + label, hard print shadow). Never use the CordialDrop in honey. Labels remain: Join voice, Switch here, Disconnect, Mute, Deafen.
+
+**Not-connected states:** empty -> seal + "No one's here yet" + body + primary `[[ Join voice ]]`; occupied -> slabs + `[[ Join voice ]]`; requesting permission -> CTA disabled "Requesting microphone access..." + `[ Cancel ]`; denied -> inline alert "Microphone access is blocked..." + `[[ Try again ]]`; connecting -> status + `[ Cancel ]`; reconnecting -> bar visible with outlined tally + "Reconnecting voice...", Mute/Deafen disabled, Disconnect active; after 15 s -> alert "Voice disconnected" + Reconnect/Dismiss. Mic permission is requested only after Join voice.
+
+---
+
+## 7. Android - channel list (future)
 
 ```text
 +------------------------------------------+
 |[status bar / safe-area inset]            |
-| (HH) Hearth & Home                  [v]  |
+| (HH) Hearth & Home                    [v]|
 |------------------------------------------|
-| TEXT CHANNELS                            |
-| # general                          (3)   |
-| # random                                 |
-| # off-topic                              |
+| COMMUNITY 01 - CHANNELS                  |
+| 01  # general                        (3) |
+| 02  # random                       (*)   |
+| 03  # off-topic                          |
 |                                          |
-| VOICE CHANNELS                           |
-| ~ Lounge                  (SA)(JO) +1    |
-| ~ AFK                                    |
-|                                          |
-|                                          |
+| VOICE CHANNELS - 04+                     |
+| 04  ~ Lounge             (SA)(JO) +1     |
+| 05  ~ AFK                                |
 |                                          |
 |                                          |
 |------------------------------------------|
-| [Communities]     [Friends (2)]     [You]|
+| [Communities]   [Friends (2)]   [You]    |
 |[gesture bar / safe-area inset]           |
 +------------------------------------------+
 ```
 
-**Interaction labels**
-
-- Whole header `(HH) Hearth & Home [v]` is a button (`aria-haspopup="dialog"`, `aria-expanded`); tapping opens the **Your communities** bottom sheet: current community marked `Current`, other communities, and a `[+ Join with code]` row. `[v]` is a ChevronDown icon in real UI.
-- Channel rows are 48 px touch targets. Text channel `# general` shows an unread count badge `(3)`; voice channel `~ Lounge` shows overlapping participant avatars + count `+1` (three total); accessible label `Lounge, voice channel, 3 people connected`.
-- Tapping a text channel pushes **Chat** (§6). Tapping a voice channel pushes the voice channel view with participant tiles and the explicit `[ Join voice ]` button. **No microphone permission is requested from this screen.**
-- Bottom tab bar is 56 px + safe-area inset: `[Communities]` (current, brand color + indicator), `[Friends (2)]` (pending request count badge), `[You]`. Nav semantics (`<nav aria-label="Primary">`, `aria-current="page"`), not ARIA tabs.
-- The tab bar is visible only on the three root tabs; pushed screens hide it and show a Back button in a 56 px app bar.
-
-**States**
-
-- No communities: the content area is replaced by the **No communities** empty state (§13A) with `[ Join with code ]`; the community header is hidden or shows `Vimto` with a `[+ Join]` action.
-- Loading: 6 skeleton rows + 2 overline skeletons + skeleton header button.
-- Empty community: `No channels yet` / `An owner or admin hasn't created channels yet. Check back soon.`
-- Error: `We couldn't load this community.` + `[ Try again ]`.
-- Offline (cached): reads read-only; ConnectionBanner sits above the community header; `[+ Join with code]` in the switcher sheet disabled.
+**Motif placement / notes:** header = community switcher button with overline `COMMUNITY 01 - CHANNELS`; rows are 48 px ledger rows with Azeret index `01`, icon, name; unread 8 px Drop + rectangular count stamp; voice rows show up to two overlapping 18 px outlined avatars + mono count; section headings use Azeret Mono overline + 1.5 px measure rule (16 px Cordial segment). Tapping a text channel pushes Chat; tapping a voice channel pushes the voice view with explicit `[[ Join voice ]]`; no mic request on this screen. Bottom navigation = 56 px + safe-area bar on canvas with 1.5 px top rule; active tab gets a 2 px Cordial top indicator + emphasis; nav semantics (not pill tabs). Empty/loading/error states use seal + folio + stamp notices; no rounded skeleton cards.
 
 ---
 
-## 6. Android — chat (text channel, pushed screen)
-
-44-column frame. Top safe-area inset, 56 px app bar with Back, message list scroll, reserved typing line, composer above bottom safe-area inset. Tab bar is hidden. The dashed line inside the composer and message area are structural separators, not literal UI text.
+## 8. Android - chat (future)
 
 ```text
 +------------------------------------------+
 |[status bar / safe-area inset]            |
-| [<] # general          [Members] [...]   |
-|------------------------------------------|
+| [<]  01 # general    [Members]  [stamp]  |
+|==========================================|
+|                 TODAY                    |
+| ---------------------------------------- |
+| 10:02 (SA) Sam  [ADMIN]                  |
+|       Hello everyone! Welcome to         |
+|       Hearth & Home.                     |
 |                                          |
-| --------------- Today ----------------   |
-| (SA) Sam  10:02 AM                       |
-| Hello everyone! Welcome to Lounge.       |
-| Welcome!                                 |
+| 10:03 (AV) Alex (You)                    |
+|       Happy Friday!                      |
 |                                          |
-| (AV) Alex (You)  10:03 AM                |
-| Happy Friday!                            |
+| 10:07 (SA) Sam  [ADMIN]                  |
+|       This message was deleted.          |
+|       << struck muted ledger tombstone>> |
 |                                          |
-| [x] This message was deleted.            |
+| 10:14 (JO) Jo                            |
+|       ... three small (*) Drops          |
+|       Jo is typing...                    |
 |                                          |
-|                                          |
-|                                          |
-| Sam is typing...                         |
 |+----------------------------------------+|
-|| Message #general              [Send]   ||
+|| (*) TO: #general            0 / 2,000  ||
+|| Message #general                       ||
+||                   [[ Send ]]  <<stamp>>||
 |+----------------------------------------+|
 |[gesture bar / safe-area inset]           |
 +------------------------------------------+
 ```
 
-**Interaction labels & mobile rules**
-
-- `[<]` = Back (pops to channel list; active voice connection, if any, stays alive and mini-bar remains).
-- `[Members]` opens the member list panel/sheet; `[...]` opens channel actions (owner/admin: `Community settings` when allowed).
-- Message **More actions** `[...]` is a 44 px button visible at the top-right of each message on Android (not drawn on every row here for clarity). **Long-press** (~500 ms) on a message opens an action sheet with `View profile`, `Copy text`, and `Delete message` (own messages only). Both paths lead to the same actions.
-- Tapping own message `[...]` → `Delete message` → confirmation dialog: `Delete message?` / `This can't be undone.` / `[ Cancel ]` `[ Delete ]`. After confirm, row becomes the tombstone `[x] This message was deleted.` (italic muted text; no actions).
-- Composer: placeholder `Message #general`; on Android, Enter inserts a newline and the visible `[Send]` button (44 px) sends. Disabled when empty/whitespace. Composer grows to 4 lines then scrolls internally.
-- If scrolled up and a new message arrives, a floating `[ New messages ↓ ]` button (rectangular, 6 px radius) appears just above the composer; tapping it scrolls to newest and hides the button.
-- If the message list is empty, it shows `This is the start of #general.` / `Say hello - your first message will appear here.` with the composer still active (§13C).
-- Offline: ConnectionBanner appears above the app bar; composer disabled with helper `You're offline. Reconnect to send messages.` Cached messages remain visible (§14).
-
-**Mobile member list (not separately drawn):** tapping `[Members]` opens a full-height panel or sheet grouped by role/presence with member rows. Tapping a row opens the profile sheet; closing returns focus to `[Members]`.
+**Motif placement / interaction:** header = 56 px app bar + ink bottom rule, Azeret Mono channel index/overline, Fraunces `headline` channel title (UI heading where height constrained), Back `[<]`, Members, More stamp; message rows = no bubbles, margin timestamps in Azeret Mono `mono-sm` (10:02), avatar stamps on the first message of a group, author UI 600 + role stamp badge, 16/24 body; date divider = 1 px rule + mono uppercase `TODAY`; tombstone = struck muted row with Trash2 + copy; typing = three 4 px CordialDrops (static 45% opacity under reduced motion) + UI caption; composer = index-card slip with `TO: #general` mono overline + counter, focus shows 16 px Drop at the left and 2 px outline, rectangular Send stamp 44 px. No tab bar on pushed screens; Back pops to list; active voice keeps the 56 px ON AIR mini-bar above the gesture inset. Android Enter inserts newline, Send button sends. Long-press or the visible More stamp button opens a 48 px-row action sheet: View profile, Copy text, Delete message (own, vermilion tone + icon). Touch targets >=44 px.
 
 ---
 
-## 7. Android — voice connected: mini-bar + expanded sheet
+## 9. Android - voice connected: ON AIR mini-bar + expanded sheet (future)
 
-### 7A. Root tab with mini-bar
-
-While connected to voice, the 56 px mini-bar slides up above the bottom tab bar on root tabs (on pushed screens like Chat it sits at the bottom edge above the safe-area inset, replacing the tab bar row). It stays visible while browsing channels and never auto-disconnects.
+### 9A. Root tab with mini-bar
 
 ```text
 +------------------------------------------+
 |[status bar / safe-area inset]            |
-| (HH) Hearth & Home                  [v]  |
+| (HH) Hearth & Home                    [v]|
 |------------------------------------------|
-| TEXT CHANNELS                            |
-| # general                          (3)   |
-| # random                                 |
-| # off-topic                              |
+| COMMUNITY 01 - CHANNELS                  |
+| 01  # general                        (3) |
+| 02  # random                             |
+| 03  # off-topic                          |
 |                                          |
-| VOICE CHANNELS                           |
-| ~ Lounge                  (SA)(JO) +1    |
-| ~ AFK                                    |
-|                                          |
+| VOICE CHANNELS - 04+                     |
+| 04  ~ Lounge            (SA)(JO) +1      |
+| 05  ~ AFK                                |
 |                                          |
 |------------------------------------------|
-| (o) Lounge (2) [Mute][Deafen][Disconnect]|
-| [Communities]     [Friends (2)]     [You]|
+| [|] ON AIR  Lounge  2   [Mute][Deafen][x]|
+| [Communities]   [Friends (2)]   [You]    |
 |[gesture bar / safe-area inset]           |
 +------------------------------------------+
 ```
 
-- Left region (approx. 60% of bar) is one large button: AudioLines icon + channel name + participant count + tiny live indicator. Accessible label `Voice controls for Lounge`; tapping (or swiping up on the bar) opens the expanded sheet (7B).
-- `[Mute]`, `[Deafen]`, `[Disconnect]` are 44×44 icon buttons in the real UI (labels shown here for readability; accessible names `Mute microphone`, `Deafen`, `Disconnect from Lounge`). Disconnect uses danger-ghost icon styling. While reconnecting, the status line shows `Reconnecting voice...`, mute/deafen are disabled, and Disconnect stays active.
-- **Disconnect** ends the voice session and removes the mini-bar: toast `Disconnected from Lounge.` Closing the expanded sheet never disconnects.
-- The bar sits above the tab bar; on pushed Chat screens there is no tab bar, so the mini-bar docks at the bottom safe-area edge and the composer leaves room above it.
+**Mini-bar (56 px + bottom safe-area context):** stamped strip with 1.5 px ink top rule + 3 px hard print shadow; left ~60% is one large expand button (>=44 px high) with 8 px honey square tally, Azeret Mono `ON AIR` overline in honey, channel name UI `label-md` 600 truncated, mono count; right 44x44 icon buttons Mute, Deafen, Disconnect (PhoneOff; danger-ghost square; accessible names "Mute microphone", "Deafen", "Disconnect from Lounge"). Docked above tab bar on root tabs; replaces the tab bar row at the bottom safe edge on pushed screens. Reconnecting changes tally to outlined + "Reconnecting voice...", with Mute/Deafen disabled, Disconnect active. Tap left or swipe up opens 9B; buttons do not expand. No CordialDrop in the bar.
 
-### 7B. Expanded voice sheet (Android BottomSheet)
-
-Opened by tapping the left region of the mini-bar. The app behind is dimmed by the scrim and inert. The sheet scrolls internally if content exceeds 80% viewport height; bottom padding includes the gesture-bar inset.
+### 9B. Expanded ON AIR sheet (BottomSheet)
 
 ```text
 +------------------------------------------+
 |[dimmed channel list behind scrim]        |
 |[dimmed app content / scrim]              |
 |+----------------------------------------+|
-||                 ====                   ||
-||  Lounge                      [Close x] ||
+||                  ====                  ||
+||  [|] ON AIR            [Close x]       ||
+||  Lounge                   <<Fraunces>> ||
 ||  Voice connected - 2 people            ||
 ||                                        ||
-||  +------------------+ +--------------+ ||
-||  | (SA) Sam         | | (AV) Alex    | ||
-||  | Speaking         | | You - Conn.  | ||
-||  +------------------+ +--------------+ ||
+||  (SA) Sam   [|||||] Speaking           ||
+||  (AV) Alex  (You) connected            ||
 ||                                        ||
-||  [ Mute ]   [ Deafen ]   [ Disconnect ]||
-||                                        ||
-||  [ View channel ]                      ||
+||  [[ Mute ]]  [[ Deafen ]]              ||
+||  [[ Disconnect ]]  [ View channel ]    ||
 ||  [gesture bar / safe area]             ||
 |+----------------------------------------+|
 +------------------------------------------+
 ```
 
-- Title `Lounge` + `Voice connected · 2 people` (or `Reconnecting voice...`). Close `[Close x]` is a 44 px icon button; scrim tap, swipe-down, Back, and Esc also close without disconnecting.
-- Participant tiles/list show avatar, name, speaking ring/status, `You`, and MicOff/HeadphoneOff text when muted/deafened.
-- Large labelled controls with icons: `[ Mute ]` toggle (accessible `Mute microphone`, `aria-pressed`; label/status `You are muted` when active), `[ Deafen ]` toggle (disables mute while deafened with helper `Undeafen to change your microphone.`), `[ Disconnect ]` danger solid with PhoneOff icon (`Disconnect from Lounge`).
-- `[ View channel ]` closes the sheet and navigates to the voice channel view. Focus is trapped in the sheet and returns to the mini-bar on close.
+**Sheet:** surface-1, 1.5 px ink outline, 10 px top radius, 5 px hard print shadow; 36x4 px ink handle (2 px radius); header = honey tally + Azeret Mono `ON AIR` overline, channel name in Fraunces `headline`, status in UI body; participant rows with 5-tick honey Measure (static under reduced motion), neutral mute/deafen icons + text; large labelled stamp controls >=48 px: Mute/Deafen neutral, Disconnect tonal danger-outline (PhoneOff + label, 1.5 px danger-fg outline, hard print shadow); `[ View channel ]` underlined quiet button closes the sheet and navigates. Scrim/Back/Esc/swipe-down/Close close without disconnecting. No pattern texture in the sheet; no Drop as tally.
 
 ---
 
-## 8. Incoming call overlay (1:1, voice or video)
-
-Full-viewport overlay at `--z-call-overlay`; shell behind is inert. Desktop centers the content in a 420 px stage card on the fixed opaque warm-ink stage (`--color-stage-bg` `#11100D`); Android fills the screen behind status/navigation bars, pads controls with safe-area insets, and keeps buttons ≥ 48 px. The wireframe shows the shared centered composition. There is **no close X**, and Esc/Android Back are ignored until Accept or Decline.
+## 10. Incoming call overlay + outgoing ringing (future)
 
 ```text
 +----------------------------------------------------------+
 |                                                          |
-|                        (  Sam  )                         |
-|                     [112 px avatar]                      |
+|                 [|] INCOMING CALL   * tally             | 
 |                                                          |
-|                          Sam                             |
-|                         @sam                             |
+|                      .-------------.                     |
+|                     |    (SA) Sam   |  <<avatar stamp>>  |
+|                      '-------------'                     |
+|                                                          |
+|                        Sam         <<Fraunces headline>> |
+|                       @sam         <<Azeret mono>>       |
 |                                                          |
 |                  Incoming video call                     |
 |                                                          |
-|                                                          |
-|           [ Decline ]              [ Accept ]            |
+|           [[ Decline ]]          [[ Accept ]]            |
+|      <<tonal vermilion stamp>>  <<Cordial stamp>>        |
 |                                                          |
 |      Calls ring only while Vimto is open. 30s timeout.   |
-|                                                          |
 +----------------------------------------------------------+
 ```
 
-**Interactive labels**
-
-- Avatar has a slow breathing ring (static under reduced motion). Copy reads `Incoming voice call` or `Incoming video call`.
-- `[ Decline ]`: danger-outline button, PhoneOff icon, accessible `Decline call from Sam`. Ends ringtone immediately and sends decline; overlay closes; caller sees `Call declined`.
-- `[ Accept ]`: primary brand button, Phone (or Video) icon, accessible `Accept voice call from Sam` / `Accept video call from Sam`. Requests microphone (and camera for video; camera denial offers `Continue voice only`) only after this explicit press, then transitions to active call.
-- Initial focus is on the overlay heading (not either button) to avoid accidental accept/decline; Tab moves to Decline, then Accept. 30-second ring timeout dismisses the overlay; caller sees `No answer`. If the caller cancels first, overlay dismisses and a toast shows `Missed call from Sam.`
-- A looping ringtone plays if the app is open/foreground (stops on accept/decline/cancel/timeout); the overlay + text is the primary signal. No push/OS call UI in v1.
-- **Outgoing ringing (caller side):**
-
-```text
-+--------------------------------------------+
-|                  (  Sam  )                 |
-|                   [avatar]                 |
-|                                            |
-|               Calling Sam...               |
-|                  Ringing...                |
-|                                            |
-|                 [ Cancel ]                 |
-|                                            |
-+--------------------------------------------+
-```
-
-  Outgoing shows `[ Cancel ]` (secondary, PhoneOff icon); Esc/Back cancel. Timeout after 30 s → `No answer`; decline → `Call declined`; busy/offline → `Unavailable` with `@sam is offline.` or `@sam is on another call.` Disposition states auto-dismiss after ~2 s or on `[ Close ]`.
+**Motif placement / behavior:** full-viewport fixed warm dark stage (`#11100D` both themes); centered stage card (`--call-card-bg` opaque, 1.5 px ink outline, 10 px `--radius-xl`, 5 px hard print shadow); top overline = Azeret Mono `INCOMING CALL` (outgoing uses `RINGING`) + 8 px honey square tally; 112 px circular avatar stamp with 1.5 px ink ring + hard shadow and slow Cordial breathing ring (static under reduced motion); peer name in Fraunces `headline`, `@username` in Azeret Mono `mono-sm`; two stamp buttons side by side >=48 px: **Decline** = tonal vermilion danger-outline (PhoneOff + label, 1.5 px danger-fg outline + hard print shadow), **Accept** = Cordial primary stamp (Phone/Video + label). Outgoing: same card, "Calling Sam..." / "Ringing...", single neutral secondary stamp `[[ Cancel ]]` (PhoneOff icon), 30 s timeout. No Close X, no Drop, no scrim-click dismiss; Esc/Android Back ignored for incoming; initial focus on the heading container; Tab -> Decline -> Accept; ended dispositions show centered UI text (no confetti/glow).
 
 ---
 
-## 9. Active video call — Android (full-screen overlay)
-
-Fills viewport edge-to-edge on the fixed warm-ink stage (`--color-stage-bg`); remote video is the stage; self-view is a decorative (`aria-hidden`) mirrored PiP; header and controls sit on the functional neutral ink scrim (`--color-stage-scrim`) with safe-area padding. The whole frame is the call overlay (no tab bar, no shell). Desktop uses the same top header + bottom control cluster with the self-view 120×160 px top-right. The scrim is allowed only for legibility over video; it is never a colored or decorative gradient.
+## 11. Active video call overlay (future)
 
 ```text
 +------------------------------------------+
 |[status bar / safe-area inset]            |
-| Sam                 Connected  02:14     |
+| [|] ON AIR   Sam     Connected  02:14    |
 |                                          |
 |+----------------------------------------+|
 ||                                        ||
@@ -474,368 +476,232 @@ Fills viewport edge-to-edge on the fixed warm-ink stage (`--color-stage-bg`); re
 ||                                        ||
 ||                                        ||
 |+----------------------------------------+|
+| [|]  You are muted                       |
 |                                          |
-| (o) You are muted                        |
-|                                          |
-|   [ Mute ]   [ Camera off ]  [ End call ]|
-|                                          |
+| [[ Mute ]] [[ Cam off ]] [[ End call ]]  |
+| << round: neutral | danger >>            |
 |[gesture bar / safe-area inset]           |
 +------------------------------------------+
 ```
 
-Note: the header and bottom control scrim overlay the stage in real UI; the boxed stage is schematic. In the real overlay, the remote video fills the entire screen behind the top and bottom functional ink scrims.
-
-**Interactive labels & states**
-
-- Top header (over safe-area top): remote display name `Sam`, call state `Connected`, elapsed timer `02:14` (tabular numerals; not a live region).
-- Stage:
-  - Remote camera on: remote video fills overlay (`object-fit: cover`; `--color-stage-bg` `#11100D` letterbox in both themes).
-  - Remote camera off: stage replaces video with peer avatar + `Sam's camera is off`.
-  - Remote video unavailable: avatar + `Sam's video is unavailable.` Audio continues.
-- Self-view inset: local camera feed mirrored, 2 px border, radius 12 px, `aria-hidden`; when camera off shows `Camera off` placeholder or own avatar with label.
-- `[ Mute ]`: toggle (Mic/MicOff, `aria-pressed`); label/accessible name `Mute microphone`; status line `You are muted` appears when muted; remote tile shows MicOff. Tooltip/desktop shortcut `Ctrl+Shift+M`.
-- `[ Camera off ]`: toggle (Video/VideoOff, `aria-pressed` reflecting camera on; accessible name `Camera` with visible status/action label). Off stops sending video immediately; remote sees avatar. Turning on may re-request permission; denial shows toast `Camera access is blocked. Allow camera access in your device settings.` and toggle stays off.
-- `[ End call ]`: large danger solid button (60 px, PhoneOff + label), accessible `End call`; ends call for both sides and closes overlay; toast `Call ended.` optional. Esc/Back ignored; only explicit buttons change call state.
-- **Voice-only active call variant:** no remote video, no self-view, no camera button. Centered large remote avatar tile with speaking ring, remote name, `Connected`, timer, `You are muted` status, `[ Mute ]` and `[ End call ]` controls.
-- **Reconnecting variant:** status chip `Reconnecting call...` with progress; End call stays enabled; media toggles disabled with explanation `Reconnecting call...`; after 10 s → `Call ended - connection lost.` and overlay dismisses (or shows Close).
-- **Disposition variant:** centered text e.g. `Sam ended the call.` / `Call declined` / `No answer` / `Unavailable`, auto-dismissing ~1.5–2 s or `[ Close ]`.
-- Camera/mic permission denial before/at call start uses the same overlay stage with an inline alert + `[ Try again ]` / `[ Continue voice only ]` (camera only) or `[ Try again ]` / `[ Close ]` (mic).
+**Motif placement / behavior:** remote video fills the viewport on the dark stage `#11100D`; header and controls sit on the functional neutral ink scrim (never a colored gradient). Header: honey tally + Azeret Mono `ON AIR` overline, peer name in Fraunces `headline`, mono tabular "Connected · 02:14", optional neutral status "You are muted"; local self-view PiP is mirrored, 2 px light border, 8 px radius, `aria-hidden`; remote camera off shows avatar stamp + "{Name}'s camera is off" on `#27211B`. Bottom controls are circular stage stamps (56 px, 1.5 px ink outline + hard 2 px print offset, 90 ms press): Mute toggle (Mic/MicOff, `aria-pressed` = muted, neutral), Camera toggle (Video/VideoOff, `aria-pressed` = camera on, neutral; visible "Camera off" when off), End call solid vermilion danger stamp (60 px, PhoneOff + label). No Drop in controls. Reconnecting shows outlined tally + "Reconnecting call..." chip, media toggles disabled, End call active. Voice-only active call replaces video with a centered large avatar slab + honey Measure + Mute/End call.
 
 ---
 
-## 10. Friends — desktop (All)
-
-Three-pane shell without a member list: rail 9 cols, Friends navigation 22 cols, content 60 cols (95 chars total). Android uses the same content list in the Friends tab with a horizontally scrollable tab row (`All / Online / Pending / Blocked`) and trailing `[+ Add friend]` action. Online count is 3, offline count is 1; Sam is in voice, Max is in a call.
+## 12. Friends screen - desktop (future)
 
 ```text
-+---------+----------------------+------------------------------------------------------------+
-|   (V)   | Friends              | Friends                                     [+ Add friend] |
-|         |                      | [All]   [Online]   [Pending (2)]   [Blocked]               |
-|[Friends]|> All                 |------------------------------------------------------------|
-| [HH]    |  Online              | Online - 3                                                 |
-| [DG]    |  Pending (2)         | (SA) Sam     @sam    In voice     [Call] [Video] [...]     |
-| [GW]  . |  Blocked             | (JO) Jo      @jo     Online       [Call] [Video] [...]     |
-|         |  Add friend          | (MA) Max     @max    In a call    [Call] [Video] [...]     |
-|         |                      |                                                            |
-|         |                      | Offline - 1                                                |
-|         |                      | (LE) Lee     @lee    Offline - 2h [Call] [Video] [...]     |
-|         |                      |                                                            |
-|         |                      |                                                            |
-|         |                      |                                                            |
-|         |                      |                                                            |
-|         |                      |                                                            |
-|  [+]    |----------------------|                                                            |
-|         | (AV) Alex        [*] |                                                            |
-| [You]   |                      |                                                            |
-+---------+----------------------+------------------------------------------------------------+
++---------+----------------------+------------------------------------------------------------+    
+|  [HH]   |  FRIENDS             |  Friends                                    [[ + Add friend ]] |
+|  [v]    |  ==================  |  [All]  [Online]  [Pending (2)]  [Blocked]                |     
+|  SPINE  |  > All               |  ========================================================  |    
+|         |    Online            |  ONLINE - 3                                                |    
+|         |    Pending (2)       |  (SA) Sam  @sam  In voice     [[Call]] [[Video]] [[...]]  |     
+|         |    Blocked           |  (JO) Jo   @jo   Online       [[Call]] [[Video]] [[...]]  |     
+|         |    Add friend        |  (MA) Max  @max  In a call   [Call-] [Video-] [[...]]      |    
+|         |                      |  --------------------------------------------------------  |    
+|         |                      |  OFFLINE - 1                                               |    
+|         |                      |  (LE) Lee  @lee  Offline - 2h [Call-] [Video-] [[...]]     |    
+|         |                      |  << flat ledger rows, 1px rules; no rounded friend cards>> |    
+|         |  ==================  |                                                            |    
+|         |  (AV) Alex  @alex [*]|                                                            |    
++---------+----------------------+------------------------------------------------------------+    
 ```
 
-**Interactive labels & behavior**
-
-- Content tabs (`role="tablist"`): `[All]` selected; `[Online]`; `[Pending (2)]` with count badge (incoming + outgoing pending; badge count is pending items); `[Blocked]`. `[+ Add friend]` primary/secondary button in the header.
-- Sidebar Friends nav mirrors the tabs for quick switching (`>` selected) and lists `Add friend`. On Android the same destinations are the content tab row; the bottom `Friends` tab is the entry point.
-- Friend rows: identity area (avatar + name + `@username` + presence label text) is a button opening **User profile**; trailing `[Call]` (Phone icon, `aria-label="Call Sam"`), `[Video]` (Video icon, `aria-label="Video call Sam"`), `[...]` (More menu: `View profile`, `Block...` → confirm dialog). Rows do not nest buttons.
-- Call buttons are disabled (`aria-disabled`, reason in tooltip/label) when the friend is offline or already in a call, and when the local client is offline. Lee's row shows this disabled treatment; Max is in a call and would similarly be unavailable to ring (`@max is on another call.` if attempted).
-- Presence is icon + text + color; `In voice` shows the speaker glyph, `In a call` the handset glyph, `Online` the filled/check dot, `Offline · Last seen 2h` only if backend provides last seen.
-- `[Block...]`: confirmation dialog `Block @sam?` / `They won't be able to send you friend requests or call you. This also removes your friendship.` / `[ Cancel ]` `[ Block ]`. Blocked tab rows show `[ Unblock ]` with helper `Unblocking doesn't restore your friendship.`
-- **Pending tab:** incoming `FriendRequestItem` rows show `[ Accept ]` (primary) and `[ Decline ]` (secondary), copy `Wants to be friends`; outgoing rows show Clock icon + `Request sent` and `[ Cancel request ]`. Empty: `No pending requests` / `Friend requests you send or receive will show up here.` / `[ + Add friend ]`.
-- **Add friend subview:** heading `Add friend`; field label `Username`, placeholder `username`, helper `Enter their exact Vimto username.`; primary `[ Send request ]`. Success panel `Request sent to @sam.` with `[ Done ]`. Errors: `No Vimto user with that username.` / `You can't add yourself.` / `You're already friends with @sam.` / `You've already sent a request to @sam.`
-- **Online empty vs no friends empty:** if friends exist but none are online, Online tab shows `No one's online right now` / `Your friends will appear here when they come online.`; no-friends state is in §13B.
-- **Offline:** rows and call buttons disabled with helper; banner at top. Blocked/requests lists read from cache.
-- **Profile sheet/dialog:** clicking a row opens the profile overlay (avatar, name, `@username`, presence, bio, `[ Call ]`, `[ Video call ]`, `[ Block ]`; or `[ Add friend ]` / `[ Accept ] [ Decline ]` / `[ Unblock ]` depending on relationship). No text-message/DM action exists in v1.
+**Motif placement / notes:** sidebar heading overline `FRIENDS` + measure rule; content heading "Friends" in Fraunces `headline`; tabs are underline tabs (2 px Cordial indicator, no pill tabs); `[[ + Add friend ]]` is a Cordial stamp; Call/Video are 36/44 px stamp IconButtons (Phone, Video; `aria-label` "Call Sam" / "Video call Sam"); disabled state removes shadow/outline, dims to muted icon + `aria-disabled` + reason in label/tooltip (offline, already in a call, or local offline); presence = icon + shape + text (green check = Online, hollow ring = Offline, speaker glyph = In voice, handset = In a call). No coloured usernames; role/status stamps are rectangular 2 px radius. Block confirm/profile overlay are stamp-style slips.
 
 ---
 
-## 11. Community settings — desktop modals (Invites + Members)
+## 13. Community settings - desktop dialogs (future; owner/admin)
 
-Desktop dialog 760×580 px centered over scrim; Android pushes a full screen with Back and a tab row. Tabs: `Invites`, `Members`, `Channels`. Owner/admin only; ordinary members do not see the entry. The two frames below show the same dialog in its two most important tabs.
-
-### 11A. Invites tab (invite code + rotate)
+### 13A. Invites tab
 
 ```text
-+----------------------------------------------------------------------------+
-| Community settings                                               [Close x] |
-|----------------------------------------------------------------------------|
-| [* Invites]      Members        Channels                                   |
-|----------------------------------------------------------------------------|
-| Hearth & Home > Invites                                                    |
-|                                                                            |
-| Community invite code                                                      |
-| +-----------------------------------------------------------------+ [Copy] |
-| |  VIMT-7K2Q-9XPD                                                 |        |
-| +-----------------------------------------------------------------+        |
-| Anyone with this code can join this community. Share it only with          |
-| people you trust.                                                          |
-|                                                                            |
-| [ Rotate code ]    Rotating invalidates the current code immediately.      |
-|                                                                            |
-|                                                                            |
-|                                                                            |
-|                                                                            |
-+----------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+    
+| Community settings                                                   [Close x] | 
+|-----------------------------------------------------------------------------|    
+| [* Invites]       Members         Channels                                  |    
+|-----------------------------------------------------------------------------|    
+| COMMUNITY 01 - HEARTH & HOME                                                |    
+|                                                                             |    
+| INVITE CODE                                                                 |    
+| +-----------------------------------------------------------------+ [[ Copy ]] | 
+| |  VIMT-7K2Q-9XPD                                                 |             |
+| +-----------------------------------------------------------------+             |
+| Anyone with this code can join this community. Share it only with           |    
+| people you trust.                                                           |    
+|                                                                             |    
+| [[ Rotate code ]]   << tonal vermilion stamp, RotateCw + label >>            |   
+| Rotating invalidates the current code immediately.                          |    
++-----------------------------------------------------------------------------+    
 ```
 
-**Interactive labels & behavior**
-
-- `[Copy]`: 44–48 px hit target icon button, accessible `Copy invite code`; icon swaps Copy → Check for 2 s with success subtle background; live region `Invite code copied.` Clipboard failure toast `Couldn't copy. Select the code and copy it manually.` (code remains selectable). Copy works even offline (code is local).
-- `[ Rotate code ]`: danger-outline button; opens confirmation modal: `Rotate invite code?` / `The current code will stop working immediately. People who already joined stay in the community.` / `[ Cancel ]` `[ Rotate code ]`. On success the code field updates, focus returns to it, and live region/toast announces `Invite code rotated. The old code no longer works.` Old code immediately fails for non-members.
-- Loading: skeleton bar in the code field, buttons disabled. Load error: inline `We couldn't load the invite code.` + `[ Try again ]`. Offline: `[ Rotate code ]` disabled with helper `You're offline. Reconnect to rotate the code.`; Copy stays enabled.
-
-### 11B. Members tab (roles, kick, owner-only danger zone)
+### 13B. Members tab (roles, kick, owner danger zone)
 
 ```text
-+----------------------------------------------------------------------------+
-| Community settings                                               [Close x] |
-|----------------------------------------------------------------------------|
-| Invites      [* Members]      Channels                                     |
-|----------------------------------------------------------------------------|
-| Members - 5                                    [ Search members... ]       |
-|                                                                            |
-| OWNER                                                                      |
-| (AV) Alex (You)  @alex    [Owner]                              (locked)    |
-|                                                                            |
-| ADMINS                                                                     |
-| (SA) Sam  @sam            [Admin]                              [More v]    |
-|                                                                            |
-| MEMBERS                                                                    |
-| (JO) Jo   @jo             [Member]                             [More v]    |
-| (MA) Max  @max            [Member]                             [More v]    |
-| (LE) Lee  @lee            [Member]                             [More v]    |
-|                                                                            |
-| DANGER ZONE (owner only)                                                   |
-| +------------------------------------------------------------------------+ |
-| | [ Delete community... ]  Permanently deletes all channels, messages,   | |
-| |                          and memberships. This can't be undone.        | |
-| +------------------------------------------------------------------------+ |
-+----------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+   
+| Community settings                                                   [Close x] |
+|-----------------------------------------------------------------------------|   
+| Invites       [* Members]         Channels                                  |   
+|-----------------------------------------------------------------------------|   
+| MEMBERS - 5                                       [ Search members... ]     |   
+|                                                                             |   
+| OWNER                                                                       |   
+| (AV) Alex (You)  @alex    [[ OWNER ]]                                 (lock) |  
+|                                                                             |   
+| ADMINS                                                                      |   
+| (SA) Sam  @sam            [[ ADMIN ]]                          [ More ]     |   
+|                                                                             |   
+| MEMBERS                                                                     |   
+| (JO) Jo   @jo             [[ MEMBER ]]                         [ More ]     |   
+| (MA) Max  @max            [[ MEMBER ]]                         [ More ]     |   
+| (LE) Lee  @lee            [[ MEMBER ]]                         [ More ]     |   
+|                                                                             |   
+| +-------------------------------------------------------------------------+ |   
+| | DANGER ZONE (owner only)                                                | |   
+| | [[ Delete community... ]]  Permanently deletes all channels, messages,  | |   
+| |                            and memberships. This can't be undone.       | |   
+| +-------------------------------------------------------------------------+ |   
++-----------------------------------------------------------------------------+   
 ```
 
-**Interactive labels & behavior**
-
-- Row anatomy: Avatar (with presence in the member list; presence line hidden in this admin tab for density, as allowed by `MemberListItem.showPresenceLine=false`), name + `(You)` if self, `@username`, role Badge with text + icon (`Owner` crown/lock, `Admin` shield, `Member` neutral). In this frame `[More v]` is an `IconButton` opening a DropdownMenu/action sheet.
-- Owner viewing: admins → `Move to member`; members → `Make admin`, `Kick member...`. Owner's own row has no overflow menu; ownership transfer is out of v1. Admin viewing (not shown): only `Kick member...` on Member rows; no role changes and no actions on Owner/Admin rows. Regular members cannot open Community settings at all.
-- Role actions: promotion is immediate with toast `@sam is now an admin.`; demotion opens confirm `Remove admin role from @sam?` / `[ Cancel ]` `[ Remove admin ]`, then toast `@sam is now a member.`
-- Kick confirm: `Kick @jo?` / `They'll be removed from Hearth & Home and can only rejoin with a valid invite code.` / `[ Cancel ]` `[ Kick ]` (danger). On success row disappears live for everyone; toast `Kicked @jo.` Kicked user's client leaves the community and shows `You were removed from Hearth & Home.`
-- Search field `[ Search members... ]` filters client-side; empty filtered result: `No members found` / `Try a different name or username.`
-- `[ Delete community... ]` (owner only, inside danger-zone card with danger-subtle background) opens confirm modal: title `Delete Hearth & Home?`; body `This permanently deletes all channels, messages, and memberships in this community. This can't be undone.`; field label `Type "Hearth & Home" to confirm`; buttons `[ Cancel ]` `[ Delete community ]` (danger, disabled until exact name typed). On success settings closes, community disappears from rail/switcher, user lands in fallback community or **No communities**, toast `Deleted Hearth & Home.` The danger-zone card is absent for admins.
-- Channels tab (not drawn): grouped Text/Voice channel rows with icon, name, overflow menu `Rename`, `Delete`, `Move up`, `Move down`; primary `[ + Add channel ]` opens a small dialog with type radio `Text channel` / `Voice channel` and name field. Delete confirms (`Delete #random? All messages in this channel will be permanently deleted. This can't be undone.` / voice variant: `Anyone connected will be disconnected.`). Empty: `No channels yet` / `Create a text or voice channel so your community can start talking.` / `[ + Add channel ]`.
-- While kick/delete/rotate requests are in flight, destructive dialogs are non-dismissible via scrim/Esc and show busy labels; errors keep the dialog open with inline error copy (`Couldn't delete the community. Try again.` etc.).
+**Motif placement / notes:** dialog = surface-1 leaf, 1.5 px ink outline, 8 px radius, 5 px 5 px hard print shadow; underline tabs (no pill segments); section headings = Azeret Mono overline + 1.5 px rule; invite code = stamp box (sunken fill, 1.5 px ink outline, 2 px 2 px hard shadow, Azeret Mono `mono-md` code) + Copy stamp IconButton; Rotate code = tonal vermilion stamp (RotateCw + label); member rows = flat ledger with monogram avatar, rectangular role stamp badges `OWNER`/`ADMIN`/`MEMBER` in Azeret Mono, trailing overflow stamp/menu; danger zone = single flat tonal vermilion block with 1.5 px danger-fg outline (NOT a nested card); Delete community entry = tonal danger-outline stamp with Trash2 + explicit label. Kick/Rotate/Delete confirms are stamped dialogs whose final action is a solid vermilion danger stamp beside Cancel. No CordialDrop in admin tables; Channels tab keeps ledger rows. All copy, role rules and confirmations are unchanged from UX_SPEC §M7.
 
 ---
 
-## 12. Settings / Profile — desktop (Profile tab)
+## 14. Future Settings dialog - Profile tab (fields match Phase 1 Profile slip)
 
-720×560 px dialog over scrim. Left tab rail (Profile, Account, Voice & video, Notifications & sounds) + right content. Android "You" tab shows a profile summary card then the same sections with 24 px side padding, 48 px controls, and inline profile editing. The frame shows selected Profile tab (`>` in left nav).
+Future tabbed Settings dialog (720x560 desktop). Phase 1 ships the Profile slip inside the authenticated shell with the same fields/behavior. Cordial Press styling replaces the earlier swatch/160-char mock.
 
 ```text
-+-----------------------------------------------------------------------------+
-| Settings                                                          [Close x] |
-|-----------------------------------------------------------------------------|
-| > Profile            |  Profile                                             |
-|   Account            |                                                      |
-|   Voice & video      |  Avatar                                              |
-|   Notifications      |  (AV) [Cordial*] [Ruby] [Brick] [Honey] [Pine] [Teal]|
-|                      |  Alex initials - choose a color                      |
-|                      |                                                      |
-|                      |  Display name (required)                             |
-|                      |  +------------------------------------------------+  |
-|                      |  | Alex                                           |  |
-|                      |  +------------------------------------------------+  |
-|                      |                                                      |
-|                      |  Username                                            |
-|                      |  @alex                                               |
-|                      |  Usernames can't be changed in this release.         |
-|                      |                                                      |
-|                      |  Bio (optional)                             42 / 160 |
-|                      |  +------------------------------------------------+  |
-|                      |  | Coffee, co-op games, and quiet weekends.       |  |
-|                      |  |                                                |  |
-|                      |  +------------------------------------------------+  |
-|                      |  This doesn't change your username.                  |
-|                      |                                                      |
-|                      |  [ Save changes ]  (disabled until something changes)|
-|                      |                                                      |
-|                      |  App version 0.1.0 - Server: connected               |
-+-----------------------------------------------------------------------------+
++-----------------------------------------------------------------------------+   
+| Settings                                                             [Close x] |
+|-----------------------------------------------------------------------------|   
+| > Profile            |  PROFILE - 01                                       |    
+|   Account            |  Profile             << Fraunces headline 22/28 >>  |    
+|   Voice & video      |  Signed in as @alex. Usernames can't be changed    |     
+|   Notifications      |  in this release.                                   |    
+|                      |  =================================================  |    
+|                      |  (AV) Monogram fallback; image when Avatar URL loads |   
+|                      |                                                     |    
+|                      |  01  Display name (required)                        |    
+|                      |  ________________________________________________   |    
+|                      |  Alex                                               |    
+|                      |                                                     |    
+|                      |  02  Bio                                   42 / 280 |    
+|                      |  +----------------------------------------------+   |    
+|                      |  | Coffee, co-op games, and quiet weekends.     |   |    
+|                      |  |                                              |   |    
+|                      |  +----------------------------------------------+   |    
+|                      |  Optional. A short note about you.                  |    
+|                      |                                                     |    
+|                      |  03  Avatar URL                                     |    
+|                      |  ________________________________________________   |    
+|                      |  https://example.com/alex.png                       |    
+|                      |  Optional. A direct image link (http or https,      |    
+|                      |  up to 512 characters).                             |    
+|                      |                                                     |    
+|                      |  (ok) Profile updated.  << inline status band >>    |    
+|                      |  [[ Save changes ]]     [ Discard changes ]         |    
+|                      |  << footer: server line + version in colophon >>    |    
++-----------------------------------------------------------------------------+   
 ```
 
-**Interactive labels & behavior**
-
-- Left nav items are `role="tab"` (vertical tablist; Up/Down arrows, automatic activation, `aria-selected`). On Android they are a horizontally scrollable tab row (or segmented tabs) with 44 px targets. `[Close x]` closes the dialog; Esc also closes unless the profile form is dirty (then: `Discard unsaved changes?` / `[ Keep editing ]` `[ Discard ]`).
-- **Profile tab:** avatar preview (96 px) + color swatch radio group `Avatar color` (`Cordial*` = selected; swatches are the tested Cordial Ink identity fills — Cordial, Ruby, Brick, Honey, Pine, Teal, plus Olive and Ink on wrap — and show a check + ring + `aria-checked`, never color alone). Display name (1–32 chars, required), Username read-only, Bio optional (≤160 chars, counter appears at ≥140; shown as `42 / 160` when typing), `[ Save changes ]` disabled until dirty + valid; saving label `Saving...`; success toast `Profile updated.`; failure inline `Couldn't save your profile. Try again.`
-- **Account tab:** shows `Username: @alex` + `Usernames can't be changed in this release.`; `[ Sign out ]` opens confirm modal `Sign out of Vimto?` / `You'll need to sign in again on this device.` / `[ Cancel ]` `[ Sign out ]` (danger); signing out disconnects voice/calls, clears session, returns to Login, toast `Signed out.` `Change password` appears as a disabled placeholder row labelled `Coming in a later update` (not an active form in v1). App version + `Server: connected` / `Server: unreachable` diagnostic line (ties to Phase 0 health check) live at the bottom.
-- **Voice & video tab (placeholders):** disabled-with-badge rows for `Microphone`, `Speaker`, `Camera` selects showing `System default`, each with `Coming later` badge + helper `Device selection is coming in a later update. Vimto currently uses your system defaults.` Disabled `Test microphone` and `Camera preview` placeholders. Informational copy: `Microphone access is only requested when you join a voice channel or start or accept a call.` Optional functional permission status row `Microphone: Allowed / Blocked / Not requested yet` with `[ Open settings ]` on Android when supported.
-- **Notifications & sounds tab (placeholders):** explanatory card: `Vimto only notifies you while the app is open. Push notifications for closed-app messages and calls are planned for a later release.` Disabled `Coming later` rows for message sounds, message notifications, and push notifications; non-interactive status row `Incoming call ringtone: On while Vimto is open`.
-- Loading skeleton for own profile; load error `We couldn't load your settings.` + `[ Try again ]`; offline disables Save and shows a read-only notice.
+**Notes:** profile fields match Phase 1 exactly: Display name 1-64, Bio <=280 with always-visible mono counter `n / 280`, Avatar URL optional http/https <=512; no color swatches; Save sends only changed fields and explicit null clears; Discard restores; success is inline status "Profile updated." (`role="status"`), not a toast. The Settings -> Account Sign out confirm dialog remains future; the Phase 1 header Sign out is a direct tonal stamp with no dialog. Voice & video and Notifications & sounds tabs remain placeholder lists with `Coming later` stamp badges (no enabled fake controls).
 
 ---
 
-## 13. Empty states
+## 15. Empty states (Cordial Press signature)
 
-Copy below is normative (matches `UX_SPEC.md` §6.3). All empty states center a 56–72 px icon disc, title, short body (max 40ch), and optional primary CTA. On Android the same content is full-width with 24 px side padding and 48 px full-width buttons.
-
-### 13A. No communities (Communities content area; desktop/mobile)
+No icon discs, no rounded cards. Page empty states use CordialSeal (md/lg) + optional Azeret Mono folio + Fraunces display-sm heading + UI body + stamp CTA; copy is normative from UX_SPEC §6.3.
 
 ```text
-+--------------------------------------------------------------------+
-|                                                                    |
-|                              ( o )                                 |
-|                                                                    |
-|                         No communities yet                         |
-|                                                                    |
-|          Have an invite code? Join a private community             |
-|                    to start chatting.                              |
-|                                                                    |
-|                        [ Join with code ]                          |
-|                                                                    |
-+--------------------------------------------------------------------+
+  +--------------------------------------------------------------------+ 
+  |  : : : : : faint ledger grid on backdrop only (optional) : : : : :  |
+  |                                                                    | 
+  |                         .-------------.                            | 
+  |                        |     (*)       |  << CordialSeal md >>      |
+  |                        |    |||||      |  << Drop + honey Measure >>|
+  |                         '-------------'                            | 
+  |                                                                    | 
+  |  (*) PLATE 01   << Azeret Mono overline folio, aria-hidden >>       |
+  |                                                                    | 
+  |                      No communities yet                            | 
+  |                   << Fraunces display-sm 28/34 >>                  | 
+  |                                                                    | 
+  |        Have an invite code? Join a private community               | 
+  |                  to start chatting.                                | 
+  |                                                                    | 
+  |                    [[ Join with code ]]  << Cordial stamp >>       | 
+  |                                                                    | 
+  +--------------------------------------------------------------------+ 
 ```
 
-- Desktop: the rail still shows `(V)`, `[Friends]`, `[+]`, `[You]`; the content column shows this empty state (sidebar may show a disabled/empty channel placeholder or be collapsed).
-- Android: Communities tab shows this; the community switcher header is replaced by a simple `Vimto` header with `[+ Join]`; `[ Join with code ]` pushes the Join sheet/dialog.
-- No secondary "Create a community" action exists in v1.
-
-### 13B. No friends (Friends → All or Online, when no friends exist)
-
-```text
-+--------------------------------------------------------------------+
-|  Friends                                          [+ Add friend]   |
-|  [All]   [Online]   [Pending]   [Blocked]                          |
-|  ------------------------------------------------------------------|
-|                                                                    |
-|                                                                    |
-|                           ( o )                                    |
-|                                                                    |
-|                          No friends yet                            |
-|                                                                    |
-|         Add someone by their Vimto username to see when            |
-|             they're online and start a call.                       |
-|                                                                    |
-|                         [ + Add friend ]                           |
-|                                                                    |
-|                                                                    |
-+--------------------------------------------------------------------+
-```
-
-- If friends exist but none are online, Online tab instead shows `No one's online right now` / `Your friends will appear here when they come online.` (no Add friend CTA).
-- Pending empty: `No pending requests` / `Friend requests you send or receive will show up here.` / `[ + Add friend ]`.
-- Blocked empty: `No blocked users` / `People you block will appear here. They can't send you friend requests or call you.` (no CTA).
-
-### 13C. Empty text channel
-
-```text
-+--------------------------------------------------------------------+
-|  # new-channel                                    [Members]  [...] |
-|  ------------------------------------------------------------------|
-|                                                                    |
-|                                                                    |
-|               This is the start of #new-channel.                   |
-|                                                                    |
-|          Say hello - your first message will appear here.          |
-|                                                                    |
-|                                                                    |
-|                                                                    |
-|  ------------------------------------------------------------------|
-|  [ Message #new-channel                                  ] [Send]  |
-+--------------------------------------------------------------------+
-```
-
-- Empty-state icon disc (Hash) sits above the title; title uses `heading-md`/`heading-lg`, body `body-md` secondary.
-- Composer is active (online) and focused on desktop after selecting a channel when the previous focus was in the composer; `[Send]` disabled until text.
-- Empty voice channel variant (not drawn): `No one's here yet` / `Join voice to start talking. Your microphone stays off until you join.` / `[ Join voice ]`; icon Volume2; no permission prompt until the button is pressed.
+**Other empty states (same anatomy, copy unchanged):** No friends yet -> folio `NO ONE YET`, body "Add someone by their Vimto username to see when they're online and start a call.", `[[ + Add friend ]]`; No pending requests -> optional folio `ALL CLEAR`, body "Friend requests you send or receive will show up here.", `[[ + Add friend ]]`; No blocked users -> heading "No blocked users" (no folio required); Empty text channel -> heading "This is the start of #general.", body "Say hello — your first message will appear here.", no CTA, composer active (inline variant uses small Drop + UI heading, not a seal); Empty voice channel -> seal sm + optional folio `EMPTY ROOM`, heading "No one's here yet", body "Join voice to start talking. Your microphone stays off until you join.", `[[ Join voice ]]`; Online empty -> "No one's online right now" with no CTA. Folios are decorative (`aria-hidden`), never replace headings/body copy and never fake counts.
 
 ---
 
-## 14. Offline / reconnecting banners
+## 16. Offline / reconnecting notice strip (future)
 
-### 14A. Desktop — content area excerpt (member list collapsed)
-
-Banner appears at the top of the content area, directly below the 56 px content header, pushing content down (does not float over messages). It is persistent until connectivity returns, with `role="status"` and no focus stealing. Shown width 84 columns.
+### 16A. Desktop content excerpt (member list collapsed)
 
 ```text
-+----------------------------------------------------------------------------------+
-| # general                                                             [Members]  |
-|----------------------------------------------------------------------------------|
-| (!) You're offline — messages will be available when you reconnect.   [ Retry ]  |
-|----------------------------------------------------------------------------------|
-|                                                                                  |
-|  (SA) Sam  10:02 AM                                                              |
-|  Hello everyone! Welcome to Hearth & Home.                                       |
-|                                                                                  |
-|  [ cached messages visible - read-only while offline ]                           |
-|                                                                                  |
-|                                                                                  |
-|  +----------------------------------------------------------------------------+  |
-|  | Message #general  (disabled; text stays visible for scrolling/copying)     |  |
-|  +----------------------------------------------------------------------------+  |
-|  You're offline. Reconnect to send messages.                                     |
-|                                                                                  |
-+----------------------------------------------------------------------------------+
+ +----------------------------------------------------------------------------------+     
+ |  01  # general               << Fraunces headline; 1.5px bottom rule >>   [Members] |  
+ |  ==================================================================================  | 
+ |  OFFLINE  (!) You're offline - messages will be available when you reconnect. [Retry] |
+ |  ==================================================================================  | 
+ |                                                                                      | 
+ |  (SA) Sam  10:02 AM  [ADMIN]                                                         | 
+ |  Hello everyone! Welcome to Hearth & Home.                                           | 
+ |                                                                                      | 
+ |  You're offline. Reconnect to send messages.                                         | 
+ |  +--------------------------------------------------------------------------------+  | 
+ |  | (*) TO: #general   0 / 2,000  (slip disabled)                                 |  |  
+ |  +--------------------------------------------------------------------------------+  | 
+ +--------------------------------------------------------------------------------------+ 
 ```
 
-**Banner behavior**
-
-- **Offline copy (normative):** `You're offline — messages will be available when you reconnect.` with WifiOff icon, warning-subtle background, warning text/icon, 44 px touch `[ Retry ]` on Android. Retry is optional and shown when a manual retry is meaningful. Banner is 40 px min height on desktop; wraps to 2 lines if the content column is narrow.
-- **Reconnecting:** banner remains in the same slot and changes to spinner + `Reconnecting...` (progress indicator is static under reduced motion), with no Retry button. Use a calm warning surface, not a flashing alert.
-- **Back online:** banner unmounts; toast `Back online.` for 3 s. Focus does not move.
-- During offline, channel switching among cached channels is allowed; Join voice, Switch here, call buttons, friend actions, invite management, channel management, and message delete are disabled with context-specific helper/tooltips (`You're offline. Reconnect to continue.`, `You're offline. Reconnect to manage friends.`, `You're offline. Connect to the internet to join voice.`, `You're offline. Reconnect to start a call.`).
-- Failed in-flight messages show as `Not sent` bubbles with `[ Retry ]` / `[ Remove ]`; Retry becomes available when back online and re-submits with an idempotency key. There is no offline send queue in v1.
-- Presence in member/friend lists switches to `Presence unavailable while offline` (hollow/slashed icon, dimmed) rather than showing stale `Online` dots.
-- If a stored session has no cached shell (offline first launch), show a full-screen neutral state: `You're offline` / `Messages will be available when you reconnect.` / `[ Retry ]` — never sign the user out.
-- Session expiry is separate: modal `Your session has expired.` / `Sign in again to continue.` / `[ Sign in ]`.
-
-### 14B. Android — top banner above app bar
-
-On Android the banner sits at the top of the current screen below the status-bar safe-area inset and **above** the app bar, in document flow. It wraps to 2–3 lines; `[ Retry ]` stays 44 px and right-aligned or on its own line on very narrow screens. Shown with a connected voice mini-bar (which remains in its docked position with `Reconnecting voice...` if voice is also reconnecting).
+### 16B. Android top notice strip (above app bar)
 
 ```text
 +------------------------------------------+
 |[status bar / safe-area inset]            |
-| (!) You're offline — messages will be    |
-|     available when you reconnect.        |
-|                              [ Retry ]   |
+| ! OFFLINE                                |
+| You're offline - messages will be        |
+| available when you reconnect.            |
+|             [[ Retry ]]                  |
+|==========================================|
+| [<] 01 # general   [Members]   [stamp]   |
 |------------------------------------------|
-| [<] # general          [Members] [...]   |
-|------------------------------------------|
-|                                          |
-| (SA) Sam  10:02 AM                       |
+| 10:02 (SA) Sam [ADMIN]                   |
 | Hello everyone! Welcome to Hearth & Home.|
 |                                          |
-| [cached messages visible - read-only]    |
+| ... cached rows read-only ...            |
 |                                          |
-| Sam is typing line hidden while offline  |
 |+----------------------------------------+|
-|| Message #general  (disabled)           ||
+|| (*) TO: #general  (slip disabled)      ||
 |+----------------------------------------+|
 | You're offline. Reconnect to send        |
 | messages.                                |
-|------------------------------------------|
-| (o) Lounge... [Reconnecting voice...]    |
 |[gesture bar / safe-area inset]           |
 +------------------------------------------+
 ```
 
-- While voice is reconnecting, the mini-bar stays visible with `Reconnecting voice...`; Mute/Deafen are disabled and `[ Disconnect ]` remains active. If the 15 s reconnect window expires, the bar disappears and an alert offers `[ Reconnect ]` / `[ Dismiss ]` (with `You're offline.` helper if still offline).
-- Active calls during a drop show `Reconnecting call...` inside the CallOverlay with `[ End call ]` enabled; after 10 s the overlay shows `Call ended — connection lost.` and dismisses (or offers Close). There is no automatic redial.
-- App resume (`visibilitychange` / foreground) triggers an immediate connectivity check and refresh; if the socket was suspended, show `Reconnecting...` instead of stale online state.
+**Motif placement / behavior:** notice strip = flat honey `warning-bg-subtle` in document flow, WifiOff/LoaderCircle 16 px + UI copy in `warning-fg`, 1.5 px `warning-fg` bottom rule; optional Azeret Mono overline `OFFLINE` / `RECONNECTING` (framing only; the full sentence stays). No gradient, shadow, pill or card. Reconnecting swaps copy to "Reconnecting..." with a neutral progress glyph (static under reduced motion) and no Retry. Back online: strip unmounts; toast "Back online." (stamp strip, 3 s, polite status). No Drop in the notice strip. Disabled composer slip = surface-3, no outline/shadow, muted text, no Drop. Active voice during reconnect shows ON AIR mini-bar with outlined tally + "Reconnecting voice..." (Mute/Deafen disabled, Disconnect active); after 15 s alert with Reconnect/Dismiss. Cached message rows keep 16/24 text; no layout shift. Session expiry = stamped dialog "Your session has expired." / "Sign in again to continue." / `[[ Sign in ]]`.
 
 ---
 
-## 15. Frame-to-spec traceability
+## 17. Motif placement quick reference
 
-| Wireframe | Primary UX spec sections | Key components |
-|---|---|---|
-| 1 Register | F-01, A3, §6.4 | TextField, Button, Modal-like auth card |
-| 2 Login | F-02, A2, §6.4 | TextField, Button, banners |
-| 3 Desktop main | M1, M2, F-04, F-05 | CommunityRailItem, ChannelListItem, MemberListItem, MessageItem, DateDivider, TypingIndicator, MessageComposer |
-| 4 Desktop voice | F-07, M3 | VoiceParticipantTile, VoiceControlBar, EmptyState/alert states |
-| 5 Android channel list | M1, §4.4 | ChannelListItem, community switcher sheet, bottom nav, Badge |
-| 6 Android chat | M2, F-04, F-05 | MessageItem, tombstone, MessageComposer, TypingIndicator |
-| 7 Mini-bar + sheet | F-07, §4.4 | VoiceMiniBar, BottomSheet, participant list, controls |
-| 8 Incoming call | F-08, F-09, O2 | CallOverlay (incoming/outgoing ringing) |
-| 9 Active video call | F-09, O2 | CallOverlay (active, camera/mute/end, reconnecting) |
-| 10 Friends | F-06, F-08, F-09, M4, M5 | Tabs, FriendsListItem, FriendRequestItem, profile overlay |
-| 11 Community settings | M7, §6.4 | Tabs, InviteCodeDisplay/CopyField, Modal, member rows, Badge, DropdownMenu, danger zone |
-| 12 Settings/Profile | M6 | Tabs, TextField, Textarea, color swatches, Button, placeholder rows, Toast |
-| 13 Empty states | §6.3, M1/M2/M3/M4 | EmptyState, MessageComposer |
-| 14 Offline banners | F-10, §6.4 | ConnectionBanner, Toast, disabled composers/actions |
+| Surface | Drop `(*)` | Measure `|||||` | Seal / folio | Mono index | Stamps `[[ ]]` |
+|---|---|---|---|---|---|
+| Splash | Seal centre + wordmark tittle | Tick loader (static reduced motion) | Seal md + folio | Status overline | Retry notice only |
+| Auth poster/slip | Tittle, overline lead, code-box prefix, watermark | Optional footer end-mark | Overline stamp + folio | Field indices 01-04, invitation overline | Primary auth, Retry/notice actions |
+| Phase 1 shell | Tittle, avatar fill, seal/watermark lead | Seal ticks only | Seal md in welcome leaf; optional folio | Rows 01-03, PROFILE - 01, server line | Sign out, Save changes, Coming later badges |
+| Rail/sidebar | Unread Drop (8 px) | - | - | Plate index, channel index | Rail plates hover/selected shadow, + button |
+| Messages | New-divider lead; typing 3 drops | Speaking relation only (Measure reserved for voice) | - | Margin time, date divider, counts | Hover/mobile action stamps, Send, Retry/Remove |
+| Voice/calls | Never as voice status glyph | Speaking ticks (honey) in slabs/ON AIR/sheet/active call | - | ON AIR overline, timer, counts | Disconnect tonal, End call solid vermilion, Mute/Camera neutral |
+| Empty/error/offline | Seal centre, folio lead | Seal ticks | Seal md/lg + folio | Optional folio | Retry/CTA stamps |
+
+**Source authority:** every CSS variable referenced here is defined in DESIGN_TOKENS.md; every motif path/size rule is in BRAND.md §3 and DESIGN_TOKENS.md §10.1. If ASCII annotations above conflict with those files, the token and brand specs win.

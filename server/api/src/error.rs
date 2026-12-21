@@ -8,11 +8,12 @@
 //!
 //! Internal failures (database errors and [`AppError::InternalMessage`]) are
 //! logged server-side and always surface to clients as a generic message so
-//! implementation details never leak.
+//! implementation details never leak. Rate-limit errors also carry a
+//! `Retry-After` header in whole seconds.
 
 use axum::{
     Json,
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
@@ -34,12 +35,12 @@ pub enum AppError {
     /// The request was malformed or failed validation.
     #[error("bad request: {0}")]
     BadRequest(String),
-    /// Authentication is missing or invalid.
-    #[error("unauthorized")]
-    Unauthorized,
+    /// Authentication is missing or invalid. The message is safe for clients.
+    #[error("unauthorized: {0}")]
+    Unauthorized(String),
     /// The authenticated caller lacks permission for this action.
-    #[error("forbidden")]
-    Forbidden,
+    #[error("forbidden: {0}")]
+    Forbidden(String),
     /// The requested resource does not exist.
     #[error("not found: {0}")]
     NotFound(String),
@@ -48,7 +49,10 @@ pub enum AppError {
     Conflict(String),
     /// The caller exceeded a rate limit.
     #[error("too many requests")]
-    TooManyRequests,
+    TooManyRequests {
+        /// Whole seconds until the caller may retry (`Retry-After` header).
+        retry_after_secs: u64,
+    },
     /// A database operation failed. Details are logged, never returned.
     #[error("database error: {0}")]
     Internal(#[from] sqlx::Error),
@@ -63,11 +67,11 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
+            Self::Forbidden(_) => StatusCode::FORBIDDEN,
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
-            Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
+            Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Internal(_) | Self::InternalMessage(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -76,11 +80,11 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::BadRequest(_) => "BAD_REQUEST",
-            Self::Unauthorized => "UNAUTHORIZED",
-            Self::Forbidden => "FORBIDDEN",
+            Self::Unauthorized(_) => "UNAUTHORIZED",
+            Self::Forbidden(_) => "FORBIDDEN",
             Self::NotFound(_) => "NOT_FOUND",
             Self::Conflict(_) => "CONFLICT",
-            Self::TooManyRequests => "TOO_MANY_REQUESTS",
+            Self::TooManyRequests { .. } => "TOO_MANY_REQUESTS",
             Self::Internal(_) | Self::InternalMessage(_) => "INTERNAL_SERVER_ERROR",
         }
     }
@@ -88,13 +92,21 @@ impl AppError {
     /// Message safe to show to clients.
     pub fn client_message(&self) -> String {
         match self {
-            Self::BadRequest(message) | Self::NotFound(message) | Self::Conflict(message) => {
-                message.clone()
-            }
-            Self::Unauthorized => "Authentication is required".to_owned(),
-            Self::Forbidden => "You do not have permission to perform this action".to_owned(),
-            Self::TooManyRequests => "Too many requests".to_owned(),
+            Self::BadRequest(message)
+            | Self::Unauthorized(message)
+            | Self::Forbidden(message)
+            | Self::NotFound(message)
+            | Self::Conflict(message) => message.clone(),
+            Self::TooManyRequests { .. } => "Too many requests".to_owned(),
             Self::Internal(_) | Self::InternalMessage(_) => INTERNAL_ERROR_MESSAGE.to_owned(),
+        }
+    }
+
+    /// `Retry-After` seconds for rate-limit errors.
+    pub fn retry_after_secs(&self) -> Option<u64> {
+        match self {
+            Self::TooManyRequests { retry_after_secs } => Some(*retry_after_secs),
+            _ => None,
         }
     }
 
@@ -119,6 +131,7 @@ impl IntoResponse for AppError {
         let status = self.status();
         let code = self.code();
         let message = self.client_message();
+        let retry_after_secs = self.retry_after_secs();
 
         if self.is_internal() {
             tracing::error!(status = status.as_u16(), code, error = %self, "request failed with internal error");
@@ -128,13 +141,25 @@ impl IntoResponse for AppError {
             error: ErrorBody { code, message },
         };
 
-        (status, Json(body)).into_response()
+        let mut response = (status, Json(body)).into_response();
+        if let Some(secs) = retry_after_secs
+            && let Ok(value) = HeaderValue::from_str(&secs.to_string())
+        {
+            response.headers_mut().insert(header::RETRY_AFTER, value);
+        }
+        response
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use http_body_util::BodyExt;
+    use serde_json::Value;
+
+    fn sample_error() -> AppError {
+        AppError::Unauthorized("Authentication is required".to_owned())
+    }
 
     #[test]
     fn status_codes_and_codes_match_variants() {
@@ -144,12 +169,12 @@ mod tests {
                 StatusCode::BAD_REQUEST,
                 "BAD_REQUEST",
             ),
+            (sample_error(), StatusCode::UNAUTHORIZED, "UNAUTHORIZED"),
             (
-                AppError::Unauthorized,
-                StatusCode::UNAUTHORIZED,
-                "UNAUTHORIZED",
+                AppError::Forbidden("Invalid registration code".into()),
+                StatusCode::FORBIDDEN,
+                "FORBIDDEN",
             ),
-            (AppError::Forbidden, StatusCode::FORBIDDEN, "FORBIDDEN"),
             (
                 AppError::NotFound("no such channel".into()),
                 StatusCode::NOT_FOUND,
@@ -161,7 +186,9 @@ mod tests {
                 "CONFLICT",
             ),
             (
-                AppError::TooManyRequests,
+                AppError::TooManyRequests {
+                    retry_after_secs: 42,
+                },
                 StatusCode::TOO_MANY_REQUESTS,
                 "TOO_MANY_REQUESTS",
             ),
@@ -199,5 +226,33 @@ mod tests {
             AppError::Conflict("username taken".into()).client_message(),
             "username taken"
         );
+        assert_eq!(
+            AppError::Forbidden("Invalid registration code".into()).client_message(),
+            "Invalid registration code"
+        );
+        assert_eq!(
+            sample_error().client_message(),
+            "Authentication is required"
+        );
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_response_sets_retry_after_header_and_envelope() {
+        let response = AppError::TooManyRequests {
+            retry_after_secs: 17,
+        }
+        .into_response();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers().get(header::RETRY_AFTER).unwrap(), "17");
+
+        let bytes = response
+            .into_body()
+            .collect()
+            .await
+            .expect("body readable")
+            .to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).expect("json envelope");
+        assert_eq!(body["error"]["code"], "TOO_MANY_REQUESTS");
+        assert_eq!(body["error"]["message"], "Too many requests");
     }
 }

@@ -4,9 +4,11 @@ use std::time::Duration;
 
 use axum::{
     Json, Router,
-    extract::{DefaultBodyLimit, State},
+    extract::{DefaultBodyLimit, Request, State},
     http::{HeaderValue, Method, StatusCode, header},
-    routing::get,
+    middleware::{self, Next},
+    response::Response,
+    routing::{get, patch, post},
 };
 use serde::Serialize;
 use tower_http::{
@@ -15,6 +17,10 @@ use tower_http::{
 };
 
 use crate::{AppState, config::Config, error::AppError};
+
+pub mod auth;
+pub mod communities;
+pub mod users;
 
 /// Maximum accepted request body size (1 MiB).
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
@@ -28,14 +34,64 @@ pub const READINESS_DB_TIMEOUT: Duration = Duration::from_secs(2);
 /// Intentionally no whole-request timeout layer is installed: it would abort
 /// long-lived WebSocket and streaming connections added in later phases.
 pub fn router(state: AppState, config: &Config) -> Router {
+    let v1 = Router::new()
+        .route("/auth/register", post(auth::register))
+        .route("/auth/login", post(auth::login))
+        .route("/auth/refresh", post(auth::refresh))
+        .route("/auth/logout", post(auth::logout))
+        .route("/users/me", get(users::get_me).patch(users::update_me))
+        .route("/users/{id}", get(users::get_user))
+        .route(
+            "/communities",
+            get(communities::list_communities).post(communities::create_community),
+        )
+        .route("/communities/join", post(communities::join_community))
+        .route(
+            "/communities/{id}",
+            get(communities::get_community)
+                .patch(communities::update_community)
+                .delete(communities::delete_community),
+        )
+        .route(
+            "/communities/{id}/invite/rotate",
+            post(communities::rotate_invite_code),
+        )
+        .route("/communities/{id}/members", get(communities::list_members))
+        .route(
+            "/communities/{id}/members/{user_id}",
+            patch(communities::update_member_role).delete(communities::remove_member),
+        )
+        .route(
+            "/communities/{id}/channels",
+            get(communities::list_channels).post(communities::create_channel),
+        )
+        .route(
+            "/channels/{id}",
+            patch(communities::update_channel).delete(communities::delete_channel),
+        )
+        .fallback(not_found)
+        .layer(middleware::from_fn(no_store_cache_control));
+
     Router::new()
         .route("/healthz", get(healthz))
         .route("/readyz", get(readyz))
+        .nest("/v1", v1)
         .fallback(not_found)
         .layer(TraceLayer::new_for_http())
         .layer(build_cors_layer(&config.cors_origins))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(state)
+}
+
+/// Add `Cache-Control: no-store` to every `/v1/*` response, including errors
+/// and the nested not-found fallback. Operational probes outside `/v1` are
+/// left untouched.
+async fn no_store_cache_control(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 fn build_cors_layer(origins: &[HeaderValue]) -> CorsLayer {
@@ -50,6 +106,7 @@ fn build_cors_layer(origins: &[HeaderValue]) -> CorsLayer {
             Method::OPTIONS,
         ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
+        .expose_headers([header::RETRY_AFTER])
 }
 
 #[derive(Debug, Serialize)]

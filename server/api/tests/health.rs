@@ -22,17 +22,21 @@ const UNREACHABLE_DATABASE_URL: &str = "postgres://vimto:vimto@127.0.0.1:1/vimto
 fn test_config() -> Config {
     Config::from_lookup(|key| match key {
         "DATABASE_URL" => Some(UNREACHABLE_DATABASE_URL.to_owned()),
+        "VIMTO_REGISTRATION_CODE" => Some("test-registration-code".to_owned()),
+        "VIMTO_JWT_SECRET" => Some("0123456789abcdef0123456789abcdef".to_owned()),
         _ => None,
     })
     .expect("test configuration should be valid")
 }
 
 fn test_app() -> Router {
+    let config = test_config();
     let pool = PgPoolOptions::new()
         .acquire_timeout(Duration::from_millis(500))
         .connect_lazy(UNREACHABLE_DATABASE_URL)
         .expect("lazy pool should be constructible without a database");
-    build_app(AppState { pool }, &test_config())
+    let state = AppState::new(pool, &config);
+    build_app(state, &config)
 }
 
 async fn send(app: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, Value) {

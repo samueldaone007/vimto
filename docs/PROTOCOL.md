@@ -1,10 +1,11 @@
 # Vimto — API and Real-Time Protocol
 
-> **Status.** This document separates **implemented** Phase 0 surfaces from **planned** Phase 1+ surfaces.
-> - **Implemented now (Phase 0):** `GET /healthz`, `GET /readyz`.
-> - **Planned:** everything else in this document. Auth lands in Phase 1, communities/channels in Phase 2, the WebSocket gateway in Phase 3, messaging in Phase 4, friends in Phase 5, voice in Phase 6, calls in Phase 7.
+> **Status.** This document separates **implemented** surfaces from **planned** ones.
+> - **Implemented — Phase 0:** `GET /healthz`, `GET /readyz`; error envelope and baseline error codes.
+> - **Implemented — Phase 1 (Auth & users):** `POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/users/me`, `PATCH /v1/users/me`, `GET /v1/users/{id}`; Argon2id passwords, HS256 access JWTs, rotating refresh tokens, invite-code registration, in-process rate limiting (Sections 4 and 5.1 are final).
+> - **Planned:** everything else — communities/channels in Phase 2, the WebSocket gateway and `POST /v1/auth/ws-ticket` in Phase 3, messaging in Phase 4, friends in Phase 5, voice in Phase 6, calls in Phase 7.
 >
-> **Payload schemas are indicative.** Field names and response shapes below describe the agreed contract direction. They are **not final** until the Phase 3/4 implementation finalizes the protocol types in `crates/common`. Where a name is explicitly marked *TBD*, expect it to be settled there. Breaking deviations from this document must be reflected by updating this file alongside the code.
+> **Payload schemas are indicative for planned phases.** The Phase 0 and Phase 1 contracts below are final (implemented). Field names and response shapes for later phases describe the agreed direction and are **not final** until the Phase 3/4 implementation finalizes the protocol types in `crates/common`. Where a name is marked *TBD*, it is settled there. Breaking deviations must be reflected by updating this file alongside the code.
 
 ## 1. Conventions
 
@@ -15,8 +16,11 @@
 | Format | JSON request and response bodies (`Content-Type: application/json`). Field names are `snake_case`. |
 | IDs | UUID strings. Primary entities and messages use UUIDv7 (time-ordered); opaque tokens may use UUIDv4. |
 | Timestamps | ISO 8601 / RFC 3339 in UTC (e.g., `2026-12-20T14:03:11.482Z`). |
-| Auth | `Authorization: Bearer <access_token>` on every authenticated route. WebSocket authentication uses a short-lived ticket instead (Section 5). |
-| Errors | Non-2xx responses use the JSON error envelope in Section 4. |
+| Auth | `Authorization: Bearer <access_token>` on every authenticated route. WebSocket authentication uses a short-lived ticket instead (Section 6, Phase 3). |
+| Errors | Non-2xx responses use the JSON error envelope in Section 2. Malformed JSON → `400 BAD_REQUEST`; unknown `/v1` paths → `404 NOT_FOUND`; every `429` includes a `Retry-After` header. |
+| Rate limiting | In-process sliding-window limiter keyed by client IP (from the TCP peer address; `X-Forwarded-For` is not trusted) and, for login, normalized username. Login buckets count **failed** logins only. See Section 4.6. |
+| Caching | Every `/v1/*` response (success and errors) carries `Cache-Control: no-store`. `/healthz` and `/readyz` are unchanged. |
+| Limits | Request bodies ≤ 1 MiB; an oversized body is rejected with `400 BAD_REQUEST` (not `413`). |
 | Pagination | Cursor-based for message history: `?before=<uuid>&limit=50`. No offset pagination. |
 | Extensibility | Clients must ignore unknown response fields and unknown WebSocket event/command types. New optional fields and new event types may be added without a version bump. |
 
@@ -38,17 +42,17 @@ All REST errors share one envelope:
 
 ### 2.1 Error codes
 
-The error envelope and the baseline codes below are **implemented in Phase 0** (`server/api/src/error.rs`), including the catch-all `404` for unknown routes. Later phases reuse these codes for the equivalent conditions (validation errors → `BAD_REQUEST`, failed logins and token/ticket failures → `UNAUTHORIZED`, rate limits → `TOO_MANY_REQUESTS`, and so on). New domain-specific codes may be added as phases land, using `UPPER_SNAKE_CASE` and updating this table.
+The error envelope and the codes below are **implemented** (`server/api/src/error.rs`), including the catch-all `404` for unknown routes. All Phase 1 auth/user routes use them. Later phases reuse these codes for equivalent conditions; any new domain-specific code uses `UPPER_SNAKE_CASE` and is added to this table. Every `429 TOO_MANY_REQUESTS` response includes a `Retry-After` header in whole seconds (exposed via CORS).
 
 | Code | HTTP | Status | Meaning |
 | --- | --- | --- | --- |
-| `BAD_REQUEST` | 400 | Implemented | Request was malformed or failed validation (e.g., message longer than 4000 characters, bad cursor, bad query parameter, invalid field). |
-| `UNAUTHORIZED` | 401 | Implemented | Missing, expired, or invalid access token; failed login (unknown username or wrong password — deliberately not distinguished); invalid, expired, or reused refresh token; invalid, expired, or reused WS ticket. |
-| `FORBIDDEN` | 403 | Implemented | Authenticated but not permitted: insufficient community role, blocked or non-friend call attempt, other policy denial. (Also the candidate code for a wrong platform registration code — exact code finalized in Phase 1.) |
-| `NOT_FOUND` | 404 | Implemented | Resource or route does not exist or is not visible to the caller (unknown routes always return this envelope; community/channel/message routes may hide existence from non-members). |
-| `CONFLICT` | 409 | Implemented | Uniqueness or state conflict: username taken, duplicate or reverse friend request, already a member, already friends. |
-| `TOO_MANY_REQUESTS` | 429 | Implemented | Rate limit exceeded. Planned: responses include a `Retry-After` header in seconds (rate limits land in Phase 1+). |
-| `INTERNAL_SERVER_ERROR` | 500 | Implemented | Unexpected server failure. Details are logged server-side and never returned; the client message is always generic. |
+| `BAD_REQUEST` | 400 | Implemented (Phases 0–1) | Malformed JSON or failed validation (e.g., invalid username/password/display name/bio/avatar URL; malformed UUID in a path such as `GET /v1/users/{id}` → "Invalid user ID"). |
+| `UNAUTHORIZED` | 401 | Implemented (Phases 0–1) | Missing, expired, or invalid access token; failed login (always "Invalid username or password" — unknown username and wrong password are not distinguished); invalid, expired, or reused refresh token. Phase 3 adds invalid/expired/reused WS tickets. |
+| `FORBIDDEN` | 403 | Implemented (Phase 1) | Missing, blank, or wrong platform registration code ("Invalid registration code"). Later phases: insufficient community role, blocked or non-friend call attempt, other policy denial. |
+| `NOT_FOUND` | 404 | Implemented (Phases 0–1) | Unknown route/`/v1` path, unknown user id, or a resource that does not exist or is not visible to the caller. |
+| `CONFLICT` | 409 | Implemented (Phase 1) | Username already taken ("Username is already taken", case-insensitive). Later phases: duplicate or reverse friend request, already a member, already friends. |
+| `TOO_MANY_REQUESTS` | 429 | Implemented (Phase 1) | Rate limit exceeded. Always includes `Retry-After: <seconds>`; see Section 4.6. |
+| `INTERNAL_SERVER_ERROR` | 500 | Implemented (Phase 0) | Unexpected server failure. Details are logged server-side and never returned; the client message is always generic. |
 | `SERVICE_UNAVAILABLE` | 503 | Implemented (`/readyz` only) | Dependency unavailable. `/readyz` uses its own `{ "status", "database" }` body rather than the error envelope, since it is a probe, not an API request. |
 
 Non-member access to a community or channel may return either `403 FORBIDDEN` or `404 NOT_FOUND` depending on whether the route hides resource existence; the acceptance criterion is that non-members are rejected and never receive data.
@@ -79,67 +83,96 @@ Returns `503 Service Unavailable` when the query fails or times out:
 { "status": "unavailable", "database": "unavailable" }
 ```
 
-Other Phase 0 runtime behavior: CORS is restricted to the configured allowlist (`VIMTO_CORS_ORIGINS`, defaulting to the Vite/Tauri origins); request bodies are limited to 1 MiB; requests are traced via `tracing`.
+Other Phase 0 runtime behavior: CORS is restricted to the configured allowlist (`VIMTO_CORS_ORIGINS`; in development it defaults to the Vite/Tauri origins, while `VIMTO_ENV=production` requires it to be set explicitly or startup fails); request bodies are limited to 1 MiB; requests are traced via `tracing`. The probes do not carry the `/v1/*` `Cache-Control: no-store` header.
 
-## 4. Authentication flows (planned, Phase 1 / ticket in Phase 3)
+## 4. Authentication and users (implemented, Phase 1; WS ticket planned for Phase 3)
 
-Registration is **invite-code only**: the platform registration code is configured server-side through `VIMTO_REGISTRATION_CODE` (Phase 1) and is separate from a community's `invite_code`. Usernames are case-insensitive (`citext`).
+Registration is **invite-code only**: the platform registration code is configured server-side through `VIMTO_REGISTRATION_CODE` (required, non-empty) and is separate from a community's `invite_code`. Usernames are case-insensitive (`citext`). The server trims and uppercases both the submitted and the configured registration code and compares them in constant time. Passwords are hashed with Argon2id (default parameters) on a blocking thread pool; logins for unknown usernames still run a dummy Argon2id verification so timing does not reveal whether an account exists.
 
-### 4.1 `POST /v1/auth/register`
+**Token formats and lifetimes**
 
-Creates an account. Rate-limited. Public route. Request (indicative):
+| Item | Implementation |
+| --- | --- |
+| Access token | HS256 JWT signed with `VIMTO_JWT_SECRET` (required, ≥ 32 bytes). Claims: `sub` (user UUID), `iat`, `exp`, `iss` = `"vimto"`, `jti`, `typ` = `"access"`. TTL `VIMTO_ACCESS_TOKEN_TTL_SECS` (default `900` = 15 min). Validation leeway is `0`. Sent as `Authorization: Bearer <access_token>`; kept in client memory. |
+| Refresh token | 32 random bytes, base64url-encoded without padding. Only its SHA-256 hash is stored (`refresh_tokens.token_hash`, `bytea UNIQUE`). TTL `VIMTO_REFRESH_TOKEN_TTL_DAYS` (default `30`). Rotated on every refresh; the rotation chain lives in one `family_id`. |
+
+Clients store the refresh token in OS secure storage (desktop: OS keychain via the Tauri shell; the browser dev fallback keeps it in memory only) — never `localStorage`. Not implemented in Phase 1: password reset, email, account lockout, WS tickets.
+
+`PublicUser` (returned everywhere a user is embedded):
+
+```json
+{ "id": "<uuidv7>", "username": "ada", "display_name": "Ada", "avatar_url": null, "bio": null, "created_at": "2026-12-21T10:15:00.000Z" }
+```
+
+Field rules enforced server-side: `username` trimmed + lowercased, 3–32 chars from `[a-z0-9_.]`, unique case-insensitively and stored lowercase; `password` 8–128 chars (not trimmed); `display_name` trimmed, 1–64 chars; `bio` ≤ 280 chars; `avatar_url` ≤ 512 chars and an absolute `http`/`https` URL with a host. Character counts are Unicode scalar values.
+
+### 4.1 `POST /v1/auth/register` (implemented)
+
+Creates an account. Public, rate-limited (5/hour per IP). Request:
 
 ```json
 {
   "username": "ada",
   "display_name": "Ada",
   "password": "correct horse battery staple",
-  "registration_code": "<platform registration code>"
+  "registration_code": "DEV-INVITE-CODE"
 }
 ```
 
-Responses: `201` with the public user object; `409 CONFLICT` if the username is taken (case-insensitively); `403 FORBIDDEN` (candidate code — finalized in Phase 1) if the platform registration code is missing or wrong; `400 BAD_REQUEST` for invalid fields.
+`registration_code` is optional in the request struct so a missing field is treated as an invalid code rather than a schema error. Responses:
+
+| Status | Body / code | When |
+| --- | --- | --- |
+| `201` | `{ "user": PublicUser }` | Account created. **No tokens are returned.** |
+| `400` | `BAD_REQUEST` | Invalid username, display name, password, or registration field types. |
+| `403` | `FORBIDDEN` — "Invalid registration code" | `registration_code` missing, blank, or wrong. |
+| `409` | `CONFLICT` — "Username is already taken" | Username collides case-insensitively with an existing user. |
+| `429` | `TOO_MANY_REQUESTS` + `Retry-After` | Registration rate limit exceeded. |
+
+The comparison is case-insensitive: the server trims and uppercases both the submitted and configured code. (The desktop frontend auto-uppercases the input field as a convenience.)
+
+**Client behavior:** after a successful registration the desktop app signs the new user in automatically by calling `POST /v1/auth/login` with the same credentials. If that automatic sign-in fails (e.g., the login rate-limit bucket is already exhausted), the UI falls back to the Sign in form with the username prefilled and an explanatory banner; the account itself was still created.
+
+### 4.2 `POST /v1/auth/login` (implemented)
+
+Public. Failed logins are rate-limited per IP (10 per 5 minutes) and per normalized username (5 per 5 minutes; see Section 4.6). Request: `{ "username": "...", "password": "..." }`. Response `200`:
 
 ```json
 {
-  "user": { "id": "<uuidv7>", "username": "ada", "display_name": "Ada", "avatar_url": null, "bio": null, "created_at": "..." }
-}
-```
-
-Passwords are stored as Argon2id hashes. The password hash is never returned.
-
-### 4.2 `POST /v1/auth/login`
-
-Rate-limited. Public route. Request: `{ "username": "...", "password": "..." }`. Response `200`:
-
-```json
-{
-  "access_token": "<JWT, ~15 min>",
-  "refresh_token": "<opaque, 32 random bytes, ~30 days>",
+  "access_token": "<HS256 JWT>",
+  "refresh_token": "<opaque, base64url, 32 random bytes>",
   "token_type": "Bearer",
   "expires_in": 900,
-  "user": { "id": "...", "username": "...", "display_name": "...", "avatar_url": null, "bio": null, "created_at": "..." }
+  "user": PublicUser
 }
 ```
 
-- The refresh token is opaque to the client. The server stores only its SHA-256 hash.
-- Desktop/mobile clients store the refresh token in OS secure storage — never `localStorage`.
-- Failure: `401 UNAUTHORIZED` (unknown username and wrong password are not distinguished).
+- `expires_in` reflects the configured access-token TTL (default 900 seconds; allowed range 1–3600).
+- The server stores only the SHA-256 hash of the refresh token, along with a new `family_id` and the optional `User-Agent` header value.
+- Failure is always `401 UNAUTHORIZED` with message "Invalid username or password" (no user enumeration). Each invalid-credentials response records one slot in both the per-IP and per-username login buckets; an attempt that arrives when either bucket is already exhausted returns `429 TOO_MANY_REQUESTS` with `Retry-After` even if the credentials are correct.
+- **Input bounds:** a username longer than 32 bytes or a password longer than 128 characters is rejected with the same generic `401 UNAUTHORIZED` before any database lookup or Argon2 work; because it is returned as invalid credentials, it is recorded as a failed login by the rate limiter. Successful logins do not consume rate-limit slots.
 
-### 4.3 `POST /v1/auth/refresh`
+### 4.3 `POST /v1/auth/refresh` (implemented)
 
-Rotates the session. Request: `{ "refresh_token": "<opaque>" }`.
+Public, rate-limited (60 per 5 minutes per IP). Request: `{ "refresh_token": "<opaque>" }`.
 
-- On success: `200` with a new `access_token` and a new `refresh_token`; the presented token is revoked and linked to its replacement (`replaced_by`).
-- On reuse of a revoked/rotated token (or any invalid/expired token): `401 UNAUTHORIZED`, and the entire rotation family (`family_id`) is revoked, forcing re-login on all sessions in that family.
+- On success: `200` with the **same token bundle shape as login** — new `access_token`, new `refresh_token`, `token_type: "Bearer"`, `expires_in`, and the current `user`. The presented token row is marked revoked (`revoked_at`, `last_used_at`) and linked to its replacement via `replaced_by`; the replacement row is created first in the same `family_id` so the foreign key is satisfied.
+- The replacement row inherits the `user_agent` recorded on the presented row.
+- On reuse of a revoked/rotated token: the **entire rotation family** (`family_id`) is revoked and the request is rejected with `401 UNAUTHORIZED`, forcing re-login on all sessions in that family. Reuse detection logs a `warn!` with `user_id` and `family_id` only (no token material).
+- Unknown, malformed, or expired tokens: `401 UNAUTHORIZED`. Rate-limited attempts: `429` with `Retry-After`.
 
-### 4.4 `POST /v1/auth/logout`
+### 4.4 `POST /v1/auth/logout` (implemented)
 
-Authenticated. Revokes the session's refresh token(s) so subsequent refresh attempts fail. Request body (indicative): `{ "refresh_token": "<opaque>" }`.
+Authenticated with the access token (`Authorization: Bearer ...`). Request: `{ "refresh_token": "<opaque>" }`. Response: `204 No Content` with an **empty body**.
 
-### 4.5 `POST /v1/auth/ws-ticket`
+- **Idempotent:** it revokes the presented refresh token only if that token belongs to the authenticated caller; an unknown, already-revoked, or another user's token still yields `204`. Subsequent refresh attempts with a revoked token fail with `401` (and trigger family revocation if it was rotated).
+- **Scope:** only the presented token (one refresh-token family) is revoked. The user's other login sessions (different `family_id`s) stay active. Logging out with an already-rotated token is a no-op that leaves the current (replacement) token active.
+- Already-issued access tokens remain valid until they expire (at most the access-token TTL); see the residual-window note in [ARCHITECTURE.md](ARCHITECTURE.md#12-risks-and-mitigations).
+- `401 UNAUTHORIZED` is returned only for a missing/invalid/expired access token. Malformed JSON → `400 BAD_REQUEST`.
 
-Authenticated with the access token. Rate-limited. Mints a single-use WebSocket ticket (60 s TTL, held in memory). No request body. Response `200`:
+### 4.5 `POST /v1/auth/ws-ticket` (planned — Phase 3, not implemented)
+
+Not available in Phase 1. When Phase 3 lands: authenticated with the access token, rate-limited, no request body; mints a single-use WebSocket ticket (60 s TTL, in memory). Response `200`:
 
 ```json
 { "ticket": "<opaque single-use ticket>", "expires_in": 60 }
@@ -147,23 +180,50 @@ Authenticated with the access token. Rate-limited. Mints a single-use WebSocket 
 
 Tickets are consumed atomically on the WebSocket upgrade and cannot be reused (see Section 6).
 
-## 5. REST endpoint catalogue (planned)
+### 4.6 Rate limits (implemented)
 
-All routes below are under `/v1` and require `Authorization: Bearer <access_token>` unless marked *public*. "Phase" is the phase in which the route is introduced.
+In-process sliding-window log limiter behind a `RateLimiter` trait (single-instance; Redis adapter later). The trait exposes **check / consume / record**: register and refresh consume a slot on every request; login checks both buckets before authentication and records a slot **only on invalid credentials**. Limits live on server configuration so tests can override them.
+
+| Route | Key | Limit | Window | Counted |
+| --- | --- | --- | --- | --- |
+| `POST /v1/auth/register` | Client IP | 5 | 1 hour | Every request consumes a slot |
+| `POST /v1/auth/login` | Client IP | 10 | 5 minutes | Failed logins only (invalid credentials) |
+| `POST /v1/auth/login` | Normalized username (trimmed, lowercased) | 5 | 5 minutes | Failed logins only (invalid credentials) |
+| `POST /v1/auth/refresh` | Client IP | 60 | 5 minutes | Every request consumes a slot |
+
+- **Login counts failures only:** successful logins do not consume a slot, so normal sign-ins never lock a user out. However, once either login bucket is exhausted, further attempts are rejected with `429` even when the credentials are correct, until enough recorded failures age out of the window.
+- `Retry-After` is the whole seconds until the **oldest recorded failure** leaves the window (minimum 1), and is exposed via CORS. Every rejected request returns `429 TOO_MANY_REQUESTS`.
+- The client IP is the TCP peer address from `ConnectInfo<SocketAddr>`; `X-Forwarded-For` is deliberately **not** trusted. Behind Caddy (Phase 8) this needs trusted-proxy handling and IPv6 `/64` keying; see [ARCHITECTURE.md §12](ARCHITECTURE.md#12-risks-and-mitigations).
+- Keys are scoped per route/class; the username key is hashed, and casing variants share one bucket because the username is normalized first.
+- Planned later: rate limits for `POST /v1/auth/ws-ticket` (Phase 3), message send (Phase 4), and LiveKit token issuance (Phase 6).
+
+## 5. REST endpoint catalogue (Phase 1 implemented; later phases planned)
+
+All routes below are under `/v1` and require `Authorization: Bearer <access_token>` unless marked *public*. "Phase" is the phase that introduced (or will introduce) the route. **Phase 1 rows are implemented and final; rows for Phases 2+ are planned.**
 
 ### 5.1 Auth and users
 
 | Method | Path | Phase | Notes |
 | --- | --- | --- | --- |
-| POST | `/v1/auth/register` | 1 | Public; requires platform registration code. |
-| POST | `/v1/auth/login` | 1 | Public; rate-limited. |
-| POST | `/v1/auth/refresh` | 1 | Rotating refresh tokens; family revocation on reuse. |
-| POST | `/v1/auth/logout` | 1 | Revokes the refresh session. |
-| POST | `/v1/auth/ws-ticket` | 3 | Mints single-use 60 s WS ticket; rate-limited. |
-| GET | `/v1/users/me` | 1 | Current user's profile and preferences. |
-| PATCH | `/v1/users/me` | 1 | Update `display_name`, `avatar_url`, `bio`. |
-| GET | `/v1/users/{id}` | 1 | Public profile of another user. |
-| GET | `/v1/users?query=` | 5 | Search users by username/display name (used for friend discovery). |
+| POST | `/v1/auth/register` | 1 | **Implemented.** Public; requires platform registration code; `201 { "user": PublicUser }` (no tokens); 5/hour/IP. See §4.1. |
+| POST | `/v1/auth/login` | 1 | **Implemented.** Public; `200` token bundle (`access_token`, `refresh_token`, `token_type`, `expires_in`, `user`); failed logins rate-limited 10/5 min/IP + 5/5 min/username. See §4.2. |
+| POST | `/v1/auth/refresh` | 1 | **Implemented.** Public; `200` same token bundle including `user`; rotates refresh token, revokes family on reuse; 60/5 min/IP. See §4.3. |
+| POST | `/v1/auth/logout` | 1 | **Implemented.** Bearer; body `{ "refresh_token": "..." }` → `204` empty body; idempotent; revokes only the presented token if it belongs to the caller — other login sessions (other families) stay active. See §4.4. |
+| POST | `/v1/auth/ws-ticket` | 3 | **Planned (not available in Phase 1).** Mints a single-use 60 s WS ticket; rate-limited. See §4.5 and §6.1. |
+| GET | `/v1/users/me` | 1 | **Implemented.** Bearer; `200 { "user": PublicUser }` for the authenticated caller. |
+| PATCH | `/v1/users/me` | 1 | **Implemented.** Bearer; optional `display_name`, `avatar_url`, `bio`. Omitted fields are unchanged; explicit `null` clears **only** `avatar_url` and `bio` — `"display_name": null` behaves as omitted (unchanged). Unknown fields are ignored (no mass assignment). `200 { "user": PublicUser }`; `400 BAD_REQUEST` on validation errors. |
+| GET | `/v1/users/{id}` | 1 | **Implemented.** Bearer; `200 { "user": PublicUser }`. Unknown user id → `404 NOT_FOUND`; malformed UUID → `400 BAD_REQUEST` ("Invalid user ID"). |
+| GET | `/v1/users?query=` | 5 | Planned. Search users by username/display name (used for friend discovery). |
+
+Phase 1 user-response examples:
+
+```json
+{ "user": { "id": "<uuidv7>", "username": "ada", "display_name": "Ada", "avatar_url": null, "bio": null, "created_at": "2026-12-21T10:15:00.000Z" } }
+```
+
+```json
+{ "display_name": "Ada Lovelace", "avatar_url": "https://example.com/ada.png", "bio": "hello" }
+```
 
 ### 5.2 Friends and blocks
 
@@ -273,6 +333,8 @@ Direct messages and 1:1 calls additionally require an **accepted friendship** an
 
 ### 6.1 Connecting
 
+*(Phase 3 — this flow is not implemented in Phase 1.)*
+
 1. Client calls `POST /v1/auth/ws-ticket` with its access token and receives a single-use ticket (60 s TTL).
 2. Client opens `GET /v1/ws?ticket=<ticket>` with a WebSocket upgrade.
 3. Server consumes the ticket atomically. If the ticket is missing, expired, invalid, or already used, the upgrade is refused with `401` `UNAUTHORIZED` (HTTP error, no WebSocket established). If valid, the server upgrades, registers the connection, and sends a `ready` event containing a snapshot.
@@ -345,9 +407,7 @@ The following are intentionally left open in this document and must be decided w
 
 | Item | Owning phase |
 | --- | --- |
-| Final error code/status for wrong platform registration code (candidate: `403 FORBIDDEN`) and any new domain-specific codes; `Retry-After` header on `429` | 1 |
-| Field name carrying the platform registration code on `POST /v1/auth/register` | 1 |
-| Final identifier used by `/v1/friends/requests/{id}/accept|decline` (requester user id vs. friendship row id) | 5 |
+| Error code/status for later-phase domain failures (e.g., invalid community invite code, blocked/non-friend call) — follow the baseline codes until specified | 2+ |
 | Exact leave/kick/ownership-transfer request shapes on member routes | 2 |
 | `limit` upper bound and exact page response field names for message history | 4 |
 | Concrete `community.member.*` event suffixes and payloads | 3 |
