@@ -1,21 +1,22 @@
 // Persistent voice surfaces:
-// - DesktopVoiceBar: ON AIR strip docked at the bottom of the channel sidebar
-//   (does not cover the composer; stays usable while browsing channels/Friends).
-// - CompactVoiceBar: fixed 56 px ON AIR mini-bar + expandable bottom sheet with
-//   full controls and participant rows (closes without disconnecting).
+// - DesktopVoiceBar: On Air card docked in the sidebar bottom (joins an active
+//   room, or shows the connected room with mute/deafen/leave controls).
+// - CompactVoiceBar: fixed 56 px mini-bar + expandable bottom sheet with full
+//   controls and participant rows (closes without disconnecting).
 //
 // Connection status changes announce through a polite `role="status"` live
 // region; error states use `role="alert"` copy.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { Channel, Community } from '../../lib/communities-api';
 import { Alert } from '../../components/Alert';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
-import { CordialMeasure } from '../../components/CordialMotifs';
 import { Icon } from '../../components/Icon';
 import { IconButton } from '../../components/IconButton';
 import { rateLimitMessage } from '../auth/error-copy';
+import { useCalls } from '../calls/CallsProvider';
 import { useVoiceContext } from './VoiceProvider';
 import { VoiceControls } from './VoiceControls';
 import type { VoiceRosterMember } from './roster';
@@ -43,95 +44,150 @@ function statusAnnouncement(voice: VoiceController, channelName: string): string
 }
 
 // ---------------------------------------------------------------------------
-// Desktop sidebar ON AIR strip
+// Desktop sidebar On Air card
 // ---------------------------------------------------------------------------
 
-export function DesktopVoiceBar({ onNavigate }: VoiceBarProps) {
-  const voice = useVoiceContext();
-  const target = voice.target;
-  if (voice.status === 'idle' || !target) return null;
+export interface DesktopVoiceBarProps extends VoiceBarProps {
+  channels: Channel[];
+  community: Community | null;
+}
 
-  const roster = voice.getRoster(target.channelId);
-  const anySpeaking = roster.some((member) => member.isSpeaking);
-  const reconnecting = voice.status === 'reconnecting';
-  const isError = voice.status === 'error' && voice.error !== null;
-  const announcement = statusAnnouncement(voice, target.channelName);
+export function DesktopVoiceBar({ onNavigate, channels, community }: DesktopVoiceBarProps) {
+  const voice = useVoiceContext();
+  const calls = useCalls();
+  const target = voice.target;
+
+  let room: { id: string; name: string; communityId: string; communityName: string } | null = null;
+  if (target) {
+    room = {
+      id: target.channelId,
+      name: target.channelName,
+      communityId: target.communityId,
+      communityName: target.communityName,
+    };
+  } else {
+    const active = channels.find((channel) => channel.kind === 'voice' && voice.participantCountFor(channel.id) > 0);
+    if (active && community) {
+      room = { id: active.id, name: active.name, communityId: community.id, communityName: community.name };
+    }
+  }
+  if (!room) return null;
+
+  const roster = voice.getRoster(room.id);
+  if (voice.status === 'idle' && roster.length === 0) return null;
+
+  const isCurrent = target !== null && target.channelId === room.id;
+  const reconnecting = isCurrent && voice.status === 'reconnecting';
+  const isError = isCurrent && voice.status === 'error' && voice.error !== null;
+  const callBusy = calls.blocksVoice;
+  const announcement = isCurrent ? statusAnnouncement(voice, room.name) : '';
   const errorMessage =
     voice.error && voice.error.cooldownSecs !== null && voice.cooldownRemaining > 0
       ? rateLimitMessage(voice.cooldownRemaining)
       : voice.error?.message;
+  const busyJoin = voice.status === 'joining' || voice.cooldownRemaining > 0 || callBusy;
+
+  function handleJoin(): void {
+    if (!room) return;
+    void voice.join(
+      { id: room.id, name: room.name },
+      { id: room.communityId, name: room.communityName },
+    );
+  }
 
   return (
-    <section className="voice-bar voice-bar--desktop" aria-label="Voice controls">
-      <div className="voice-bar__main">
-        <div className="voice-bar__onair-row">
-          <span className="voice-onair">
-            <span
-              className={reconnecting ? 'voice-onair__tally voice-onair__tally--outlined' : 'voice-onair__tally'}
-              aria-hidden="true"
-            />
-            <span className="voice-onair__label type-overline">ON AIR</span>
-          </span>
-          <CordialMeasure
-            level={anySpeaking ? 3 : 0}
-            className={
-              anySpeaking ? 'voice-measure voice-measure--active voice-bar__meter' : 'voice-measure voice-measure--idle voice-bar__meter'
-            }
-          />
-        </div>
+    <section
+      className={voice.status === 'connected' || reconnecting ? 'onair-card onair-card--active' : 'onair-card'}
+      aria-label="Voice room"
+      role={isError ? 'alert' : undefined}
+    >
+      {isCurrent ? (
+        <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {isError ? `${voice.error?.title ?? 'Voice error'} ${errorMessage ?? ''}` : announcement}
+        </span>
+      ) : null}
+
+      <div className="onair-card__head">
+        <span
+          className={reconnecting || isError ? 'voice-dot voice-dot--muted' : 'voice-dot'}
+          aria-hidden="true"
+        />
         <button
           type="button"
-          className="voice-bar__channel-btn"
-          title={`Go to ~${target.channelName}`}
-          onClick={() => onNavigate(target.channelId, target.communityId)}
+          className="onair-card__name"
+          title={`Go to ${room.name}`}
+          onClick={() => onNavigate(room.id, room.communityId)}
         >
-          {target.channelName}
+          {room.name}
         </button>
-        <p className="voice-bar__context type-mono-sm">
-          {target.communityName}
-          {roster.length > 0 ? ` · ${roster.length} in voice` : ''}
-        </p>
-        <p
-          className={isError ? 'voice-bar__status voice-bar__status--error' : 'voice-bar__status'}
-          role={isError ? 'alert' : 'status'}
-          aria-live={isError ? 'assertive' : 'polite'}
-          aria-atomic="true"
-        >
-          {isError ? voice.error?.title : announcement}
-        </p>
-        {isError && errorMessage ? <p className="voice-bar__error-detail">{errorMessage}</p> : null}
+        <span className="onair-card__count type-mono">{roster.length} in room</span>
       </div>
 
       {isError && voice.error ? (
-        <div className="voice-bar__actions voice-bar__actions--error">
-          {voice.error.canRetry && !voice.error.channelGone ? (
+        <div className="onair-card__error">
+          <p className="onair-card__error-title">{voice.error.title}</p>
+          {errorMessage ? <p className="onair-card__error-detail">{errorMessage}</p> : null}
+          <div className="onair-card__actions">
+            {voice.error.canRetry && !voice.error.channelGone ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                iconLeft="rotate-cw"
+                disabled={voice.cooldownRemaining > 0}
+                onClick={voice.retry}
+              >
+                Try again
+              </Button>
+            ) : null}
             <Button
               type="button"
-              variant="secondary"
+              variant="primary"
               size="sm"
-              iconLeft="rotate-cw"
-              disabled={voice.cooldownRemaining > 0}
-              onClick={voice.retry}
+              iconLeft="phone-off"
+              aria-label="Leave voice"
+              onClick={() => voice.leave()}
             >
-              Try again
+              Leave
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="danger-outline"
-            size="sm"
-            iconLeft="phone-off"
-            aria-label="Leave voice"
-            title="Leave voice"
-            onClick={() => voice.leave()}
-          >
-            Leave
-          </Button>
+          </div>
         </div>
       ) : (
-        <div className="voice-bar__actions">
-          <VoiceControls variant="bar-desktop" />
-        </div>
+        <>
+          <div className="onair-card__row">
+            <div className="onair-card__avatars" aria-hidden="true">
+              {roster.length === 0 ? (
+                <span className="onair-card__empty">Connecting…</span>
+              ) : (
+                <>
+                  {roster.slice(0, 4).map((member) => (
+                    <Avatar
+                      key={member.identity}
+                      name={member.displayName}
+                      url={member.avatarUrl}
+                      size="sm"
+                      className="onair-avatar"
+                    />
+                  ))}
+                  {roster.length > 4 ? <span className="onair-card__more type-mono">+{roster.length - 4}</span> : null}
+                </>
+              )}
+            </div>
+            {!isCurrent ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                disabled={busyJoin}
+                title={callBusy ? 'Finish your call first.' : undefined}
+                onClick={handleJoin}
+              >
+                {voice.status === 'joining' ? 'Joining…' : 'Join'}
+              </Button>
+            ) : null}
+          </div>
+          {isCurrent ? <VoiceControls variant="bar-desktop" /> : null}
+        </>
       )}
     </section>
   );
@@ -164,7 +220,6 @@ export function CompactVoiceBar({ onNavigate }: VoiceBarProps) {
   if (voice.status === 'idle' || !target) return null;
 
   const roster = voice.getRoster(target.channelId);
-  const anySpeaking = roster.some((member) => member.isSpeaking);
   const reconnecting = voice.status === 'reconnecting';
   const isError = voice.status === 'error' && voice.error !== null;
   const announcement = statusAnnouncement(voice, target.channelName);
@@ -179,7 +234,7 @@ export function CompactVoiceBar({ onNavigate }: VoiceBarProps) {
       ? `Reconnecting… · ${target.communityName}`
       : voice.status === 'joining'
         ? `Joining… · ${target.communityName}`
-        : `${target.communityName} · ${roster.length} in voice`;
+        : `${target.communityName} · ${roster.length} in room`;
 
   return (
     <>
@@ -196,28 +251,19 @@ export function CompactVoiceBar({ onNavigate }: VoiceBarProps) {
           type="button"
           ref={expandRef}
           className="voice-mini__main"
-          aria-label={`Voice controls for ~${target.channelName}`}
+          aria-label={`Voice controls for ${target.channelName}`}
           aria-haspopup="dialog"
           aria-expanded={sheetOpen}
           onClick={() => setSheetOpen(true)}
         >
-          <span className="voice-mini__onair-row">
-            <span className="voice-onair">
-              <span
-                className={reconnecting ? 'voice-onair__tally voice-onair__tally--outlined' : 'voice-onair__tally'}
-                aria-hidden="true"
-              />
-              <span className="voice-onair__label type-overline">ON AIR</span>
-            </span>
-            <CordialMeasure
-              level={anySpeaking ? 3 : 0}
-              className={
-                anySpeaking ? 'voice-measure voice-measure--active voice-mini__meter' : 'voice-measure voice-measure--idle voice-mini__meter'
-              }
+          <span className="voice-mini__channel-row">
+            <span
+              className={reconnecting || isError ? 'voice-dot voice-dot--muted' : 'voice-dot'}
+              aria-hidden="true"
             />
+            <span className="voice-mini__channel">{target.channelName}</span>
           </span>
-          <span className="voice-mini__channel">{target.channelName}</span>
-          <span className="voice-mini__meta type-mono-sm" title={meta}>
+          <span className="voice-mini__meta type-mono" title={meta}>
             {meta}
           </span>
         </button>
@@ -325,17 +371,14 @@ function CompactVoiceSheet({ onClose, onNavigate }: { onClose: () => void; onNav
         <div className="voice-sheet__handle" aria-hidden="true" />
         <header className="voice-sheet__head">
           <div className="voice-sheet__heading">
-            <p className="voice-onair type-overline">
-              <span
-                className={reconnecting ? 'voice-onair__tally voice-onair__tally--outlined' : 'voice-onair__tally'}
-                aria-hidden="true"
-              />
-              <span className="voice-onair__label">ON AIR</span>
+            <p className="voice-sheet__eyebrow">
+              <span className={reconnecting ? 'voice-dot voice-dot--muted' : 'voice-dot'} aria-hidden="true" />
+              Voice
             </p>
             <h2 id="voice-sheet-title" className="voice-sheet__title">
-              ~{target.channelName}
+              {target.channelName}
             </h2>
-            <p className="voice-sheet__context type-mono-sm">{target.communityName}</p>
+            <p className="voice-sheet__context type-mono">{target.communityName}</p>
             <p className="voice-sheet__status">{connectionLine}</p>
           </div>
           <IconButton
@@ -369,7 +412,7 @@ function CompactVoiceSheet({ onClose, onNavigate }: { onClose: () => void; onNav
                 ) : null}
                 <Button
                   type="button"
-                  variant="danger-outline"
+                  variant="primary"
                   size="md"
                   iconLeft="phone-off"
                   aria-label="Leave voice"
@@ -385,7 +428,7 @@ function CompactVoiceSheet({ onClose, onNavigate }: { onClose: () => void; onNav
             {roster.length === 0 ? (
               <p className="voice-sheet__empty">No one&apos;s here yet.</p>
             ) : (
-              <ul className="voice-sheet__participants" aria-label={`People in ~${target.channelName}`}>
+              <ul className="voice-sheet__participants" aria-label={`People in ${target.channelName}`}>
                 {roster.map((member) => (
                   <VoiceSheetRow key={member.identity} member={member} />
                 ))}
@@ -412,9 +455,18 @@ function CompactVoiceSheet({ onClose, onNavigate }: { onClose: () => void; onNav
 }
 
 function VoiceSheetRow({ member }: { member: VoiceRosterMember }) {
+  const stateLabel = member.isDeafened
+    ? 'Deafened'
+    : member.isMuted
+      ? 'Muted'
+      : member.isSpeaking
+        ? 'Speaking'
+        : 'Listening';
   return (
     <li className={member.isSpeaking ? 'voice-sheet-row voice-sheet-row--speaking' : 'voice-sheet-row'}>
-      <Avatar name={member.displayName} url={member.avatarUrl} size="md" />
+      <div className={member.isSpeaking ? 'voice-sheet-row__avatar voice-sheet-row__avatar--speaking' : 'voice-sheet-row__avatar'}>
+        <Avatar name={member.displayName} url={member.avatarUrl} size="md" />
+      </div>
       <div className="voice-sheet-row__identity">
         <span className="voice-sheet-row__name-row">
           <span className="voice-sheet-row__name" title={member.displayName}>
@@ -423,28 +475,21 @@ function VoiceSheetRow({ member }: { member: VoiceRosterMember }) {
           {member.isLocal ? <span className="badge voice-tile__you">You</span> : null}
         </span>
         <span className="voice-sheet-row__meta">
-          {member.username ? <span className="type-mono-sm">@{member.username}</span> : null}
-          {member.isSpeaking ? <span className="voice-sheet-row__flag">Speaking</span> : null}
-          {member.isMuted ? (
-            <span className="voice-sheet-row__flag">
-              <Icon name="mic-off" size={16} />
-              Muted
-            </span>
-          ) : null}
-          {member.isDeafened ? (
-            <span className="voice-sheet-row__flag">
-              <Icon name="headphone-off" size={16} />
-              Deafened
-            </span>
-          ) : null}
+          {member.username ? <span className="type-mono">@{member.username}</span> : null}
+          <span
+            className={
+              member.isMuted || member.isDeafened
+                ? 'voice-sheet-row__flag voice-sheet-row__flag--muted'
+                : member.isSpeaking
+                  ? 'voice-sheet-row__flag voice-sheet-row__flag--speaking'
+                  : 'voice-sheet-row__flag'
+            }
+          >
+            {member.isMuted || member.isDeafened ? <Icon name="mic-off" size={14} /> : null}
+            {stateLabel}
+          </span>
         </span>
       </div>
-      <CordialMeasure
-        level={member.isSpeaking ? 3 : 0}
-        className={
-          member.isSpeaking ? 'voice-measure voice-measure--active' : 'voice-measure voice-measure--idle'
-        }
-      />
     </li>
   );
 }

@@ -1,13 +1,13 @@
-// Phase 7 — app-modal Cordial Press CallOverlay.
+// Phase 7 — app-modal Modern Cordial CallOverlay.
 //
-// Full-viewport dark stage (fixed dark tokens in both themes) rendered via a
+// Full-viewport fixed-dark stage (same dark palette in both themes) rendered via a
 // portal above the shell at --z-call-overlay. One layout per call phase:
-//   incoming / outgoing  → centered stage card (avatar, name, Call/Timer/etc.)
-//   connecting           → centered card + End call
-//   active / reconnecting→ voice card or full-bleed video stage with PiP,
-//                          remote camera-off placeholder, controls cluster
-//   error                → centered card + inline error alert + Try again / End
-//   ended                → centered card + disposition copy + Close
+//   incoming / outgoing   → centered stage card (112 px avatar, name, kind/status)
+//   connecting            → centered card + End Call
+//   active / reconnecting → voice stage or full-bleed video stage with PiP,
+//                           remote camera-off placeholder, controls pill
+//   error                 → centered card + inline error alert + Try again / End
+//   ended                 → centered card + disposition copy + Close
 //
 // Accessibility: focus trap, initial focus on the heading container, shell
 // inert, Escape = Decline (incoming) / Cancel (outgoing) / Close (ended /
@@ -20,7 +20,6 @@ import { createPortal } from 'react-dom';
 import { Alert } from '../../components/Alert';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
-import { CordialMeasure } from '../../components/CordialMotifs';
 import { Icon } from '../../components/Icon';
 import type { CallPhase } from './CallsProvider';
 import { useCalls, type CallsController } from './CallsProvider';
@@ -232,6 +231,7 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
   const peerName = calls.peer?.displayName ?? 'Unknown caller';
   const peerUsername = calls.peer?.username ?? null;
   const peerAvatar = calls.peer?.avatarUrl ?? null;
+  const timer = formatCallDuration(calls.durationSeconds);
 
   return createPortal(
     <div
@@ -259,31 +259,23 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       {phase === 'incoming' || phase === 'outgoing' ? (
         <div className="call-stage">
           <section className="call-card call-card--ringing">
-            <header className="call-card__overline-row">
-              <p className="call-onair type-overline">
-                <span className="call-onair__tally" aria-hidden="true" />
-                <span>{phase === 'incoming' ? 'INCOMING CALL' : calls.outgoingRinging ? 'RINGING' : 'CALLING'}</span>
-              </p>
-              <Icon
-                name={calls.video ? 'video' : 'phone'}
-                size={18}
-                className="call-card__kind-icon"
-              />
-            </header>
-            <div
-              className={
-                phase === 'incoming'
-                  ? 'call-card__avatar-wrap call-card__avatar-wrap--breathing'
-                  : 'call-card__avatar-wrap'
-              }
-            >
+            <div className="call-stage__top">
+              <span className="call-pill">
+                <Icon name={calls.video ? 'video' : 'phone'} size={16} />
+                {calls.video ? 'Video call' : 'Voice call'}
+              </span>
+              <span className="call-stage__meta type-mono">
+                {phase === 'incoming' ? 'Incoming' : calls.outgoingRinging ? 'Ringing…' : 'Calling…'}
+              </span>
+            </div>
+            <div className={phase === 'incoming' ? 'call-avatar call-avatar--ringing' : 'call-avatar'}>
               <Avatar name={peerName} url={peerAvatar} size="lg" />
             </div>
             <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-card__name">
               {peerName}
             </h2>
-            {peerUsername ? <p className="call-card__username type-mono-sm">@{peerUsername}</p> : null}
-            <p id={descId} className="call-card__label">
+            {peerUsername ? <p className="call-stage__handle type-mono">@{peerUsername}</p> : null}
+            <p id={descId} className="call-stage__status">
               {phase === 'incoming'
                 ? `Incoming ${calls.video ? 'video' : 'voice'} call`
                 : `Calling ${peerName}…`}
@@ -296,9 +288,7 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
                 Ringing…
               </p>
             ) : (
-              <p className="call-card__helper">
-                {calls.video ? 'Video call' : 'Voice call'}
-              </p>
+              <p className="call-card__helper">{calls.video ? 'Video call' : 'Voice call'}</p>
             )}
 
             {calls.actionError ? (
@@ -307,7 +297,7 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
               </Alert>
             ) : null}
 
-            <div className="call-card__actions">
+            <div className="call-stage__actions">
               {phase === 'incoming' ? (
                 <>
                   <Button
@@ -351,31 +341,34 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       {phase === 'connecting' ? (
         <div className="call-stage">
           <section className="call-card call-card--connecting">
-            <p className="call-onair type-overline">
-              <span className="call-onair__tally call-onair__tally--outlined" aria-hidden="true" />
-              <span>CONNECTING CALL</span>
-            </p>
-            <div className="call-card__avatar-wrap">
+            <div className="call-stage__top">
+              <span className="call-pill">
+                <Icon name={calls.video ? 'video' : 'phone'} size={16} />
+                {calls.video ? 'Video call' : 'Voice call'}
+              </span>
+              <span className="call-stage__meta type-mono">Connecting…</span>
+            </div>
+            <div className="call-avatar">
               <Avatar name={peerName} url={peerAvatar} size="lg" />
             </div>
             <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-card__name">
               {peerName}
             </h2>
-            {peerUsername ? <p className="call-card__username type-mono-sm">@{peerUsername}</p> : null}
-            <p id={descId} className="call-card__label">
+            {peerUsername ? <p className="call-stage__handle type-mono">@{peerUsername}</p> : null}
+            <p id={descId} className="call-stage__status">
               <Icon name="loader-circle" size={16} className="spinner call-card__spinner" />
               Connecting…
             </p>
-            <div className="call-card__actions">
+            <div className="call-stage__actions">
               <Button
                 type="button"
-                variant="danger-outline"
+                variant="primary"
                 size="lg"
                 iconLeft="phone-off"
-                aria-label="End call"
+                aria-label="End Call"
                 onClick={calls.endCall}
               >
-                End call
+                End Call
               </Button>
             </div>
           </section>
@@ -383,71 +376,64 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       ) : null}
 
       {(phase === 'active' || phase === 'reconnecting') && !calls.video ? (
-        <div className="call-stage">
-          <section className="call-card call-card--voice-active">
-            <p className="call-onair type-overline">
-              <span
-                className={
-                  phase === 'reconnecting'
-                    ? 'call-onair__tally call-onair__tally--outlined'
-                    : 'call-onair__tally'
-                }
-                aria-hidden="true"
-              />
-              <span>ON AIR</span>
-            </p>
-            <div
-              className={
-                calls.remoteSpeaking
-                  ? 'call-card__avatar-wrap call-card__avatar-wrap--speaking'
-                  : 'call-card__avatar-wrap'
-              }
-            >
+        <div className="call-stage call-stage--voice">
+          <header className="call-stage__header">
+            <div className="call-stage__who">
+              <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-stage__name">
+                {peerName}
+              </h2>
+              <p id={descId} className="call-stage__meta type-mono">
+                <span>1:1 Call</span>
+                <span aria-hidden="true"> · </span>
+                <span className="call-timer">{timer}</span>
+              </p>
+            </div>
+            <span className="call-pill">
+              <Icon name="phone" size={14} />
+              Voice call
+            </span>
+          </header>
+
+          <div className="call-stage__center">
+            <div className={calls.remoteSpeaking ? 'call-avatar call-avatar--speaking' : 'call-avatar'}>
               <Avatar name={peerName} url={peerAvatar} size="lg" />
             </div>
-            <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-card__name">
-              {peerName}
-            </h2>
-            {peerUsername ? <p className="call-card__username type-mono-sm">@{peerUsername}</p> : null}
-            <div className="call-card__callmate">
-              <p id={descId} className="call-card__status">
-                {phase === 'reconnecting' ? 'Reconnecting call…' : 'Connected'}
-              </p>
-              <p className="call-card__timer type-mono-sm" aria-hidden="true">
-                {formatCallDuration(calls.durationSeconds)}
-              </p>
-            </div>
-            <div className="call-card__signals">
-              <CordialMeasure
-                level={calls.remoteSpeaking ? 3 : 0}
-                className={
-                  calls.remoteSpeaking
-                    ? 'voice-measure voice-measure--active call-card__measure'
-                    : 'voice-measure voice-measure--idle call-card__measure'
-                }
-              />
-              {calls.remoteSpeaking ? <span className="call-card__signal-text">Speaking</span> : null}
+            <p className="call-stage__status">
+              {phase === 'reconnecting'
+                ? 'Reconnecting call…'
+                : calls.remoteSpeaking
+                  ? 'Speaking'
+                  : calls.remoteMuted
+                    ? 'Muted'
+                    : 'Connected'}
+            </p>
+            {peerUsername ? <p className="call-stage__handle type-mono">@{peerUsername}</p> : null}
+            <div className="call-stage__flags">
+              {calls.remoteSpeaking ? <span className="call-flag">Speaking</span> : null}
               {calls.remoteMuted ? (
-                <span className="call-card__signal-text">
-                  <Icon name="mic-off" size={16} />
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
                   Muted
                 </span>
               ) : null}
+              {calls.muted ? (
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  You are muted
+                </span>
+              ) : null}
+              {phase === 'reconnecting' ? (
+                <span className="call-flag call-flag--warning">
+                  <Icon name="loader-circle" size={14} className="spinner" />
+                  Reconnecting call…
+                </span>
+              ) : null}
             </div>
-            {calls.muted ? (
-              <p className="call-card__flag">
-                <Icon name="mic-off" size={16} />
-                You are muted
-              </p>
-            ) : null}
-            {phase === 'reconnecting' ? (
-              <p className="call-card__flag call-card__flag--warning">
-                <Icon name="loader-circle" size={16} className="spinner" />
-                Reconnecting call…
-              </p>
-            ) : null}
+          </div>
+
+          <footer className="call-stage__footer">
             <CallControls video={false} phase={phase} />
-          </section>
+          </footer>
         </div>
       ) : null}
 
@@ -456,79 +442,76 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
           <div ref={remoteVideoContainerRef} className="call-remote-video" aria-hidden="true" />
           {!calls.remoteVideoTrack ? (
             <div className="call-remote-off" aria-hidden="true">
-              <Avatar name={peerName} url={peerAvatar} size="lg" />
+              <div className={calls.remoteSpeaking ? 'call-avatar call-avatar--speaking' : 'call-avatar'}>
+                <Avatar name={peerName} url={peerAvatar} size="lg" />
+              </div>
               <p className="call-remote-off__text">{peerName}&apos;s camera is off</p>
+              {calls.remoteSpeaking ? <p className="call-remote-off__sub">Speaking</p> : null}
             </div>
           ) : null}
           <header className="call-video-header">
-            <div className="call-video-header__row">
-              <div className="call-video-header__identity">
-                <p className="call-onair type-overline">
-                  <span
-                    className={
-                      phase === 'reconnecting'
-                        ? 'call-onair__tally call-onair__tally--outlined'
-                        : 'call-onair__tally'
-                    }
-                    aria-hidden="true"
-                  />
-                  <span>ON AIR</span>
-                </p>
-                <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-video__name">
-                  {peerName}
-                </h2>
-                <p id={descId} className="call-video__status">
-                  {phase === 'reconnecting' ? 'Reconnecting call…' : 'Connected'}
-                  <span aria-hidden="true"> · </span>
-                  <span className="call-timer type-mono-sm" aria-hidden="true">
-                    {formatCallDuration(calls.durationSeconds)}
-                  </span>
-                </p>
-                <div className="call-video__signals">
-                  <CordialMeasure
-                    level={calls.remoteSpeaking ? 3 : 0}
-                    className={
-                      calls.remoteSpeaking
-                        ? 'voice-measure voice-measure--active call-video__measure'
-                        : 'voice-measure voice-measure--idle call-video__measure'
-                    }
-                  />
-                  {calls.remoteSpeaking ? <span className="call-video__flag">Speaking</span> : null}
-                  {calls.remoteMuted ? (
-                    <span className="call-video__flag">
-                      <Icon name="mic-off" size={16} />
-                      Muted
-                    </span>
-                  ) : null}
-                  {calls.muted ? (
-                    <span className="call-video__flag">
-                      <Icon name="mic-off" size={16} />
-                      You are muted
-                    </span>
-                  ) : null}
-                  {calls.cameraNotice ? (
-                    <span className="call-video__flag">
-                      <Icon name="video-off" size={16} />
-                      {calls.cameraNotice}
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div className="call-video__selfview" aria-hidden="true">
-                <div
-                  ref={localVideoContainerRef}
-                  className={
-                    calls.localVideoTrack && calls.cameraOn
-                      ? 'call-selfview__video'
-                      : 'call-selfview__video call-selfview__video--off'
-                  }
-                />
-                {!(calls.localVideoTrack && calls.cameraOn) ? (
-                  <span className="call-selfview__label">Camera off</span>
-                ) : null}
-              </div>
+            <div className="call-stage__who">
+              <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-video__name">
+                {peerName}
+              </h2>
+              <p id={descId} className="call-video__status type-mono">
+                <span>{phase === 'reconnecting' ? 'Reconnecting call…' : '1:1 Call'}</span>
+                <span aria-hidden="true"> · </span>
+                <span className="call-timer">{timer}</span>
+              </p>
+            </div>
+            <div className="call-video__signals">
+              <span className="call-pill">
+                <Icon name="video" size={14} />
+                Video call
+              </span>
+              {calls.remoteSpeaking ? <span className="call-flag">Speaking</span> : null}
+              {calls.remoteMuted ? (
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  Muted
+                </span>
+              ) : null}
+              {calls.muted ? (
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  You are muted
+                </span>
+              ) : null}
+              {calls.cameraNotice ? (
+                <span className="call-flag">
+                  <Icon name="video-off" size={14} />
+                  {calls.cameraNotice}
+                </span>
+              ) : null}
+              {phase === 'reconnecting' ? (
+                <span className="call-flag call-flag--warning">
+                  <Icon name="loader-circle" size={14} className="spinner" />
+                  Reconnecting
+                </span>
+              ) : null}
             </div>
           </header>
+
+          <div className="call-video__selfview" aria-label="Your video preview">
+            <div
+              ref={localVideoContainerRef}
+              className={
+                calls.localVideoTrack && calls.cameraOn
+                  ? 'call-selfview__video'
+                  : 'call-selfview__video call-selfview__video--off'
+              }
+            />
+            {!(calls.localVideoTrack && calls.cameraOn) ? (
+              <>
+                <span className="call-selfview__avatar" aria-hidden="true">
+                  <Avatar name="You" size="sm" />
+                </span>
+                <span className="call-selfview__label">You</span>
+              </>
+            ) : null}
+          </div>
+
           <footer className="call-video-footer">
             <CallControls video phase={phase} />
           </footer>
@@ -538,24 +521,26 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       {phase === 'error' && calls.error ? (
         <div className="call-stage">
           <section className="call-card call-card--error">
-            <p className="call-onair type-overline">
-              <span className="call-onair__tally call-onair__tally--outlined" aria-hidden="true" />
-              <span>CALL ERROR</span>
-            </p>
-            <div className="call-card__avatar-wrap">
+            <div className="call-stage__top">
+              <span className="call-pill">
+                <Icon name="triangle-alert" size={16} />
+                Call error
+              </span>
+            </div>
+            <div className="call-avatar">
               <Avatar name={peerName} url={peerAvatar} size="lg" />
             </div>
             <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-card__name">
               {peerName}
             </h2>
-            {peerUsername ? <p className="call-card__username type-mono-sm">@{peerUsername}</p> : null}
-            <p id={descId} className="call-card__label">
+            {peerUsername ? <p className="call-stage__handle type-mono">@{peerUsername}</p> : null}
+            <p id={descId} className="call-stage__status">
               {calls.error.title}
             </p>
             <Alert tone="danger" icon={calls.error.icon} role="alert" className="call-alert">
               <p className="call-alert__message">{calls.error.message}</p>
             </Alert>
-            <div className="call-card__actions">
+            <div className="call-stage__actions">
               {calls.error.retryable ? (
                 <>
                   <Button
@@ -569,13 +554,13 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
                   </Button>
                   <Button
                     type="button"
-                    variant="danger-outline"
+                    variant="primary"
                     size="lg"
                     iconLeft="phone-off"
-                    aria-label="End call"
+                    aria-label="End Call"
                     onClick={calls.endCall}
                   >
-                    End call
+                    End Call
                   </Button>
                 </>
               ) : (
@@ -597,20 +582,22 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       {phase === 'ended' ? (
         <div className="call-stage">
           <section className="call-card call-card--ended">
-            <p className="call-onair type-overline">
-              <span className="call-onair__tally call-onair__tally--outlined" aria-hidden="true" />
-              <span>CALL ENDED</span>
-            </p>
-            <div className="call-card__avatar-wrap">
+            <div className="call-stage__top">
+              <span className="call-pill">
+                <Icon name="phone-off" size={16} />
+                Call ended
+              </span>
+            </div>
+            <div className="call-avatar">
               <Avatar name={peerName} url={peerAvatar} size="lg" />
             </div>
             <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-card__name">
               {peerName}
             </h2>
-            <p id={descId} className="call-card__label">
+            <p id={descId} className="call-stage__status">
               {calls.disposition?.message ?? 'Call ended.'}
             </p>
-            <div className="call-card__actions">
+            <div className="call-stage__actions">
               <Button
                 type="button"
                 variant="secondary"
@@ -643,64 +630,42 @@ function CallControls({ video, phase }: { video: boolean; phase: CallPhase }) {
 
   return (
     <div className="call-controls" role="group" aria-label="Call controls">
-      <div className="call-control-wrap">
-        <button
-          type="button"
-          className={
-            calls.muted
-              ? 'call-control call-control--mute call-control--pressed'
-              : 'call-control call-control--mute'
-          }
-          aria-label={muteLabel}
-          aria-pressed={calls.muted}
-          title={reconnecting ? 'Reconnecting call…' : muteLabel}
-          disabled={reconnecting}
-          onClick={calls.toggleMute}
-        >
-          <Icon name={calls.muted ? 'mic-off' : 'mic'} size={22} />
-        </button>
-        <span className="call-control__label" aria-hidden="true">
-          {calls.muted ? 'Unmute' : 'Mute'}
-        </span>
-      </div>
+      <button
+        type="button"
+        className={calls.muted ? 'call-control call-control--pressed' : 'call-control'}
+        aria-label={muteLabel}
+        aria-pressed={calls.muted}
+        title={reconnecting ? 'Reconnecting call…' : muteLabel}
+        disabled={reconnecting}
+        onClick={calls.toggleMute}
+      >
+        <Icon name={calls.muted ? 'mic-off' : 'mic'} size={20} />
+      </button>
 
       {video ? (
-        <div className="call-control-wrap">
-          <button
-            type="button"
-            className={
-              calls.cameraOn
-                ? 'call-control call-control--camera call-control--pressed'
-                : 'call-control call-control--camera'
-            }
-            aria-label={cameraLabel}
-            aria-pressed={calls.cameraOn}
-            title={cameraTitle}
-            disabled={cameraDisabled}
-            onClick={calls.toggleCamera}
-          >
-            <Icon name={calls.cameraOn ? 'video' : 'video-off'} size={22} />
-          </button>
-          <span className="call-control__label" aria-hidden="true">
-            {calls.cameraOn ? 'Camera' : 'Camera off'}
-          </span>
-        </div>
-      ) : null}
-
-      <div className="call-control-wrap">
         <button
           type="button"
-          className="call-control call-control--end"
-          aria-label="End call"
-          title="End call"
-          onClick={calls.endCall}
+          className={calls.cameraOn ? 'call-control call-control--pressed' : 'call-control'}
+          aria-label={cameraLabel}
+          aria-pressed={calls.cameraOn}
+          title={cameraTitle}
+          disabled={cameraDisabled}
+          onClick={calls.toggleCamera}
         >
-          <Icon name="phone-off" size={24} />
+          <Icon name={calls.cameraOn ? 'video' : 'video-off'} size={20} />
         </button>
-        <span className="call-control__label" aria-hidden="true">
-          End call
-        </span>
-      </div>
+      ) : null}
+
+      <button
+        type="button"
+        className="call-control call-control--end"
+        aria-label="End Call"
+        title="End Call"
+        onClick={calls.endCall}
+      >
+        <Icon name="phone-off" size={18} />
+        <span>End Call</span>
+      </button>
     </div>
   );
 }

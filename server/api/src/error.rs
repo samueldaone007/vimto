@@ -53,6 +53,9 @@ pub enum AppError {
         /// Whole seconds until the caller may retry (`Retry-After` header).
         retry_after_secs: u64,
     },
+    /// The requested optional service is not enabled/available.
+    #[error("service unavailable: {0}")]
+    ServiceUnavailable(String),
     /// A database operation failed. Details are logged, never returned.
     #[error("database error: {0}")]
     Internal(#[from] sqlx::Error),
@@ -72,6 +75,7 @@ impl AppError {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::Conflict(_) => StatusCode::CONFLICT,
             Self::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::ServiceUnavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal(_) | Self::InternalMessage(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -85,6 +89,7 @@ impl AppError {
             Self::NotFound(_) => "NOT_FOUND",
             Self::Conflict(_) => "CONFLICT",
             Self::TooManyRequests { .. } => "TOO_MANY_REQUESTS",
+            Self::ServiceUnavailable(_) => "SERVICE_UNAVAILABLE",
             Self::Internal(_) | Self::InternalMessage(_) => "INTERNAL_SERVER_ERROR",
         }
     }
@@ -96,7 +101,8 @@ impl AppError {
             | Self::Unauthorized(message)
             | Self::Forbidden(message)
             | Self::NotFound(message)
-            | Self::Conflict(message) => message.clone(),
+            | Self::Conflict(message)
+            | Self::ServiceUnavailable(message) => message.clone(),
             Self::TooManyRequests { .. } => "Too many requests".to_owned(),
             Self::Internal(_) | Self::InternalMessage(_) => INTERNAL_ERROR_MESSAGE.to_owned(),
         }
@@ -191,6 +197,11 @@ mod tests {
                 },
                 StatusCode::TOO_MANY_REQUESTS,
                 "TOO_MANY_REQUESTS",
+            ),
+            (
+                AppError::ServiceUnavailable("Web push is not enabled".into()),
+                StatusCode::SERVICE_UNAVAILABLE,
+                "SERVICE_UNAVAILABLE",
             ),
             (
                 AppError::InternalMessage("secret detail".into()),

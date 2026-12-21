@@ -1,8 +1,9 @@
-// Communities workspace — the signed-in Phase 2 home.
-// Desktop (>= 1024 px): three-pane Cordial Press shell (rail / channel index /
-// content). Compact (< 1024 px): single-pane stack with a slim top bar and
-// back navigation. All dialogs (create/join community, profile, community
-// settings) and toasts are hosted here so both layouts share one flow.
+// Communities workspace — signed-in home after auth.
+// Desktop (>= 1024 px): one 256 px sidebar (community switcher, channels or
+// Friends filters, On Air card, user footer) + centered content canvas.
+// Compact (< 1024 px): single-pane stack with a slim top bar and back
+// navigation. All dialogs (create/join community, profile, community settings)
+// and toasts are hosted here so both layouts share one flow.
 
 import { useEffect, useRef, useState } from 'react';
 import type { ProfilePatch, PublicUser } from '../../lib/auth-api';
@@ -10,26 +11,24 @@ import type { Community } from '../../lib/communities-api';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
-import { ContentSkeleton, ChannelListSkeleton, SkeletonLine } from '../../components/Skeleton';
+import { ContentSkeleton } from '../../components/Skeleton';
 import { ToastRegion } from '../../components/Toast';
+import { refreshCallPushStatus, syncCallPushSubscription } from '../../lib/push';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 import { describeActionError, describeLoadFailure, isSessionExpiredError } from '../auth/error-copy';
-import { HealthIndicator } from '../shell/HealthIndicator';
-import { ConnectionStatus } from '../../components/ConnectionStatus';
 import { ProfileDialog } from '../shell/ProfileDialog';
-import { ChannelContentArea, NoticeBand } from './ChannelContent';
-import { ChannelSidebar } from './ChannelSidebar';
-import { CommunityRail } from './CommunityRail';
+import { ChannelContentArea } from './ChannelContent';
 import { CommunitySettingsDialog, type SettingsTab } from './CommunitySettingsDialog';
 import { CompactWorkspace } from './CompactWorkspace';
 import { CreateCommunityDialog } from './CreateCommunityDialog';
 import { JoinCommunityDialog } from './JoinCommunityDialog';
 import { useWorkspace } from './useWorkspace';
-import { useFriends } from '../friends/useFriends';
+import { readMemoryFriendsTab, writeMemoryFriendsTab, useFriends, type FriendsTab } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
 import { VoiceProvider } from '../voice/VoiceProvider';
 import { CallsProvider } from '../calls/CallsProvider';
 import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
 
 export interface CommunitiesWorkspaceProps {
   user: PublicUser;
@@ -50,6 +49,7 @@ export function CommunitiesWorkspace({
   const workspace = useWorkspace(user.id, { autoSelectFirstCommunity: isDesktop });
   const friends = useFriends(user.id, workspace.pushToast);
   const [view, setView] = useState<'community' | 'friends'>('community');
+  const [friendsTab, setFriendsTab] = useState<FriendsTab>(() => readMemoryFriendsTab(user.id));
 
   const [dialog, setDialog] = useState<WorkspaceDialog>(null);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
@@ -60,6 +60,13 @@ export function CommunitiesWorkspace({
   const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const { selectedCommunityId, selectedCommunity } = workspace;
+
+  // Authenticated web-session start/restore: silently re-attach an existing
+  // browser push subscription to this account and refresh notification status.
+  useEffect(() => {
+    void syncCallPushSubscription();
+    void refreshCallPushStatus();
+  }, [user.id]);
 
   // If the community managed by an open settings dialog disappears (deleted or
   // the user was removed elsewhere), close the dialog cleanly.
@@ -123,6 +130,11 @@ export function CommunitiesWorkspace({
     void onSignOut();
   }
 
+  function changeFriendsTab(next: FriendsTab): void {
+    setFriendsTab(next);
+    writeMemoryFriendsTab(user.id, next);
+  }
+
   function openCommunity(communityId: string): void {
     setView('community');
     workspace.selectCommunity(communityId);
@@ -136,6 +148,10 @@ export function CommunitiesWorkspace({
   function goToVoice(channelId: string, communityId: string): void {
     setView('community');
     workspace.openChannelInCommunity(communityId, channelId);
+  }
+
+  function openFriends(): void {
+    setView('friends');
   }
 
   const dialogs = (
@@ -165,6 +181,7 @@ export function CommunitiesWorkspace({
         open={dialog === 'profile'}
         user={user}
         sessionPersisted={sessionPersisted}
+        pushToast={workspace.pushToast}
         onClose={() => setDialog(null)}
         onSave={onUpdateProfile}
       />
@@ -196,140 +213,121 @@ export function CommunitiesWorkspace({
   );
 
   const community = selectedCommunity;
-  const communityIndex = community ? workspace.communities.findIndex((item) => item.id === community.id) + 1 : 0;
 
   return (
     <VoiceProvider user={user} friends={friends.friends} pushToast={workspace.pushToast}>
       <CallsProvider user={user} pushToast={workspace.pushToast}>
         {isDesktop ? (
-        <div className="ws ws--desktop">
-      <CommunityRail
-        communities={workspace.communities}
-        communitiesStatus={workspace.communitiesStatus}
-        selectedCommunityId={workspace.selectedCommunityId}
-        onSelectCommunity={openCommunity}
-        onCreateCommunity={() => setDialog('create')}
-        onJoinCommunity={() => setDialog('join')}
-        user={user}
-        onOpenProfile={() => setDialog('profile')}
-        onSignOut={handleSignOut}
-        friendsActive={view === 'friends'}
-        pendingFriendRequests={friends.pendingIncoming}
-        onOpenFriends={() => setView('friends')}
-      />
-
-      {view === 'friends' ? (
-        <>
-          {community ? (
-            <ChannelSidebar
+          <div className="ws ws--desktop">
+            <WorkspaceSidebar
               workspace={workspace}
               community={community}
-              communityIndex={communityIndex}
               user={user}
               sessionPersisted={sessionPersisted}
-              onOpenSettings={() => openSettings(community.id, 'general')}
+              pushToast={workspace.pushToast}
+              communities={workspace.communities}
+              communitiesStatus={workspace.communitiesStatus}
+              selectedCommunityId={workspace.selectedCommunityId}
+              onSelectCommunity={openCommunity}
+              onCreateCommunity={() => setDialog('create')}
+              onJoinCommunity={() => setDialog('join')}
+              view={view}
+              friends={friends}
+              friendsTab={friendsTab}
+              onSelectFriends={openFriends}
+              onSelectFriendsTab={(tab) => {
+                setView('friends');
+                changeFriendsTab(tab);
+              }}
               onOpenProfile={() => setDialog('profile')}
               onSignOut={handleSignOut}
+              onOpenSettings={(communityId) => openSettings(communityId ?? null, 'general')}
               onRequestLeave={requestLeave}
               onActivateChannel={activateChannel}
               onNavigateToVoice={goToVoice}
             />
-          ) : null}
-          <main
-            id="ws-main"
-            className={`ws-content friends-main${community ? '' : ' ws-friends-wide'}`}
-            tabIndex={-1}
-            data-dialog-fallback
-          >
-            <FriendsView friends={friends} user={user} />
-          </main>
-        </>
-      ) : community ? (
-        <>
-          <ChannelSidebar
-            workspace={workspace}
-            community={community}
-            communityIndex={communityIndex}
-            user={user}
-            sessionPersisted={sessionPersisted}
-            onOpenSettings={() => openSettings(community.id, 'general')}
-            onOpenProfile={() => setDialog('profile')}
-            onSignOut={handleSignOut}
-            onRequestLeave={requestLeave}
-            onActivateChannel={activateChannel}
-          />
-          <ChannelContentArea workspace={workspace} notice={workspace.notice} />
-        </>
-      ) : workspace.communitiesStatus === 'loading' ? (
-        <>
-          <div className="ws-sidebar ws-sidebar--skeleton" aria-hidden="true">
-            <div className="ws-sidebar__skeleton-head">
-              <SkeletonLine width="38%" height={10} />
-              <SkeletonLine width="78%" height={22} />
-              <SkeletonLine width="58%" height={12} />
-            </div>
-            <ChannelListSkeleton />
-          </div>
-          <main id="ws-main" className="ws-content" tabIndex={-1} data-dialog-fallback>
-            <ContentSkeleton />
-          </main>
-        </>
-      ) : (
-        <main id="ws-main" className="ws-main-wide" tabIndex={-1} data-dialog-fallback>
-          <SessionPersistenceNote persisted={sessionPersisted} className="ws-wide-memory" />
-          <div className="ws-wide-body">
-            {workspace.notice ? <NoticeBand notice={workspace.notice} onDismiss={workspace.dismissNotice} /> : null}
-            {workspace.communitiesStatus === 'error' ? (
-              <ErrorState
-                {...describeLoadFailure(workspace.communitiesError, 'communities')}
-                onRetry={workspace.retryCommunities}
-              />
-            ) : workspace.communities.length === 0 ? (
-              <EmptyState
-                folio="Plate 01"
-                title="No communities yet"
-                body="Have an invite code? Join a private community to start chatting."
-                primaryAction={{ label: 'Join with code', iconLeft: 'log-in', onClick: () => setDialog('join') }}
-                secondaryAction={{ label: 'Create a community', iconLeft: 'plus', onClick: () => setDialog('create') }}
-              />
+
+            {view === 'friends' ? (
+              <main id="ws-main" className="ws-content ws-content--friends" tabIndex={-1} data-dialog-fallback>
+                <FriendsView
+                  friends={friends}
+                  user={user}
+                  tab={friendsTab}
+                  onTabChange={(tab) => {
+                    changeFriendsTab(tab);
+                  }}
+                />
+              </main>
+            ) : community ? (
+              <ChannelContentArea workspace={workspace} notice={workspace.notice} />
             ) : (
-              <ContentSkeleton />
+              <main id="ws-main" className="ws-main-wide" tabIndex={-1} data-dialog-fallback>
+                <div className="ws-wide-body">
+                  <SessionPersistenceNote persisted={sessionPersisted} className="ws-wide-note" />
+                  {workspace.notice ? (
+                    <div className="ws-notice">
+                      <div className="ws-notice__body">
+                        <p>{workspace.notice.message}</p>
+                        <button
+                          type="button"
+                          className="link-button ws-notice__dismiss"
+                          onClick={() => workspace.dismissNotice()}
+                        >
+                          Dismiss
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {workspace.communitiesStatus === 'error' ? (
+                    <ErrorState
+                      {...describeLoadFailure(workspace.communitiesError, 'communities')}
+                      onRetry={workspace.retryCommunities}
+                    />
+                  ) : workspace.communitiesStatus === 'ready' && workspace.communities.length === 0 ? (
+                    <EmptyState
+                      title="No communities yet"
+                      body="Have an invite code? Join a private community to start chatting."
+                      primaryAction={{ label: 'Join with code', iconLeft: 'log-in', onClick: () => setDialog('join') }}
+                      secondaryAction={{
+                        label: 'Create a community',
+                        iconLeft: 'plus',
+                        onClick: () => setDialog('create'),
+                      }}
+                    />
+                  ) : (
+                    <ContentSkeleton />
+                  )}
+                </div>
+              </main>
             )}
           </div>
-          <footer className="ws-wide-colophon">
-            <div className="ws-wide-colophon__meta">
-              <HealthIndicator />
-              <ConnectionStatus />
-            </div>
-            <span className="ws-wide-colophon__folio type-overline" aria-hidden="true">
-              Vimto · Cordial Press
-            </span>
-          </footer>
-        </main>
-      )}
-        </div>
-      ) : (
-        <CompactWorkspace
-          workspace={workspace}
-          user={user}
-          sessionPersisted={sessionPersisted}
-          onSignOut={handleSignOut}
-          onOpenCreate={() => setDialog('create')}
-          onOpenJoin={() => setDialog('join')}
-          onOpenProfile={() => setDialog('profile')}
-          onOpenSettings={openSettings}
-          onRequestLeave={requestLeave}
-          view={view}
-          onOpenFriends={() => setView('friends')}
-          onCloseFriends={() => {
-            setView('community');
-            workspace.selectCommunity(null);
-          }}
-          friends={friends}
-          onNavigateToVoice={goToVoice}
-        />
-      )}
-      {dialogs}
+        ) : (
+          <CompactWorkspace
+            workspace={workspace}
+            user={user}
+            sessionPersisted={sessionPersisted}
+            pushToast={workspace.pushToast}
+            onSignOut={handleSignOut}
+            onOpenCreate={() => setDialog('create')}
+            onOpenJoin={() => setDialog('join')}
+            onOpenProfile={() => setDialog('profile')}
+            onOpenSettings={openSettings}
+            onRequestLeave={requestLeave}
+            view={view}
+            friendsTab={friendsTab}
+            onSelectFriendsTab={(tab) => {
+              changeFriendsTab(tab);
+            }}
+            onOpenFriends={openFriends}
+            onCloseFriends={() => {
+              setView('community');
+              workspace.selectCommunity(null);
+            }}
+            friends={friends}
+            onNavigateToVoice={goToVoice}
+          />
+        )}
+        {dialogs}
       </CallsProvider>
     </VoiceProvider>
   );

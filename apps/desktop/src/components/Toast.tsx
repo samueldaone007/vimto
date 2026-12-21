@@ -1,4 +1,4 @@
-// Toast notifications — small pasted notice stamps (COMPONENTS.md §2.11).
+// Toast notifications — quiet rounded notices.
 // Portaled to <body> so they stay outside the inert #root while a dialog is
 // open. Info/success use role="status"; errors use role="alert". Toasts never
 // steal focus and auto-dismiss (3.2 s info/success, 5 s errors).

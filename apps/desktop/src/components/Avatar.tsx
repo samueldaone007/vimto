@@ -1,8 +1,6 @@
-// Avatar — circular monogram stamp on the Cordial identity fill with white
-// initials, or the profile image when avatar_url is set and loads. Masthead and
-// profile avatars carry a 1.5 px ink ring + 2 px hard print shadow; compact
-// inline avatars can pass stamp={false}. Decorative: adjacent visible text
-// always names the user; a failed image silently falls back to the monogram.
+// Avatar — circular monogram on surface-container-highest, or the profile
+// image when avatar_url is set and loads. Decorative: adjacent visible text
+// always names the user; a failed image falls back to the monogram.
 
 import { useState } from 'react';
 
@@ -24,16 +22,15 @@ export interface AvatarProps {
   name: string;
   url?: string | null;
   size?: 'sm' | 'md' | 'lg';
-  /** Ink ring + hard print shadow (masthead/profile); false for compact inline use. */
-  stamp?: boolean;
+  className?: string;
 }
 
-export function Avatar({ name, url, size = 'md', stamp = true }: AvatarProps) {
+export function Avatar({ name, url, size = 'md', className }: AvatarProps) {
   // Remember which URL failed instead of an effect: a new URL gets a fresh try.
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const imageUrl = url?.trim() ?? '';
   const showImage = imageUrl.length > 0 && failedUrl !== imageUrl;
-  const classes = ['avatar', `avatar--${size}`, stamp ? 'avatar--stamp' : ''].filter(Boolean).join(' ');
+  const classes = ['avatar', `avatar--${size}`, className ?? ''].filter(Boolean).join(' ');
 
   return (
     <span className={classes} aria-hidden="true">

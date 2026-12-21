@@ -1,14 +1,11 @@
-// Channel content pane — header + text channel view (message ledger) or voice
-// channel pane (ON AIR strip, explicit Join voice / Switch here, connected
-// Mute/Deafen/Leave controls).
-// Owner/admin see a Channel options menu (Edit channel / Delete channel) that
-// reuses the ChannelDialogs and ConfirmDialog.
+// Channel content pane — header + text channel view (message stream) or voice
+// channel pane. Owner/admin see a quiet Channel options menu (Edit / Delete
+// channel) that reuses the ChannelDialogs and ConfirmDialog.
 
 import { useRef, useState, type ReactNode } from 'react';
 import type { Channel, Community, UpdateChannelPatch } from '../../lib/communities-api';
 import { Alert } from '../../components/Alert';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { CordialDrop } from '../../components/CordialMotifs';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Icon } from '../../components/Icon';
@@ -49,11 +46,12 @@ export interface ChannelContentProps {
   workspace: WorkspaceController;
   community: Community;
   channel: Channel;
-  index: number;
   compact?: boolean;
+  /** Compact/Android: optional voice strip rendered above the composer. */
+  voiceBar?: ReactNode;
 }
 
-export function ChannelContent({ workspace, community, channel, index, compact = false }: ChannelContentProps) {
+export function ChannelContent({ workspace, community, channel, compact = false, voiceBar }: ChannelContentProps) {
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -62,10 +60,8 @@ export function ChannelContent({ workspace, community, channel, index, compact =
   const draftsRef = useRef<Map<string, string>>(new Map());
 
   const canManage = community.role === 'owner' || community.role === 'admin';
-  const pad = String(index).padStart(2, '0');
   const isText = channel.kind === 'text';
   const glyph = isText ? '#' : '~';
-  const kindLabel = isText ? 'Text' : 'Voice';
 
   async function handleDelete(): Promise<void> {
     if (deleteBusy) return;
@@ -96,19 +92,14 @@ export function ChannelContent({ workspace, community, channel, index, compact =
 
   return (
     <div className={compact ? 'channel-view channel-view--compact' : 'channel-view'}>
-      <header className="channel-masthead">
-        <div className="channel-masthead__text">
-          <p className="channel-masthead__overline type-overline">
-            <CordialDrop className="channel-masthead__drop" size={8} />
-            Channel {pad} · {kindLabel}
-          </p>
-          <h1 className="channel-masthead__title">
-            <span className="channel-masthead__glyph" aria-hidden="true">
-              {glyph}
-            </span>
-            <span className="channel-masthead__name">{channel.name}</span>
-          </h1>
-          {channel.topic ? <p className="channel-masthead__topic">{channel.topic}</p> : null}
+      <header className="channel-header">
+        <div className="channel-header__text">
+          <h1 className="channel-header__title">{channel.name}</h1>
+          {channel.topic ? (
+            <p className="channel-header__topic">{channel.topic}</p>
+          ) : !isText ? (
+            <p className="channel-header__topic">Voice channel</p>
+          ) : null}
         </div>
         {canManage ? (
           <Menu
@@ -135,7 +126,7 @@ export function ChannelContent({ workspace, community, channel, index, compact =
                   ref={ref}
                   {...buttonProps}
                   type="button"
-                  className="icon-btn icon-btn--stamp icon-btn--md channel-masthead__menu"
+                  className="icon-btn icon-btn--ghost icon-btn--md channel-header__menu"
                   aria-label={`Channel options for ${glyph}${channel.name}`}
                   title="Channel options"
                 >
@@ -154,6 +145,7 @@ export function ChannelContent({ workspace, community, channel, index, compact =
           community={community}
           channel={channel}
           compact={compact}
+          voiceBar={voiceBar}
           initialDraft={draftsRef.current.get(channel.id) ?? ''}
           onDraftChange={(value) => {
             if (value.length === 0) draftsRef.current.delete(channel.id);
@@ -213,7 +205,6 @@ export function ChannelContentArea({
   } else if (workspace.channels.length === 0) {
     body = (
       <EmptyState
-        folio="No channels"
         title="No channels yet"
         body="An owner or admin hasn't created channels yet. Check back soon."
       />
@@ -221,14 +212,12 @@ export function ChannelContentArea({
   } else if (!channel) {
     body = (
       <EmptyState
-        folio="Channel"
         title="Pick a channel"
         body="Choose a text or voice channel from the channel list."
       />
     );
   } else {
-    const index = workspace.channels.findIndex((item) => item.id === channel.id) + 1;
-    body = <ChannelContent workspace={workspace} community={community} channel={channel} index={index} />;
+    body = <ChannelContent workspace={workspace} community={community} channel={channel} />;
   }
 
   return (

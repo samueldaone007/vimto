@@ -1,7 +1,6 @@
-// MemberRow — flat ledger row for the Community settings → Members tab:
-// monogram avatar, display name + optional "(You)" marker, @username, role stamp
-// badge and, when the viewer may act on this member, an accessible Menu with
-// the role actions allowed by the server permission matrix.
+// MemberRow — quiet row in Community settings → Members: circular monogram,
+// display name + optional "(You)" marker, @username, quiet role pill and, when
+// the viewer may act, an accessible menu with the allowed role actions.
 
 import type { CommunityMember, Role } from '../lib/communities-api';
 import { Avatar } from './Avatar';
@@ -44,7 +43,6 @@ function actionsFor(
         onSelect: () => onAction('promote', member),
       });
     } else if (member.role === 'admin') {
-      // Owners and admins may demote another admin (never themselves).
       items.push({
         id: 'demote',
         label: 'Make member',
@@ -100,7 +98,7 @@ export function MemberRow({ member, viewerRole, isSelf, presence, onAction }: Me
 
   return (
     <li className="member-row">
-      <Avatar name={member.user.display_name} url={member.user.avatar_url} size="sm" stamp={false} />
+      <Avatar name={member.user.display_name} url={member.user.avatar_url} size="sm" />
       <div className="member-row__identity">
         <span className="member-row__name">
           {member.user.display_name}
@@ -133,7 +131,7 @@ export function MemberRow({ member, viewerRole, isSelf, presence, onAction }: Me
                 ref={ref}
                 {...buttonProps}
                 type="button"
-                className="icon-btn icon-btn--stamp icon-btn--sm member-row__menu"
+                className="icon-btn icon-btn--ghost icon-btn--sm member-row__menu"
                 aria-label={`More actions for @${username}`}
                 title={`More actions for @${username}`}
               >

@@ -1,10 +1,8 @@
-// TypingIndicator — reserved 24 px line above the composer slip (COMPONENTS.md
-// §2.19): three 4 px CordialDrop marks + caption text. Never shows self.
-// A separate visually hidden polite live region announces only the transition
-// from hidden → visible (not every keystroke or animation tick).
+// TypingIndicator — reserved line above the composer: three small animated dots
+// plus caption text. Never shows self. A separate visually hidden polite live
+// region announces only the transition from hidden to visible.
 
 import { useEffect, useRef, useState } from 'react';
-import { CordialDrop } from '../../components/CordialMotifs';
 
 export interface TypingUser {
   id: string;
@@ -35,10 +33,10 @@ export function TypingIndicator({ users }: { users: TypingUser[] }) {
     <div className="typing-line">
       {users.length > 0 ? (
         <div className="typing-line__visual" aria-hidden="true">
-          <span className="typing-line__drops">
-            <CordialDrop className="typing-drop" size={4} />
-            <CordialDrop className="typing-drop" size={4} />
-            <CordialDrop className="typing-drop" size={4} />
+          <span className="typing-line__dots">
+            <span className="typing-dot" />
+            <span className="typing-dot" />
+            <span className="typing-dot" />
           </span>
           <span className="typing-line__text">{text}</span>
         </div>

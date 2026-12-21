@@ -1,6 +1,5 @@
-// ErrorState — printed error/offline slip (COMPONENTS.md §2.27): 1.5 px ink
-// or danger outline, 2 px hard print shadow, mono overline, heading, body and
-// a "Try again" stamp. Never uses the Cordial Drop or Cordial red.
+// ErrorState — quiet error / offline card with an icon label, heading, body
+// and a retry button. Tone is carried by the label and icon, never colour alone.
 
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -29,20 +28,20 @@ export function ErrorState({
   className,
 }: ErrorStateProps) {
   const HeadingTag = headingLevel === 2 ? 'h2' : 'h3';
-  const resolvedOverline = overline ?? (tone === 'error' ? 'Error' : 'Offline');
+  const resolvedLabel = overline ?? (tone === 'error' ? 'Error' : 'Offline');
   return (
     <div
-      className={['error-slip', `error-slip--${tone}`, className ?? ''].filter(Boolean).join(' ')}
+      className={['error-state', `error-state--${tone}`, className ?? ''].filter(Boolean).join(' ')}
       role="alert"
     >
-      <p className="error-slip__overline type-overline">
+      <p className="error-state__label">
         <Icon name={tone === 'error' ? 'triangle-alert' : 'wifi-off'} size={16} />
-        {resolvedOverline}
+        {resolvedLabel}
       </p>
-      <HeadingTag className="error-slip__title">{title}</HeadingTag>
-      {body ? <p className="error-slip__body">{body}</p> : null}
+      <HeadingTag className="error-state__title">{title}</HeadingTag>
+      {body ? <p className="error-state__body">{body}</p> : null}
       {onRetry ? (
-        <div className="error-slip__actions">
+        <div className="error-state__actions">
           <Button
             type="button"
             variant="secondary"

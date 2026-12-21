@@ -1,6 +1,6 @@
-// PresenceIndicator — status shape + visible label + accessible name
-// (COMPONENTS.md §2.6): distinct dot shapes (solid = Online, hollow ring =
-// Offline, dashed ring = Unknown while offline) with text, never colour alone.
+// PresenceIndicator — status dot + visible label + accessible name.
+// online = solid success dot, offline = muted dot, unknown = subtle dot while
+// offline. Always paired with text (never colour alone).
 
 export type PresenceStatus = 'online' | 'offline' | 'unknown';
 

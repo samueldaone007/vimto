@@ -1,13 +1,11 @@
-// MessageComposer — Cordial Press index-card slip (COMPONENTS.md §2.4 / §4.3):
-// TO: #channel overline + Drop on focus, auto-growing plain-text textarea,
-// 4,000 Unicode-character limit with counter from 90% and paste trimming,
-// Enter sends on fine pointers (Shift+Enter newline; IME-safe) while the Send
-// stamp is always present for touch/keyboard. Draft is owned by the parent so
-// failures keep it and per-channel drafts survive switching.
+// MessageComposer — rounded composer card with an auto-growing plain-text
+// textarea, 4,000 Unicode-character limit with counter from 90% and paste
+// trimming, Enter sends on fine pointers (Shift+Enter newline; IME-safe) while
+// the Send button is always present for touch/keyboard. Draft is owned by the
+// parent so failures keep it and per-channel drafts survive switching.
 
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '../../components/Button';
-import { CordialDrop } from '../../components/CordialMotifs';
 import { MESSAGE_MAX_CHARS, charCount, truncateChars } from '../../lib/messages-api';
 import { useMediaQuery } from '../../lib/useMediaQuery';
 
@@ -107,24 +105,6 @@ export function MessageComposer({
       ) : null}
 
       <form className="composer" aria-label={`Message #${channelName}`} onSubmit={handleSubmit} aria-busy={sending || undefined}>
-        <div className="composer__topline">
-          <span className="composer__to" aria-hidden="true">
-            <CordialDrop className="composer__drop" size={16} />
-            <span>TO: #{channelName}</span>
-          </span>
-          <span className="composer__meta">
-            {showCounter ? (
-              <span className="composer__counter type-mono-sm" id={counterId}>
-                {numberFormatter.format(count)} / {numberFormatter.format(MESSAGE_MAX_CHARS)}
-              </span>
-            ) : finePointer ? (
-              <span className="composer__hint type-mono-sm" aria-hidden="true">
-                ENTER = SEND
-              </span>
-            ) : null}
-          </span>
-        </div>
-
         <label className="visually-hidden" htmlFor={fieldId}>
           Message #{channelName}
         </label>
@@ -135,7 +115,7 @@ export function MessageComposer({
           className="composer__field"
           value={value}
           rows={1}
-          placeholder={`Message #${channelName}`}
+          placeholder="Write a message…"
           readOnly={readOnly}
           aria-disabled={readOnly || undefined}
           aria-describedby={describedBy}
@@ -150,13 +130,24 @@ export function MessageComposer({
         ) : null}
 
         <div className="composer__footer">
-          <span className="composer__shortcut visually-hidden" id={helpId}>
-            Press Enter to send, Shift+Enter for a new line
+          <span className="composer__meta">
+            {showCounter ? (
+              <span className="composer__counter type-mono" id={counterId}>
+                {numberFormatter.format(count)} / {numberFormatter.format(MESSAGE_MAX_CHARS)}
+              </span>
+            ) : finePointer ? (
+              <span className="composer__hint type-mono" aria-hidden="true">
+                Enter to send
+              </span>
+            ) : null}
+            <span className="composer__shortcut visually-hidden" id={helpId}>
+              Press Enter to send, Shift+Enter for a new line
+            </span>
           </span>
           <Button
             type="submit"
             variant="primary"
-            size="md"
+            size="sm"
             iconLeft="send-horizontal"
             loading={sending}
             loadingLabel="Sending…"

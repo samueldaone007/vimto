@@ -1,43 +1,48 @@
-// Wordmark — Fraunces "Vımto" (dotless ı, U+0131) with the CordialDrop as the
-// tittle over the ı. Accessible name is always "Vimto"; the dotless glyph and
-// the Drop are decorative. Minimum size is 20 px so the tittle stays legible.
+// Vimto wordmark — Meet V tile mark + "Vimto" in Instrument Sans 800 with
+// tight tracking. Accessible name is always "Vimto"; the mark and lettering
+// are decorative when composed together.
+// Sizes: sm = 20 px mark + 15 px text (sidebar footer), md = 32 px mark +
+// 26 px text (compact bar/mobile), lg = 48 px mark + 34 px text (auth/hero).
 
-import { CordialDrop } from './CordialMotifs';
+import { LogoMark, type LogoMarkSize } from './LogoMark';
 
 export type WordmarkSize = 'sm' | 'md' | 'lg';
+export type WordmarkVariant = 'lockup' | 'icon' | 'text';
 
 export interface WordmarkProps {
-  /** sm = 22 px (mobile masthead), md = 28 px (desktop header), lg = 38 px (auth poster / splash). */
   size?: WordmarkSize;
-  /** `h1` when the wordmark is the page/app heading; otherwise a decorative image-like lockup. */
+  /** `h1` when the wordmark is the page/app heading; otherwise a span. */
   as?: 'span' | 'h1';
+  /** lockup = mark + wordmark, icon = mark only, text = wordmark only. */
+  variant?: WordmarkVariant;
   className?: string;
 }
 
-export function Wordmark({ size = 'md', as = 'span', className }: WordmarkProps) {
-  const classes = ['wordmark', `wordmark--${size}`, className ?? ''].filter(Boolean).join(' ');
-  const glyphs = (
+const MARK_SIZE: Record<WordmarkSize, LogoMarkSize> = { sm: 'xs', md: 'sm', lg: 'md' };
+
+export function Wordmark({ size = 'md', as = 'span', variant = 'lockup', className }: WordmarkProps) {
+  const classes = ['wordmark', `wordmark--${size}`, `wordmark--${variant}`, className ?? '']
+    .filter(Boolean)
+    .join(' ');
+
+  const content = (
     <>
-      <span aria-hidden="true">V</span>
-      <span className="wordmark__i" aria-hidden="true">
-        ı
-        <CordialDrop className="wordmark__tittle" />
-      </span>
-      <span aria-hidden="true">mto</span>
+      {variant !== 'text' ? <LogoMark size={MARK_SIZE[size]} className="wordmark__mark" /> : null}
+      {variant !== 'icon' ? <span className="wordmark__text">Vimto</span> : null}
     </>
   );
 
   if (as === 'h1') {
     return (
       <h1 className={classes} aria-label="Vimto">
-        {glyphs}
+        {content}
       </h1>
     );
   }
 
   return (
     <span className={classes} role="img" aria-label="Vimto">
-      {glyphs}
+      {content}
     </span>
   );
 }

@@ -119,7 +119,6 @@ export function CreateCommunityDialog({ open, onClose, onCreate, onCreated }: Cr
       open={open}
       onClose={onClose}
       title="Create a community"
-      overline="New community"
       description="Give your private space a name. You can change these later in Community settings."
       size="md"
       busy={submitting}
@@ -134,7 +133,6 @@ export function CreateCommunityDialog({ open, onClose, onCreate, onCreated }: Cr
         <TextField
           label="Community name"
           name="community_name"
-          index="01"
           value={name}
           onChange={handleNameChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, name: validateCommunityName(value) }))}
@@ -148,7 +146,6 @@ export function CreateCommunityDialog({ open, onClose, onCreate, onCreated }: Cr
         <TextareaField
           label="Description"
           name="community_description"
-          index="02"
           value={description}
           onChange={handleDescriptionChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, description: validateDescription(value) }))}
@@ -164,7 +161,6 @@ export function CreateCommunityDialog({ open, onClose, onCreate, onCreated }: Cr
         <TextField
           label="Icon URL"
           name="community_icon_url"
-          index="03"
           type="url"
           value={iconUrl}
           onChange={handleIconChange}

@@ -1,12 +1,11 @@
-// Button — the single action primitive, styled as a Cordial Press stamp:
-// 4 px radius, 1.5 px ink outline, hard zero-blur offset print shadow; hover
-// lifts −1 px / shadow 4 px on fine pointers; active presses +2 px with the
-// shadow collapsed in 90 ms. Variants (COMPONENTS.md §2.1):
-//   primary        Cordial solid stamp — the only filled brand action
-//   secondary      ink stamp on surface-2
-//   ghost          quiet ruled/link action — no outline/shadow at rest
-//   danger-outline tonal vermilion stamp for destructive/session entries
-//   danger         solid vermilion, only for final destructive commitment
+// Button — the single action primitive.
+// Rounded 8 px with 1 px hairline borders and 120 ms ease-out state changes.
+// Variants:
+//   primary        carmine filled action (white text)
+//   secondary      surface-container-high with hairline border
+//   ghost          quiet text action — no fill at rest
+//   danger-outline tonal error-tinted secondary action
+//   danger         solid error action for final destructive commitments
 //
 // Loading keeps the variant fill + loading label + spinner, sets aria-busy and
 // aria-disabled (not native disabled) so keyboard focus stays on the button while

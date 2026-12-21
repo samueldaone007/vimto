@@ -28,6 +28,7 @@ import {
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
+import { ApiError } from '../../lib/api';
 import { authedRequest } from '../auth/session';
 import {
   acceptCall as apiAcceptCall,
@@ -218,6 +219,9 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const opSeqRef = useRef(0);
   const connectingCallIdRef = useRef<string | null>(null);
   const closedCallIdsRef = useRef<Set<string>>(new Set());
+  /** Call seeded from a push-notification URL (?call=&from=&video=) until it ends. */
+  const seededCallIdRef = useRef<string | null>(null);
+  const seededTimeoutRef = useRef<number | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const invokerFocusRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(true);
@@ -391,6 +395,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const resetToIdle = useCallback(
     (options: { closeCallId?: string } = {}): void => {
       if (options.closeCallId) rememberClosedCall(options.closeCallId);
+      if (seededTimeoutRef.current !== null) {
+        window.clearTimeout(seededTimeoutRef.current);
+        seededTimeoutRef.current = null;
+      }
+      seededCallIdRef.current = null;
       opSeqRef.current += 1;
       connectingCallIdRef.current = null;
       invokerFocusRef.current = null;
@@ -801,6 +810,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     if (actionPendingRef.current) return;
     const current = callRef.current;
     if (phaseRef.current !== 'incoming' || !current) return;
+    const seeded = seededCallIdRef.current === current.id;
     actionPendingRef.current = true;
     if (mountedRef.current) {
       setActionPending(true);
@@ -827,8 +837,13 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       actionPendingRef.current = false;
       setActionPending(false);
       if (copy.stale) {
+        const ended =
+          seeded && err instanceof ApiError && (err.status === 404 || err.status === 409);
         resetToIdle({ closeCallId: current.id });
-        pushToastRef.current(copy.tone === 'warning' ? 'info' : 'error', copy.message);
+        pushToastRef.current(
+          copy.tone === 'warning' ? 'info' : 'error',
+          ended ? 'This call has ended.' : copy.message,
+        );
       } else {
         setActionError(copy.message);
       }
@@ -839,12 +854,19 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     if (actionPendingRef.current) return;
     const current = callRef.current;
     if (phaseRef.current !== 'incoming' || !current) return;
+    const seeded = seededCallIdRef.current === current.id;
     actionPendingRef.current = true;
     resetToIdle({ closeCallId: current.id });
     try {
       await apiDeclineCall(current.id);
     } catch (err) {
-      if (!isSessionExpiredError(err)) {
+      if (
+        seeded &&
+        err instanceof ApiError &&
+        (err.status === 404 || err.status === 409)
+      ) {
+        pushToastRef.current('info', 'This call has ended.');
+      } else if (!isSessionExpiredError(err)) {
         /* best effort: the caller's ring timeout still resolves the call */
       }
     }
@@ -1072,6 +1094,92 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     return subscribe((event) => realtimeHandlerRef.current(event));
   }, [subscribe]);
 
+  // ---- seeded incoming call from a push notification click ----
+  // URL: /?call=<uuid>&from=<caller_id>&video=0|1. Runs once the authenticated
+  // workspace (and CallsProvider) is mounted; clears the query so reloads do
+  // not re-ring. A later WS call.ring for the same id is ignored by the
+  // incoming-phase guard above; a ~35 s fallback dismisses if no server event
+  // arrives.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let params: URLSearchParams;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch {
+      return;
+    }
+    const rawCall = params.get('call');
+    const rawFrom = params.get('from');
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (!rawCall || !rawFrom || !uuidPattern.test(rawCall) || !uuidPattern.test(rawFrom)) return;
+    const callId = rawCall;
+    const callerId = rawFrom;
+    const wantsVideo = params.get('video') === '1';
+    try {
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch {
+      /* ignore history restrictions */
+    }
+    if (closedCallIdsRef.current.has(callId)) return;
+    // Busy locally (another incoming/outgoing/active call or starting): ignore.
+    if (phaseRef.current !== 'idle' || startingRef.current) return;
+
+    const seededPeer: CallPeer = {
+      id: callerId,
+      displayName: 'Someone',
+      username: null,
+      avatarUrl: null,
+      isFallback: true,
+    };
+    const seededCall: Call = {
+      id: callId,
+      caller_id: callerId,
+      callee_id: user.id,
+      video: wantsVideo,
+      state: 'ringing',
+      created_at: new Date().toISOString(),
+      accepted_at: null,
+    };
+    opSeqRef.current += 1;
+    teardownRoom();
+    mediaRef.current = null;
+    invokerFocusRef.current = null;
+    seededCallIdRef.current = callId;
+    commitCall(seededCall);
+    commitDirection('incoming');
+    commitPeer(peerCache.get(callerId) ?? seededPeer);
+    videoRef.current = wantsVideo;
+    setVideo(wantsVideo);
+    commitError(null);
+    setError(null);
+    setDisposition(null);
+    setActionError(null);
+    setOutgoingRinging(false);
+    actionPendingRef.current = false;
+    setActionPending(false);
+    commitPhase('incoming');
+
+    if (seededTimeoutRef.current !== null) window.clearTimeout(seededTimeoutRef.current);
+    seededTimeoutRef.current = window.setTimeout(() => {
+      seededTimeoutRef.current = null;
+      if (callRef.current?.id !== callId || phaseRef.current !== 'incoming') return;
+      rememberClosedCall(callId);
+      resetToIdle({ closeCallId: callId });
+      pushToastRef.current('info', 'Missed call.');
+    }, 35_000);
+
+    if (!peerCache.has(callerId)) {
+      void fetchCallPeer(callerId).then((resolved) => {
+        if (!resolved || !mountedRef.current) return;
+        if (callRef.current?.id === callId && peerRef.current?.id === callerId) {
+          commitPeer(resolved);
+        }
+      });
+    }
+    // The query is cleared above, so StrictMode's second effect run is a no-op.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id]);
+
   // ---- outgoing ringing copy timer ----
 
   useEffect(() => {
@@ -1136,6 +1244,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       mountedRef.current = false;
       opSeqRef.current += 1;
       clearReconnectTimer();
+      if (seededTimeoutRef.current !== null) {
+        window.clearTimeout(seededTimeoutRef.current);
+        seededTimeoutRef.current = null;
+      }
+      seededCallIdRef.current = null;
       const current = callRef.current;
       if (current && (phaseRef.current === 'active' || phaseRef.current === 'connecting' || phaseRef.current === 'reconnecting')) {
         void apiEndCall(current.id).catch(() => undefined);

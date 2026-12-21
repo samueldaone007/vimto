@@ -1,10 +1,9 @@
-// MessageLedger — the Cordial Press chat ledger for one text channel.
-// Chronological oldest→newest, date dividers, author grouping (same author
-// within 7 minutes on the same day, broken by tombstones/dividers), loading
-// skeleton, empty channel state, history error + Retry, "Load older" button and
-// auto-load on scroll-to-top with scroll-position preservation, and a floating
-// rectangular "New messages" jump stamp when a live message arrives while the
-// user is scrolled up (> 80 px from the bottom).
+// MessageLedger — chronological chat stream for one text channel.
+// Oldest → newest, date dividers, author grouping (same author within 7 minutes
+// on the same day, broken by tombstones/dividers), loading skeleton, empty
+// channel state, history error + Retry, "Load older" button and auto-load on
+// scroll-to-top with scroll-position preservation, and a quiet "New messages"
+// jump pill when a live message arrives while scrolled up (> 80 px from bottom).
 
 import {
   useEffect,
@@ -253,7 +252,6 @@ export function MessageLedger({
             <span className="visually-hidden">Loading messages…</span>
             {[0, 1, 2, 3, 4, 5].map((row) => (
               <div key={row} className="message-skeleton__row" aria-hidden="true">
-                <span className="skeleton message-skeleton__time" />
                 <span className="skeleton message-skeleton__avatar" />
                 <div className="message-skeleton__lines">
                   <span className="skeleton message-skeleton__name" />
@@ -273,7 +271,6 @@ export function MessageLedger({
         {showEmpty ? (
           <div className="message-ledger__state message-ledger__state--empty">
             <EmptyState
-              folio="First page"
               title={`This is the start of #${channelName}.`}
               body="Say hello — your first message will appear here."
               headingLevel={2}
@@ -310,7 +307,7 @@ export function MessageLedger({
                 </button>
               ) : null}
               {!nextBefore && !loadingOlder ? (
-                <p className="message-ledger__beginning type-overline">Beginning of #{channelName}</p>
+                <p className="message-ledger__beginning">Beginning of #{channelName}</p>
               ) : null}
             </div>
 

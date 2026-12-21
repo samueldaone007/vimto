@@ -126,7 +126,6 @@ export function CreateChannelDialog({ open, onClose, onCreate, onCreated }: Crea
       open={open}
       onClose={onClose}
       title="Add channel"
-      overline="Channels"
       description="Create a text or voice channel for this community."
       size="md"
       busy={submitting}
@@ -141,9 +140,6 @@ export function CreateChannelDialog({ open, onClose, onCreate, onCreated }: Crea
 
         <fieldset className="kind-picker">
           <legend className="field__label kind-picker__legend">
-            <span className="field__index" aria-hidden="true">
-              01
-            </span>
             <span>Channel type</span>
           </legend>
           <div className="kind-picker__options">
@@ -179,7 +175,6 @@ export function CreateChannelDialog({ open, onClose, onCreate, onCreated }: Crea
         <TextField
           label="Channel name"
           name="channel_name"
-          index="02"
           value={name}
           onChange={handleNameChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, name: validateChannelName(value) }))}
@@ -198,7 +193,6 @@ export function CreateChannelDialog({ open, onClose, onCreate, onCreated }: Crea
         <TextareaField
           label="Topic"
           name="channel_topic"
-          index="03"
           value={topic}
           onChange={handleTopicChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, topic: validateTopic(value) }))}
@@ -352,14 +346,11 @@ export function EditChannelDialog({ open, channel, onClose, onUpdate, onUpdated 
     }
   }
 
-  const glyph = channel?.kind === 'voice' ? '~' : '#';
-
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title="Edit channel"
-      overline={channel ? `${glyph}${channel.name}` : 'Channels'}
       description="Update the channel name, topic, or position."
       size="md"
       busy={submitting}
@@ -375,7 +366,6 @@ export function EditChannelDialog({ open, channel, onClose, onUpdate, onUpdated 
         <TextField
           label="Channel name"
           name="edit_channel_name"
-          index="01"
           value={name}
           onChange={handleNameChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, name: validateChannelName(value) }))}
@@ -393,7 +383,6 @@ export function EditChannelDialog({ open, channel, onClose, onUpdate, onUpdated 
         <TextareaField
           label="Topic"
           name="edit_channel_topic"
-          index="02"
           value={topic}
           onChange={handleTopicChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, topic: validateTopic(value) }))}
@@ -410,7 +399,6 @@ export function EditChannelDialog({ open, channel, onClose, onUpdate, onUpdated 
         <TextField
           label="Position"
           name="edit_channel_position"
-          index="03"
           value={position}
           onChange={handlePositionChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, position: validatePosition(value) }))}

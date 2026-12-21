@@ -31,6 +31,9 @@ services:
       VIMTO_REGISTRATION_CODE: ${VIMTO_REGISTRATION_CODE:?VIMTO_REGISTRATION_CODE must be set in root .env}
       VIMTO_CORS_ORIGINS: ${VIMTO_CORS_ORIGINS:?VIMTO_CORS_ORIGINS must be set in root .env for production}
       VIMTO_WEB_SESSION_COOKIES: ${VIMTO_WEB_SESSION_COOKIES:-false}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       LIVEKIT_URL: ${LIVEKIT_URL:?LIVEKIT_URL must be set in root .env}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?LIVEKIT_API_KEY must be set in root .env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?LIVEKIT_API_SECRET must be set in root .env (at least 32 chars)}

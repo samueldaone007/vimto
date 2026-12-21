@@ -1,7 +1,7 @@
-// Colophon health line — small, secondary backend status in the shell footer.
-// Renders as Azeret Mono "Server: checking…" / "Server: connected" + app/version
-// / "Server: unreachable" + Retry. Tonal icon + text (never colour alone), never
-// a primary CTA, never blocks reaching Login/Register. No Drop here.
+// Quiet backend health line — small secondary status in the sidebar footer
+// and profile dialog. Renders "Server: checking…" / "Server: connected" +
+// app/version / "Server: unreachable" + Retry. Icon + text, never colour alone,
+// never a primary CTA, never blocks reaching Login/Register.
 
 import { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL, getHealth, type HealthResponse } from '../../lib/api';

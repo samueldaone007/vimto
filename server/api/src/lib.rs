@@ -9,6 +9,7 @@ pub mod config;
 pub mod cookies;
 pub mod error;
 pub mod extract;
+pub mod push;
 pub mod rate_limit;
 pub mod realtime;
 pub mod routes;
@@ -32,7 +33,8 @@ use vimto_voice::{
     CallRegistry, InMemoryVoiceStateStore, LiveKitMediaAdmin, MediaAdmin, VoiceStateStore,
 };
 
-use crate::config::Config;
+use crate::config::{Config, WebPushConfig};
+use crate::push::{HttpPushSender, NoopPushSender, PushSender};
 use crate::rate_limit::{InMemoryRateLimiter, RateLimiter, RateLimits};
 use crate::typing::TypingCoalescer;
 
@@ -98,6 +100,10 @@ pub struct AppState {
     pub web_session_cookies: bool,
     /// Refresh-token lifetime in seconds (cookie `Max-Age`).
     pub refresh_token_ttl_secs: u64,
+    /// Web Push VAPID configuration, or `None` when disabled.
+    pub web_push: Option<WebPushConfig>,
+    /// Web Push delivery sender (real HTTPS impl or test mock).
+    pub push_sender: Arc<dyn PushSender>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -118,6 +124,8 @@ impl std::fmt::Debug for AppState {
             .field("call_ring_timeout", &self.call_ring_timeout)
             .field("web_session_cookies", &self.web_session_cookies)
             .field("refresh_token_ttl_secs", &self.refresh_token_ttl_secs)
+            .field("web_push", &self.web_push)
+            .field("push_sender", &self.push_sender)
             .finish_non_exhaustive()
     }
 }
@@ -173,6 +181,13 @@ impl AppState {
             &config.livekit_api_secret,
         ));
         let calls = Arc::new(CallRegistry::new());
+        let push_sender: Arc<dyn PushSender> = match &config.web_push {
+            Some(web_push) => Arc::new(
+                HttpPushSender::new(web_push.clone())
+                    .expect("failed to initialize web push HTTP client"),
+            ),
+            None => Arc::new(NoopPushSender),
+        };
 
         Self {
             pool,
@@ -199,6 +214,8 @@ impl AppState {
             call_ring_timeout: config.call_ring_timeout,
             web_session_cookies: config.web_session_cookies,
             refresh_token_ttl_secs: config.refresh_token_ttl_days.saturating_mul(86_400),
+            web_push: config.web_push.clone(),
+            push_sender,
         }
     }
 }

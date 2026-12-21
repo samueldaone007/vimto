@@ -1,7 +1,7 @@
-// ConnectionBanner — persistent, non-blocking offline / reconnecting strip
-// (COMPONENTS.md §2.28). Flat honey notice strip in document flow at the top of
-// the channel content; no dismiss. Offline uses the normative copy and a Retry
-// action; reconnecting appears after a short grace period to avoid flashing.
+// ConnectionBanner — persistent, non-blocking offline / reconnecting strip.
+// Flat quiet notice in document flow at the top of the channel content; no
+// dismiss. Offline uses the normative copy and a Retry action; reconnecting
+// appears after a short grace period to avoid flashing.
 
 import { useEffect, useState } from 'react';
 import { Button } from './Button';
@@ -27,7 +27,6 @@ export function ConnectionBanner() {
   if (!browserOnline) {
     return (
       <div className="conn-banner conn-banner--offline" role="status" aria-live="polite" aria-atomic="true">
-        <span className="conn-banner__overline type-overline">Offline</span>
         <span className="conn-banner__icon">
           <Icon name="wifi-off" size={16} />
         </span>
@@ -56,7 +55,6 @@ export function ConnectionBanner() {
       aria-atomic="true"
       aria-busy="true"
     >
-      <span className="conn-banner__overline type-overline">Reconnecting</span>
       <span className="conn-banner__icon">
         <Icon name="loader-circle" size={16} className="spinner" />
       </span>

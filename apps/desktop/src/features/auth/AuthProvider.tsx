@@ -33,6 +33,7 @@ import {
   type RegisterInput,
 } from '../../lib/auth-api';
 import { loadRefreshToken } from '../../lib/secure-store';
+import { detachCallPushEndpoint } from '../../lib/push';
 import { usesWebCookieSessions } from '../../lib/session-mode';
 import {
   applySessionTokens,
@@ -287,6 +288,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const access = getAccessToken();
     const refresh = getRefreshToken();
     const cookieMode = usesWebCookieSessions();
+    // Best-effort: remove this browser endpoint from the signed-out account's
+    // push subscriptions before the access token is cleared. Local permission
+    // and PushManager subscription are kept for silent re-sync on next login.
+    void detachCallPushEndpoint(access);
     clearSessionTokens();
     hadSessionRef.current = false;
     setState({
@@ -320,6 +325,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // session on this device without touching any other session.
     const access = getAccessToken();
     const cookieMode = usesWebCookieSessions();
+    void detachCallPushEndpoint(access);
     clearSessionTokens();
     hadSessionRef.current = false;
     if (cookieMode) {

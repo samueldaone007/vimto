@@ -1,12 +1,12 @@
-// IconButton — compact labelled icon control (COMPONENTS.md §2.2).
-// stamp = 4 px radius ink stamp with hard print shadow and the 90 ms press;
-// ghost = quiet action with hover wash, no outline/shadow at rest.
+// IconButton — compact labelled icon control.
+// soft = quiet filled icon control on surface-container-high (default);
+// ghost = bare hover wash for toolbar rows.
 // Accessible name is always required (`label`).
 
 import type { ButtonHTMLAttributes, Ref } from 'react';
 import { Icon, type IconName } from './Icon';
 
-export type IconButtonVariant = 'ghost' | 'stamp';
+export type IconButtonVariant = 'ghost' | 'soft';
 export type IconButtonSize = 'sm' | 'md';
 
 export interface IconButtonProps

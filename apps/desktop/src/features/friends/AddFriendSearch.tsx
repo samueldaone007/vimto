@@ -236,46 +236,42 @@ export function AddFriendSearch({
   const trimmedQuery = query.trim();
 
   return (
-    <section className="friends-search-block" aria-labelledby="friend-search-title">
-      <div className="friends-section-head">
-        <h2 id="friend-search-title" className="friends-section-title type-overline">
-          Add a friend
+    <section className="friend-add-card" aria-labelledby="friend-search-title">
+      <div className="friend-add-card__head">
+        <h2 id="friend-search-title" className="friend-add-card__title">
+          Add by username
         </h2>
-        <div className="measure-rule" aria-hidden="true">
-          <span className="measure-rule__segment" />
-          <span className="measure-rule__line" />
-        </div>
+        <p className="friend-add-card__subtitle">Send a friend request using their Vimto handle.</p>
       </div>
 
-      <form className="friend-search" role="search" onSubmit={handleSubmit} noValidate>
-        <div className="friend-search__row">
+      <form className="friend-add-form" role="search" onSubmit={handleSubmit} noValidate>
+        <div className="friend-add-form__row">
           <TextField
-            label="Username"
+            label="Friend username"
             name="friend_search"
             value={query}
             onChange={handleQueryChange}
-            helperText="Enter a Vimto username to find people."
-            placeholder="username"
+            placeholder="@username"
             maxLength={SEARCH_MAX_CHARS}
             autoComplete="off"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
             inputRef={inputRef}
-            className="friend-search__field"
+            className="friend-add-form__field"
           />
-          <div className="friend-search__actions">
+          <div className="friend-add-form__actions">
             {query.length > 0 ? (
               <IconButton label="Clear search" icon="x" variant="ghost" size="md" onClick={clearSearch} />
             ) : null}
             <Button
               type="submit"
-              variant="secondary"
+              variant="primary"
               size="md"
-              iconLeft="search"
+              className="friend-add-form__submit"
               disabled={trimmedQuery.length === 0}
             >
-              Search
+              Add Friend
             </Button>
           </div>
         </div>
@@ -291,12 +287,8 @@ export function AddFriendSearch({
         </Alert>
       ) : null}
 
-      {status === 'idle' ? (
-        <p className="friend-search__prompt">Start typing a username to find someone.</p>
-      ) : null}
-
       {status === 'searching' ? (
-        <div className="friend-search__skeleton" role="status" aria-live="polite">
+        <div className="friend-add-results" role="status" aria-live="polite">
           <span className="visually-hidden">Searching…</span>
           {[0, 1, 2].map((row) => (
             <div key={row} className="friend-skeleton-row" aria-hidden="true">
@@ -317,7 +309,7 @@ export function AddFriendSearch({
             {...describeFriendsLoadFailure(error, 'search')}
             onRetry={() => runSearch(query)}
             headingLevel={3}
-            className="error-slip--compact"
+            className="error-state--compact"
           />
         </div>
       ) : null}
@@ -348,11 +340,11 @@ export function AddFriendSearch({
                   <PresenceIndicator status={presenceFor(user.id)} className="friend-result__presence" />
                   <div className="friend-result__action">
                     {isFriend ? (
-                      <Button type="button" variant="secondary" size="md" iconLeft="user-check" disabled>
+                      <Button type="button" variant="secondary" size="sm" iconLeft="user-check" disabled>
                         Friends
                       </Button>
                     ) : sent || outgoing ? (
-                      <Button type="button" variant="secondary" size="md" iconLeft="clock" disabled>
+                      <Button type="button" variant="secondary" size="sm" iconLeft="clock" disabled>
                         Request sent
                       </Button>
                     ) : incoming ? (
@@ -367,14 +359,14 @@ export function AddFriendSearch({
                       <Button
                         type="button"
                         variant="primary"
-                        size="md"
+                        size="sm"
                         iconLeft="user-plus"
                         loading={rowBusy === user.id}
                         loadingLabel="Sending…"
                         disabled={rowBusy !== null || cooldownActive}
                         onClick={() => void handleAdd(user)}
                       >
-                        Add friend
+                        Add Friend
                       </Button>
                     )}
                   </div>

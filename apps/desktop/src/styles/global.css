@@ -1,8 +1,6 @@
-/* Vimto global base — Cordial Press.
-   Reset, document typography, typographic role utilities, focus visibility,
-   reduced motion and forced-colors / high-contrast fallbacks.
-   Components live in components.css, auth.css and shell.css and consume
-   semantic / component tokens from tokens.css only — no raw hex values. */
+/* Vimto global base — Modern Cordial.
+   Reset, document typography, type-role utilities, focus visibility, reduced
+   motion and forced-colors fallbacks. Components consume tokens.css only. */
 
 *,
 *::before,
@@ -15,8 +13,7 @@
 }
 
 html {
-  /* Tokens default to the dark ink canvas, so there is no white flash. */
-  background-color: var(--color-bg-canvas);
+  background-color: var(--color-bg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -24,14 +21,13 @@ html {
 body {
   min-height: 100vh;
   min-height: 100dvh;
-  font: var(--type-body-md);
-  letter-spacing: var(--type-body-md-tracking);
-  font-optical-sizing: auto;
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-wrap: anywhere;
-  color: var(--color-text-primary);
-  background-color: var(--color-bg-canvas);
+  color: var(--color-on-surface);
+  background-color: var(--color-bg);
 }
 
 #root {
@@ -47,7 +43,8 @@ p {
   overflow-wrap: anywhere;
 }
 
-code {
+code,
+kbd {
   font-family: var(--font-mono);
   font-size: 0.94em;
   color: inherit;
@@ -55,13 +52,19 @@ code {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
 
 button {
   touch-action: manipulation;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
 }
 
 img,
@@ -70,61 +73,62 @@ svg {
   max-width: 100%;
 }
 
-/* ---------- Typographic role utilities (DESIGN_TOKENS §3.2, checklist #12) ----------
-   Components use these instead of hard-coding Fraunces / Azeret Mono.
-   UI reading text, labels, buttons and messages stay on --font-ui. */
+/* ---------- Semantic type-role utilities ---------- */
 
-.type-poster {
-  font: var(--type-poster);
-  letter-spacing: var(--type-poster-tracking);
-  /* Fraunces auth poster axes */
-  font-variation-settings: 'opsz' 120, 'wght' 600, 'SOFT' 55, 'WONK' 1;
-}
-
-.type-display-lg,
-.type-display-sm,
-.type-headline {
-  font-family: var(--font-display);
-  font-weight: 600;
-  /* Fraunces headline / masthead / empty-state axes */
-  font-variation-settings: 'opsz' 72, 'wght' 600, 'SOFT' 55, 'WONK' 1;
-}
-
-.type-display-lg {
-  font-size: 32px;
-  line-height: 38px;
-  letter-spacing: var(--type-display-lg-tracking);
+.type-display {
+  font: var(--type-display);
+  letter-spacing: var(--type-display-tracking);
 }
 
 .type-display-sm {
-  font-size: 28px;
-  line-height: 34px;
+  font: var(--type-display-sm);
   letter-spacing: var(--type-display-sm-tracking);
 }
 
 .type-headline {
-  font-size: 22px;
-  line-height: 28px;
+  font: var(--type-headline);
   letter-spacing: var(--type-headline-tracking);
 }
 
-.type-overline {
-  font: var(--type-overline);
-  letter-spacing: var(--type-overline-tracking);
-  text-transform: uppercase;
+.type-title-lg {
+  font: var(--type-title-lg);
+  letter-spacing: var(--type-title-lg-tracking);
+}
+
+.type-title-md {
+  font: var(--type-title-md);
+  letter-spacing: var(--type-title-md-tracking);
+}
+
+.type-body {
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+}
+
+.type-body-sm {
+  font: var(--type-body-sm);
+  letter-spacing: var(--type-body-sm-tracking);
+}
+
+.type-label {
+  font: var(--type-label);
+  letter-spacing: var(--type-label-tracking);
+}
+
+.type-label-sm {
+  font: var(--type-label-sm);
+  letter-spacing: var(--type-label-sm-tracking);
+}
+
+.type-mono {
+  font: var(--type-mono);
+  letter-spacing: var(--type-mono-tracking);
   font-variant-numeric: tabular-nums;
 }
 
-.type-mono-md {
-  font: var(--type-mono-md);
-  letter-spacing: var(--type-mono-md-tracking);
-  font-variant-numeric: tabular-nums;
-}
-
-.type-mono-sm {
-  font: var(--type-mono-sm);
-  letter-spacing: var(--type-mono-sm-tracking);
-  font-variant-numeric: tabular-nums;
+.type-wordmark {
+  font: var(--type-wordmark);
+  letter-spacing: var(--type-wordmark-tracking);
 }
 
 /* ---------- Focus & accessibility helpers ---------- */
@@ -136,6 +140,7 @@ svg {
 :focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
+  border-radius: inherit;
 }
 
 .visually-hidden {
@@ -156,24 +161,10 @@ svg {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation-duration: var(--motion-reduce-duration) !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: var(--motion-reduce-duration) !important;
     scroll-behavior: auto !important;
-  }
-}
-
-/* ---------- High contrast: the measure grid is decorative; remove it ---------- */
-
-@media (prefers-contrast: more) {
-  .measure-grid,
-  .auth-poster,
-  .splash {
-    background-image: none !important;
-  }
-
-  .auth-poster__rule {
-    display: none;
   }
 }
 
@@ -184,27 +175,13 @@ svg {
     outline-color: Highlight;
   }
 
-  .measure-grid,
-  .auth-poster,
-  .splash {
-    background-image: none !important;
-  }
-
-  .auth-poster__rule {
-    display: none;
-  }
-
-  .leaf,
-  .auth-slip,
   .alert,
   .badge,
-  .field__code-box,
+  .field__input,
   .field__textarea,
-  .button:not(.button--ghost) {
-    border-color: CanvasText !important;
-  }
-
-  .seal {
+  .button:not(.button--ghost),
+  .menu,
+  .dialog__panel {
     border-color: CanvasText !important;
   }
 

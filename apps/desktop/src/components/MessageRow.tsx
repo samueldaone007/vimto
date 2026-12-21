@@ -1,12 +1,9 @@
-// MessageRow — Cordial Press ledger row (COMPONENTS.md §2.17), no bubbles.
-// Desktop: 56 px Azeret Mono timestamp margin, 40 px outlined avatar stamp on
-// the first message of a group, author (UI 600) + optional OWNER/ADMIN stamp,
-// 16/24 plain-text body with preserved line breaks. Grouped rows keep the body
-// column and reveal their margin timestamp on hover/focus. Edited messages show
-// "(edited)". Tombstones preserve the row slot with a struck muted line and no
-// content/actions. Actions (Edit/Delete) live in a restrained stamp menu that
-// appears on hover/focus on fine pointers and stays visible on touch; the More
-// button is always keyboard reachable.
+// MessageRow — quiet chat row (no bubbles): 32 px circle avatar, name in
+// title-md, mono time, 15 px body text with preserved line breaks.
+// Grouped rows keep the avatar column and reveal their time on hover/focus.
+// Edited messages show "(edited)". Tombstones preserve the row slot with a
+// muted deleted line and no content/actions. Edit/Delete live in a quiet menu
+// that appears on hover/focus on fine pointers and stays reachable on touch.
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { Message } from '../lib/messages-api';
@@ -295,8 +292,8 @@ export function MessageRow({
                   Cancel
                 </Button>
                 {finePointer ? (
-                  <span className="message-edit__hint type-mono-sm" aria-hidden="true">
-                    ENTER = SAVE · ESC = CANCEL
+                  <span className="message-edit__hint type-mono" aria-hidden="true">
+                    Enter to save · Esc to cancel
                   </span>
                 ) : null}
               </div>
@@ -329,7 +326,7 @@ export function MessageRow({
                       ref={ref}
                       {...buttonProps}
                       type="button"
-                      className="icon-btn icon-btn--stamp icon-btn--sm message-row__menu-btn"
+                      className="icon-btn icon-btn--ghost icon-btn--sm message-row__menu-btn"
                       aria-label={`Message actions for ${message.author.display_name}`}
                       title="Message actions"
                     >

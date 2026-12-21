@@ -137,6 +137,14 @@ pub async fn start_call(
     };
 
     realtime::publish_call_ring(&state, call.callee_id, call.id, call.caller_id, call.video);
+    crate::push::spawn_call_ring_push_notifications(
+        &state,
+        call.id,
+        call.caller_id,
+        call.callee_id,
+        caller_profile.display_name.clone(),
+        call.video,
+    );
     let timeout_state = state.clone();
     let timeout = state.call_ring_timeout;
     let call_id = call.id;

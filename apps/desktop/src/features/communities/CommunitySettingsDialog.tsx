@@ -1,6 +1,6 @@
 // Community settings (owner/admin only) — M7 with the Phase 2 additions:
 //   General  — rename, description, icon URL (PATCH only changed; null clears)
-//   Invites  — invite-code stamp box + Copy + Rotate confirmation
+//   Invites  — invite-code field + Copy + Rotate confirmation
 //   Members  — search, role-grouped ledger, role/kick/transfer actions,
 //              leave (non-owner) and the owner-only danger zone (delete)
 //   Channels — add / edit / delete channels with next-channel selection
@@ -72,8 +72,6 @@ export function CommunitySettingsDialog({
 }: CommunitySettingsDialogProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const community = workspace.selectedCommunity;
-  const index = workspace.communities.findIndex((item) => item.id === community?.id);
-  const pad = String(index + 1).padStart(2, '0');
 
   useEffect(() => {
     if (open) setTab(initialTab);
@@ -84,7 +82,7 @@ export function CommunitySettingsDialog({
   const permitted = community.role === 'owner' || community.role === 'admin';
 
   return (
-    <Dialog open={open} onClose={onClose} title="Community settings" overline="Administration" size="xl">
+    <Dialog open={open} onClose={onClose} title="Community settings" size="xl">
       {!permitted ? (
         <div className="settings-denied">
           <Alert tone="danger" icon="lock">
@@ -101,7 +99,6 @@ export function CommunitySettingsDialog({
           <div className="settings-community">
             <Avatar name={community.name} url={community.icon_url} size="md" />
             <div className="settings-community__text">
-              <p className="settings-community__overline type-overline">Community {pad}</p>
               <p className="settings-community__name">{community.name}</p>
             </div>
             <RoleBadge role={community.role} className="settings-community__role" />
@@ -281,7 +278,6 @@ function GeneralTab({
       <TextField
         label="Community name"
         name="settings_community_name"
-        index="01"
         value={name}
         onChange={handleNameChange}
         onBlur={(value) => setErrors((prev) => ({ ...prev, name: validateCommunityName(value) }))}
@@ -296,7 +292,6 @@ function GeneralTab({
       <TextareaField
         label="Description"
         name="settings_community_description"
-        index="02"
         value={description}
         onChange={handleDescriptionChange}
         onBlur={(value) => setErrors((prev) => ({ ...prev, description: validateDescription(value) }))}
@@ -313,7 +308,6 @@ function GeneralTab({
       <TextField
         label="Icon URL"
         name="settings_community_icon_url"
-        index="03"
         type="url"
         value={iconUrl}
         onChange={handleIconChange}
@@ -413,11 +407,6 @@ function InvitesTab({
         helperText="Anyone with this code can join this community. Share it only with people you trust."
         inputRef={codeRef}
       />
-
-      <div className="measure-rule" aria-hidden="true">
-        <span className="measure-rule__segment" />
-        <span className="measure-rule__line" />
-      </div>
 
       <div className="invites-tab__rotate">
         <Button
@@ -689,7 +678,7 @@ function MembersTab({
       ) : null}
 
       <div className="members-toolbar">
-        <p className="members-count type-overline">Members — {members.length}</p>
+        <p className="members-count">Members ({members.length})</p>
         <TextField
           label="Search members"
           name="member_search"
@@ -737,8 +726,8 @@ function MembersTab({
               {groups.map((group) =>
                 group.items.length === 0 ? null : (
                   <section key={group.role} className="member-group" aria-labelledby={`member-group-${group.role}`}>
-                    <h3 id={`member-group-${group.role}`} className="member-group__title type-overline">
-                      {group.label} · {String(group.items.length).padStart(2, '0')}
+                    <h3 id={`member-group-${group.role}`} className="member-group__title">
+                      {group.label} ({group.items.length})
                     </h3>
                     <ul className="member-list">
                       {group.items.map((member) => (
@@ -760,7 +749,7 @@ function MembersTab({
 
           {community.role === 'owner' ? (
             <section className="danger-zone" aria-labelledby="danger-zone-title">
-              <h3 id="danger-zone-title" className="danger-zone__title type-overline">
+              <h3 id="danger-zone-title" className="danger-zone__title">
                 Danger zone
               </h3>
               <div className="danger-zone__row">
@@ -796,7 +785,7 @@ function MembersTab({
             </section>
           ) : (
             <section className="danger-zone danger-zone--leave" aria-labelledby="leave-zone-title">
-              <h3 id="leave-zone-title" className="danger-zone__title type-overline">
+              <h3 id="leave-zone-title" className="danger-zone__title">
                 Leave community
               </h3>
               <div className="danger-zone__row">
@@ -918,7 +907,6 @@ function ChannelsTab({ workspace }: { workspace: WorkspaceController }) {
   const channels = workspace.channels;
   const textChannels = channels.filter((channel) => channel.kind === 'text');
   const voiceChannels = channels.filter((channel) => channel.kind === 'voice');
-  const indexOf = (channel: Channel): number => channels.findIndex((item) => item.id === channel.id) + 1;
 
   async function handleCreate(input: CreateChannelInput): Promise<Channel> {
     const created = await workspace.createChannelInSelected(input);
@@ -964,7 +952,7 @@ function ChannelsTab({ workspace }: { workspace: WorkspaceController }) {
   return (
     <div className="channels-tab">
       <div className="channels-tab__toolbar">
-        <p className="channels-tab__count type-overline">Channels — {channels.length}</p>
+        <p className="channels-tab__count">Channels ({channels.length})</p>
         <Button
           type="button"
           variant="primary"
@@ -999,13 +987,12 @@ function ChannelsTab({ workspace }: { workspace: WorkspaceController }) {
         <div className="settings-channel-groups">
           {textChannels.length > 0 ? (
             <section className="settings-channel-group" aria-label="Text channels">
-              <h3 className="settings-channel-group__title type-overline">Text channels · {String(textChannels.length).padStart(2, '0')}</h3>
+              <h3 className="settings-channel-group__title">Text channels ({textChannels.length})</h3>
               <ul className="settings-channel-list">
                 {textChannels.map((channel) => (
                   <SettingsChannelRow
                     key={channel.id}
                     channel={channel}
-                    index={indexOf(channel)}
                     onEdit={() => setEditing(channel)}
                     onDelete={() => {
                       setDeleteError(null);
@@ -1018,13 +1005,12 @@ function ChannelsTab({ workspace }: { workspace: WorkspaceController }) {
           ) : null}
           {voiceChannels.length > 0 ? (
             <section className="settings-channel-group" aria-label="Voice channels">
-              <h3 className="settings-channel-group__title type-overline">Voice channels · {String(voiceChannels.length).padStart(2, '0')}</h3>
+              <h3 className="settings-channel-group__title">Voice channels ({voiceChannels.length})</h3>
               <ul className="settings-channel-list">
                 {voiceChannels.map((channel) => (
                   <SettingsChannelRow
                     key={channel.id}
                     channel={channel}
-                    index={indexOf(channel)}
                     onEdit={() => setEditing(channel)}
                     onDelete={() => {
                       setDeleteError(null);
@@ -1075,27 +1061,21 @@ function ChannelsTab({ workspace }: { workspace: WorkspaceController }) {
 
 function SettingsChannelRow({
   channel,
-  index,
   onEdit,
   onDelete,
 }: {
   channel: Channel;
-  index: number;
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const pad = String(index).padStart(2, '0');
   const glyph = channel.kind === 'text' ? '#' : '~';
   return (
     <li className="settings-channel-row">
-      <span className="settings-channel-row__index type-mono-sm" aria-hidden="true">
-        {pad}
-      </span>
       <span className="settings-channel-row__glyph" aria-hidden="true">
         {glyph}
       </span>
       <span className="settings-channel-row__name">{channel.name}</span>
-      <span className="settings-channel-row__kind type-overline">{channel.kind === 'text' ? 'Text' : 'Voice'}</span>
+      <span className="settings-channel-row__kind">{channel.kind === 'text' ? 'Text' : 'Voice'}</span>
       <Menu
         label={`Actions for ${glyph}${channel.name}`}
         align="end"

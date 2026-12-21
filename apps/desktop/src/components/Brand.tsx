@@ -1,6 +1,4 @@
-// Brand lockup: Drop-tittle wordmark + optional plain tagline copy.
-// The tagline is never part of the wordmark itself; it is separate Fraunces
-// (hero) or UI copy.
+// Brand lockup: Meet V mark + Instrument Sans wordmark + optional tagline copy.
 
 import { Wordmark, type WordmarkSize } from './Wordmark';
 
@@ -8,7 +6,6 @@ interface BrandProps {
   size?: WordmarkSize;
   wordmarkAs?: 'span' | 'h1';
   tagline?: boolean;
-  /** Hero variant centers the lockup and sets the tagline in Fraunces display-sm. */
   hero?: boolean;
 }
 

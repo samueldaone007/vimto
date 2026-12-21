@@ -1,6 +1,6 @@
-// CopyField — invite-code stamp box: grouped Azeret Mono value in a selectable
-// read-only field, a Copy stamp button, helper text, a visually hidden
-// role="status" region ("Copied") and an explicit manual-copy fallback.
+// CopyField — invite-code field: grouped mono value in a selectable read-only
+// input, a quiet Copy button, helper text, a visually hidden role="status"
+// ("Copied") and an explicit manual-copy fallback.
 
 import { useEffect, useId, useRef, useState, type Ref } from 'react';
 import { Button } from './Button';
@@ -47,7 +47,7 @@ export function CopyField({ label, value, displayValue, helperText, inputRef }: 
     };
   }, []);
 
-  // A rotated code is a new value: clear the "Copied" stamp.
+  // A rotated code is a new value: clear the "Copied" notice.
   useEffect(() => {
     setCopied(false);
     setError(null);
@@ -92,7 +92,7 @@ export function CopyField({ label, value, displayValue, helperText, inputRef }: 
 
   return (
     <div className="copy-field">
-      <span className="copy-field__label type-overline" id={labelId}>
+      <span className="copy-field__label" id={labelId}>
         {label}
       </span>
       <div className="copy-field__row">

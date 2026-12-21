@@ -1,4 +1,4 @@
-// Tabs — underline tabs with roving tabindex (COMPONENTS.md §2.12).
+// Tabs — pill/underline tabs with roving tabindex.
 // Automatic activation on Left/Right/Home/End; the parent renders the matching
 // tabpanel with id `${idBase}-panel-${value}` and aria-labelledby
 // `${idBase}-tab-${value}`.
@@ -51,7 +51,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, ariaLabel, idBas
             aria-selected={selected}
             aria-controls={`${idBase}-panel-${tab.id}`}
             tabIndex={selected ? 0 : -1}
-            className="tabs__tab"
+            className={selected ? 'tabs__tab tabs__tab--active' : 'tabs__tab'}
             onClick={() => onChange(tab.id)}
             onKeyDown={(event) => handleKeyDown(event, index)}
           >

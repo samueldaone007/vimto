@@ -22,6 +22,7 @@ pub mod auth;
 pub mod calls;
 pub mod communities;
 pub mod messages;
+pub mod push;
 pub mod social;
 pub mod users;
 pub mod voice;
@@ -111,6 +112,11 @@ pub fn router(state: AppState, config: &Config) -> Router {
         .route("/calls/{id}/decline", post(calls::decline_call))
         .route("/calls/{id}/cancel", post(calls::cancel_call))
         .route("/calls/{id}/end", post(calls::end_call))
+        .route("/push/config", get(push::get_push_config))
+        .route(
+            "/push/subscriptions",
+            post(push::subscribe_push).delete(push::unsubscribe_push),
+        )
         .route(
             "/messages/{id}",
             patch(messages::edit_message).delete(messages::delete_message),

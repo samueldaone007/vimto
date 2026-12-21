@@ -16,7 +16,7 @@ import { AVATAR_URL_MAX, BIO_MAX, validateAvatarUrl, validateBio, validateDispla
 interface ProfileEditorProps {
   user: PublicUser;
   onSave: (patch: ProfilePatch) => Promise<PublicUser>;
-  /** Renders inside a dialog (no outer leaf styling or duplicate heading). */
+  /** Renders inside a dialog (no outer styling or duplicate heading). */
   embedded?: boolean;
 }
 
@@ -159,7 +159,6 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
         <TextField
           label="Display name"
           name="display_name"
-          index="01"
           value={displayName}
           onChange={handleDisplayNameChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, displayName: validateDisplayName(value) }))}
@@ -174,7 +173,6 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
         <TextareaField
           label="Bio"
           name="bio"
-          index="02"
           value={bio}
           onChange={handleBioChange}
           onBlur={(value) => setErrors((prev) => ({ ...prev, bio: validateBio(value) }))}
@@ -191,7 +189,6 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
         <TextField
           label="Avatar URL"
           name="avatar_url"
-          index="03"
           type="url"
           value={avatarUrl}
           onChange={handleAvatarUrlChange}
@@ -208,7 +205,7 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
           inputRef={avatarUrlRef}
         />
 
-        <div className="profile-leaf__actions">
+        <div className="profile-editor__actions">
           <Button
             type="submit"
             variant="primary"
@@ -216,7 +213,7 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
             loading={saving}
             loadingLabel="Saving changes…"
             disabled={!dirty}
-            className="profile-leaf__save"
+            className="profile-editor__save"
           >
             Save changes
           </Button>
@@ -230,8 +227,8 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
   if (embedded) {
     return (
       <div className="profile-editor">
-        <p className="profile-leaf__hint">
-          Signed in as <span className="profile-leaf__handle">@{user.username}</span>. Usernames can’t be changed in
+        <p className="profile-editor__hint">
+          Signed in as <span className="profile-editor__handle">@{user.username}</span>. Usernames can’t be changed in
           this release.
         </p>
         {form}
@@ -240,14 +237,13 @@ export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorP
   }
 
   return (
-    <section className="leaf profile-leaf" aria-labelledby="profile-title">
-      <header className="leaf__head">
-        <p className="profile-leaf__overline type-overline">Profile · 01</p>
-        <h2 id="profile-title" className="profile-leaf__title">
+    <section className="profile-panel" aria-labelledby="profile-title">
+      <header className="profile-panel__head">
+        <h2 id="profile-title" className="profile-panel__title">
           Profile
         </h2>
-        <p className="profile-leaf__hint">
-          Signed in as <span className="profile-leaf__handle">@{user.username}</span>. Usernames can’t be changed in
+        <p className="profile-editor__hint">
+          Signed in as <span className="profile-editor__handle">@{user.username}</span>. Usernames can’t be changed in
           this release.
         </p>
       </header>

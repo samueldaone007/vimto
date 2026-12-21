@@ -1,8 +1,8 @@
-// Restore-failed screen — Cordial Press stamped slip on the measure-grid canvas.
-// A stored refresh token exists but could not be exchanged right now
-// (offline/unreachable or server trouble). The token is NOT wiped here — the
-// user can retry. "Sign in with another account" is the explicit escape hatch
-// that clears the saved session on this device. Tonal warning/danger semantics
+// Restore-failed screen — centered card on the canvas.
+// A saved session exists but could not be exchanged right now
+// (offline/unreachable or server trouble). The session is NOT wiped here —
+// the user can retry. "Sign in with another account" is the explicit escape
+// hatch that clears the saved session on this device. Warning/danger semantics
 // and all copy/behavior are unchanged.
 
 import { useEffect, useState } from 'react';

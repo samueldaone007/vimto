@@ -1,11 +1,11 @@
-// VoiceControls — Mute / Deafen / Leave controls shared by the desktop sidebar
-// ON AIR strip, compact mini-bar, compact sheet and voice channel pane.
+// VoiceControls — Mute / Deafen / Leave controls shared by the desktop
+// sidebar On Air card, compact mini-bar, compact sheet and voice channel pane.
 //
 // - Mute: `aria-pressed` = muted, label/icon swap "Mute microphone"/"Unmute
 //   microphone". Disabled while reconnecting/joining and while deafened
 //   (undeafen first; title explains why).
 // - Deafen: local only, `aria-pressed` = deafened, label "Deafen"/"Undeafen".
-// - Leave: danger-outline stamp (desktop/pane/sheet) or danger ghost square
+// - Leave: carmine action (desktop/pane/sheet) or quiet danger icon button
 //   (compact mini-bar), accessible name always "Leave voice".
 
 import { Button } from '../../components/Button';
@@ -104,7 +104,7 @@ export function VoiceControls({ variant }: VoiceControlsProps) {
         />
         <Button
           type="button"
-          variant="danger-outline"
+          variant="primary"
           size="sm"
           iconLeft="phone-off"
           aria-label="Leave voice"
@@ -118,7 +118,7 @@ export function VoiceControls({ variant }: VoiceControlsProps) {
     );
   }
 
-  // pane / sheet: large labelled stamp controls with visible labels.
+  // pane / sheet: labelled controls with visible labels.
   return (
     <div className={classes}>
       <Button
@@ -151,7 +151,7 @@ export function VoiceControls({ variant }: VoiceControlsProps) {
       </Button>
       <Button
         type="button"
-        variant="danger-outline"
+        variant="primary"
         size="md"
         iconLeft="phone-off"
         aria-label="Leave voice"

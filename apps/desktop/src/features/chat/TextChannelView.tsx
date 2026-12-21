@@ -4,7 +4,7 @@
 // send with 429 countdown, inline edit, tombstone delete confirm, and the
 // offline/reconnecting read-only state.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Channel, Community, Role } from '../../lib/communities-api';
 import { listMembers } from '../../lib/communities-api';
 import type { Message } from '../../lib/messages-api';
@@ -31,6 +31,7 @@ export interface TextChannelViewProps {
   community: Community;
   channel: Channel;
   compact?: boolean;
+  voiceBar?: ReactNode;
   initialDraft: string;
   onDraftChange: (value: string) => void;
 }
@@ -43,6 +44,7 @@ export function TextChannelView({
   community,
   channel,
   compact = false,
+  voiceBar,
   initialDraft,
   onDraftChange,
 }: TextChannelViewProps) {
@@ -368,6 +370,7 @@ export function TextChannelView({
         />
 
         <div className="chat__composer-region">
+          {voiceBar ? <div className="chat__voice-slot">{voiceBar}</div> : null}
           {displayAlert ? (
             <Alert tone={displayAlert.tone} icon={displayAlert.icon} role="alert" className="chat__alert">
               <p>{displayAlert.message}</p>

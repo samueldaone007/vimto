@@ -9,6 +9,7 @@ pub mod community;
 pub mod friends;
 pub mod message;
 pub mod protocol;
+pub mod push;
 pub mod user;
 pub mod voice;
 
@@ -42,6 +43,10 @@ pub use protocol::{
     FriendshipRemovedPayload, MessageCreatedPayload, MessageDeletedPayload, MessageUpdatedPayload,
     PresenceStatus, PresenceUpdatedPayload, ReadyCommunity, ReadyPayload, ServerEvent,
     TypingStartPayload, TypingStartedPayload, VoiceStateUpdatedPayload, WsEnvelope,
+};
+pub use push::{
+    PushConfigResponse, PushSubscriptionEnvelope, PushSubscriptionKeys, PushSubscriptionRequest,
+    PushSubscriptionResponse, PushUnsubscribeRequest,
 };
 pub use user::{PublicUser, UpdateMeRequest};
 pub use voice::{

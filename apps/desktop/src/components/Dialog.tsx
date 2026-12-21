@@ -1,5 +1,5 @@
-// Dialog — accessible modal dialog / bottom sheet (COMPONENTS.md §2.9–2.10).
-// Portaled to <body>; role="dialog" aria-modal; 2 px focus ring; Escape cancels
+// Dialog — accessible modal dialog / bottom sheet.
+// Portaled to <body>; role="dialog" aria-modal; Escape cancels
 // (unless disabled/busy); scrim click closes standard dialogs only; Tab is
 // trapped; background (#root and any dialog underneath) is inert; body scroll
 // is locked; focus moves to [data-autofocus] / initialFocusRef / the panel and
@@ -17,7 +17,6 @@ export interface DialogProps {
   open: boolean;
   onClose: () => void;
   title: string;
-  overline?: string;
   description?: string;
   size?: DialogSize;
   variant?: DialogVariant;
@@ -63,7 +62,6 @@ export function Dialog({
   open,
   onClose,
   title,
-  overline,
   description,
   size = 'md',
   variant = 'standard',
@@ -198,7 +196,6 @@ export function Dialog({
         >
           <header className="dialog__header">
             <div className="dialog__heading">
-              {overline ? <p className="dialog__overline type-overline">{overline}</p> : null}
               <h2 id={titleId} className="dialog__title">
                 {title}
               </h2>

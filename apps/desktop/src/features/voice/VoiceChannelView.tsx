@@ -1,13 +1,12 @@
-// VoiceChannelView — Cordial Press ON AIR voice channel pane (replaces the
-// Phase 2 voice placeholder inside ChannelContent): ON AIR strip with the
-// combined LiveKit/server roster, explicit Join voice consent CTA, Switch here
-// when connected elsewhere, and connected controls (Mute / Deafen / Leave).
+// VoiceChannelView — voice room stage inside the channel pane: quiet header,
+// roster with circular avatars and speaking rings, explicit Join voice consent
+// CTA, Switch here when connected elsewhere, and connected Mute / Deafen /
+// Leave controls.
 
 import type { Channel, Community } from '../../lib/communities-api';
 import { Alert } from '../../components/Alert';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
-import { CordialMeasure } from '../../components/CordialMotifs';
 import { EmptyState } from '../../components/EmptyState';
 import { Icon } from '../../components/Icon';
 import { rateLimitMessage } from '../auth/error-copy';
@@ -29,7 +28,6 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
   const roster = voice.getRoster(channel.id);
   const target = voice.target;
   const isThisTarget = target?.channelId === channel.id;
-  const anySpeaking = roster.some((member) => member.isSpeaking);
 
   const joiningHere = isThisTarget && voice.status === 'joining';
   const connectedHere = isThisTarget && (voice.status === 'connected' || voice.status === 'reconnecting');
@@ -59,40 +57,34 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
     <div className={compact ? 'voice-view voice-view--compact' : 'voice-view'}>
       <section className="voice-stage" aria-labelledby="voice-stage-title">
         <header className="voice-stage__head">
-          <span className="voice-onair">
-            <span
-              className={reconnectingHere ? 'voice-onair__tally voice-onair__tally--outlined' : 'voice-onair__tally'}
-              aria-hidden="true"
-            />
-            <span className="voice-onair__label type-overline">ON AIR</span>
-          </span>
           <div className="voice-stage__heading">
             <h2 id="voice-stage-title" className="voice-stage__title">
-              ~{channel.name}
+              {channel.name}
             </h2>
-            <p className="voice-stage__meta type-mono-sm">
-              {roster.length === 0
-                ? 'No one in voice'
-                : `${roster.length} ${roster.length === 1 ? 'person' : 'people'} in voice`}
+            <p className="voice-stage__meta">
+              <span
+                className={reconnectingHere ? 'voice-dot voice-dot--muted' : 'voice-dot'}
+                aria-hidden="true"
+              />
+              <span>
+                {roster.length === 0
+                  ? 'No one in voice'
+                  : `${roster.length} ${roster.length === 1 ? 'person' : 'people'} in room`}
+              </span>
             </p>
           </div>
-          <CordialMeasure
-            level={anySpeaking ? 3 : 0}
-            className={anySpeaking ? 'voice-measure voice-measure--active voice-stage__meter' : 'voice-measure voice-stage__meter'}
-          />
         </header>
 
         {roster.length === 0 ? (
           <div className="voice-stage__empty">
             <EmptyState
-              folio="Empty room"
               title="No one's here yet"
               body="Join voice to start talking. Your microphone stays off until you join."
               headingLevel={3}
             />
           </div>
         ) : (
-          <ul className="voice-participants" aria-label={`People in ~${channel.name}`}>
+          <ul className="voice-participants" aria-label={`People in ${channel.name}`}>
             {roster.map((member) => (
               <VoiceParticipantTile key={member.identity} member={member} />
             ))}
@@ -100,21 +92,16 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
         )}
       </section>
 
-      <section className="voice-panel" aria-label={`Voice actions for ~${channel.name}`}>
+      <section className="voice-panel" aria-label={`Voice actions for ${channel.name}`}>
         {errorHere ? (
-          <Alert
-            tone={errorHere.tone}
-            icon={errorHere.icon}
-            role="alert"
-            className="voice-error"
-          >
+          <Alert tone={errorHere.tone} icon={errorHere.icon} role="alert" className="voice-error">
             <div className="voice-error__body">
               <p className="voice-error__title">{errorHere.title}</p>
               <p className="voice-error__message">{errorMessage}</p>
               <p className="voice-error__hint">
                 {errorHere.channelGone || !isThisTarget
                   ? "You're not connected to voice."
-                  : `You're not connected to ~${channel.name}.`}
+                  : `You're not connected to ${channel.name}.`}
               </p>
               <div className="voice-error__actions">
                 {errorHere.canRetry && !errorHere.channelGone ? (
@@ -139,12 +126,12 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
 
         {joiningHere ? (
           <div className="voice-connect voice-connect--joining">
-            <p className="voice-connect__overline type-overline">
+            <p className="voice-connect__label">
               <Icon name="loader-circle" size={16} className="spinner" />
               Joining voice…
             </p>
             <p className="voice-connect__hint">
-              Requesting microphone access and connecting to ~{channel.name}.
+              Requesting microphone access and connecting to {channel.name}.
             </p>
             <VoiceControls variant="pane" />
           </div>
@@ -154,10 +141,10 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
           <div className="voice-connect voice-connect--connected">
             <div className="voice-connect__head">
               <div>
-                <p className="voice-connect__overline type-overline">
+                <p className="voice-connect__label">
                   {reconnectingHere ? 'Reconnecting voice…' : 'Voice connected'}
                 </p>
-                <p className="voice-connect__title">You&apos;re in ~{channel.name}</p>
+                <p className="voice-connect__title">You&apos;re in {channel.name}</p>
               </div>
               <div className="voice-connect__flags">
                 {voice.muted ? (
@@ -175,7 +162,7 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
               </div>
             </div>
             <p className="voice-connect__hint">
-              Browse other channels or Friends — voice stays connected from the ON AIR bar.
+              Browse other channels or Friends — voice stays connected from the On Air card.
             </p>
             <VoiceControls variant="pane" />
           </div>
@@ -183,17 +170,17 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
 
         {connectedElsewhere || joiningElsewhere ? (
           <div className="voice-connect voice-connect--switch">
-            <p className="voice-connect__overline type-overline">
+            <p className="voice-connect__label">
               {joiningElsewhere
-                ? `Joining ~${target?.channelName ?? ''}…`
+                ? `Joining ${target?.channelName ?? ''}…`
                 : reconnectingElsewhere
-                  ? `Reconnecting to ~${target?.channelName ?? ''}…`
+                  ? `Reconnecting to ${target?.channelName ?? ''}…`
                   : 'In another voice channel'}
             </p>
             <p className="voice-connect__hint">
               {joiningElsewhere
-                ? `You're joining ~${target?.channelName ?? ''}.`
-                : `You're connected to ~${target?.channelName ?? ''}.`}
+                ? `You're joining ${target?.channelName ?? ''}.`
+                : `You're connected to ${target?.channelName ?? ''}.`}
             </p>
             <div className="voice-join__row">
               <Button
@@ -216,7 +203,7 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
               </p>
             ) : (
               <p className="voice-consent">
-                Switching disconnects you from ~{target?.channelName ?? 'your current channel'} and turns on your
+                Switching disconnects you from {target?.channelName ?? 'your current channel'} and turns on your
                 microphone here.
               </p>
             )}
@@ -235,7 +222,7 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
                 title={callBusy ? 'Finish your call first.' : undefined}
                 onClick={handleJoin}
               >
-                Join voice
+                Join {channel.name}
               </Button>
             </div>
             <p className="voice-consent">
@@ -263,6 +250,20 @@ export function VoiceParticipantTile({ member }: { member: VoiceRosterMember }) 
   ]
     .filter(Boolean)
     .join(' ');
+  const statusLabel = member.isDeafened
+    ? 'Deafened'
+    : member.isMuted
+      ? 'Muted'
+      : member.isSpeaking
+        ? 'Speaking'
+        : 'Listening';
+  const statusClass = [
+    'voice-tile__state',
+    member.isSpeaking ? 'voice-tile__state--speaking' : '',
+    member.isMuted || member.isDeafened ? 'voice-tile__state--muted' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <li className={classes}>
@@ -277,31 +278,14 @@ export function VoiceParticipantTile({ member }: { member: VoiceRosterMember }) 
           {member.isLocal ? <span className="badge voice-tile__you">You</span> : null}
         </p>
         {member.username ? (
-          <p className="voice-tile__username type-mono-sm" title={`@${member.username}`}>
+          <p className="voice-tile__username type-mono" title={`@${member.username}`}>
             @{member.username}
           </p>
         ) : null}
-        <div className="voice-tile__status">
-          <CordialMeasure
-            level={member.isSpeaking ? 3 : 0}
-            className={
-              member.isSpeaking ? 'voice-measure voice-measure--active' : 'voice-measure voice-measure--idle'
-            }
-          />
-          {member.isSpeaking ? <span className="voice-tile__state">Speaking</span> : null}
-          {member.isMuted ? (
-            <span className="voice-tile__flag">
-              <Icon name="mic-off" size={16} />
-              Muted
-            </span>
-          ) : null}
-          {member.isDeafened ? (
-            <span className="voice-tile__flag">
-              <Icon name="headphone-off" size={16} />
-              Deafened
-            </span>
-          ) : null}
-        </div>
+        <p className={statusClass}>
+          {member.isMuted || member.isDeafened ? <Icon name="mic-off" size={14} /> : null}
+          {statusLabel}
+        </p>
       </div>
     </li>
   );

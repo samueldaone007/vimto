@@ -1,4 +1,4 @@
-// Maps API failures to the normative Cordial Press microcopy (docs/design/UX_SPEC.md §6.4)
+// Maps API failures to the normative Modern Cordial microcopy (docs/design/UX_SPEC.md §6.4)
 // so forms never show raw transport errors or guess which field was wrong.
 
 import { ApiError } from '../../lib/api';

@@ -1,7 +1,6 @@
-// ConfirmDialog — stamped destructive confirmation built on Dialog
-// (COMPONENTS.md §2.9; UX_SPEC destructive confirms): Cancel is focused first,
-// Escape cancels unless the request is in flight, scrim clicks never close,
-// and the final action is a solid vermilion stamp with a destructive icon.
+// ConfirmDialog — destructive confirmation built on Dialog.
+// Cancel is focused first, Escape cancels unless the request is in flight,
+// scrim clicks never close, and the final action is a solid error button.
 
 import { useRef, type ReactNode } from 'react';
 import { Alert } from './Alert';

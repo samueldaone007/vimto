@@ -25,7 +25,7 @@ import type { ToastTone } from '../../components/Toast';
 import { isAbortError, isSessionExpiredError } from '../auth/error-copy';
 import { useRealtime } from '../realtime/RealtimeProvider';
 
-export type FriendsTab = 'friends' | 'requests' | 'blocked';
+export type FriendsTab = 'friends' | 'online' | 'requests' | 'blocked';
 export type FriendsLoadStatus = 'loading' | 'ready' | 'error';
 
 /** Active Friends tab remembered in memory only, per user. */
@@ -209,8 +209,8 @@ export function useFriends(userId: string, pushToast: (tone: ToastTone, message:
         if (seenAt !== undefined && now - seenAt < 5000) return;
         seenRequestEventsRef.current.set(event.id, now);
         if (seenRequestEventsRef.current.size > 200) {
-          for (const [id, timestamp] of seenRequestEventsRef.current) {
-            if (now - timestamp > 60_000) seenRequestEventsRef.current.delete(id);
+          for (const [id, seenAt] of seenRequestEventsRef.current) {
+            if (now - seenAt > 60_000) seenRequestEventsRef.current.delete(id);
           }
         }
         void (async () => {

@@ -52,6 +52,12 @@ pub const CALL_RING_TIMEOUT_SECS_ENV: &str = "VIMTO_CALL_RING_TIMEOUT_SECS";
 /// Environment variable enabling HttpOnly web session refresh cookies
 /// (`true`/`1` enabled; `false`/`0`/unset/blank disabled; default disabled).
 pub const WEB_SESSION_COOKIES_ENV: &str = "VIMTO_WEB_SESSION_COOKIES";
+/// VAPID public key (base64url 65-byte uncompressed P-256 point).
+pub const VAPID_PUBLIC_KEY_ENV: &str = "VAPID_PUBLIC_KEY";
+/// VAPID private key (base64url raw 32-byte P-256 scalar).
+pub const VAPID_PRIVATE_KEY_ENV: &str = "VAPID_PRIVATE_KEY";
+/// VAPID contact URI (`mailto:...` or `https://...`).
+pub const VAPID_SUBJECT_ENV: &str = "VAPID_SUBJECT";
 
 /// Default bind address (loopback only).
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -214,6 +220,36 @@ pub enum ConfigError {
     /// `VIMTO_WEB_SESSION_COOKIES` is not one of true/false/1/0 (or blank).
     #[error("VIMTO_WEB_SESSION_COOKIES must be one of true, false, 1, or 0, got {0:?}")]
     InvalidWebSessionCookies(String),
+    /// Only some of `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` are set.
+    #[error("VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT must be set together")]
+    IncompleteWebPushConfig,
+    /// `VAPID_PUBLIC_KEY` is not a base64url 65-byte uncompressed P-256 point.
+    #[error("VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY is invalid")]
+    InvalidVapidKeys,
+    /// `VAPID_SUBJECT` is not a non-empty `mailto:` or `https://` contact URI.
+    #[error("VAPID_SUBJECT must start with mailto: or https://")]
+    InvalidVapidSubject,
+}
+
+/// Validated Web Push VAPID configuration.
+#[derive(Clone, PartialEq, Eq)]
+pub struct WebPushConfig {
+    /// Normalized base64url unpadded uncompressed P-256 public key (87 chars).
+    pub public_key: String,
+    /// Base64url unpadded raw 32-byte P-256 private scalar (43 chars).
+    pub private_key: String,
+    /// Contact URI (`mailto:...` or `https://...`).
+    pub subject: String,
+}
+
+impl fmt::Debug for WebPushConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("WebPushConfig")
+            .field("public_key", &self.public_key)
+            .field("private_key", &"[redacted]")
+            .field("subject", &self.subject)
+            .finish()
+    }
 }
 
 /// Validated server configuration.
@@ -264,6 +300,8 @@ pub struct Config {
     pub call_ring_timeout: Duration,
     /// Whether web sessions use an HttpOnly refresh cookie (default false).
     pub web_session_cookies: bool,
+    /// Web Push VAPID configuration (all three VAPID_* vars set) or disabled.
+    pub web_push: Option<WebPushConfig>,
     /// Rate-limit rules for the auth routes.
     pub rate_limits: RateLimits,
 }
@@ -291,6 +329,7 @@ impl fmt::Debug for Config {
             .field("voice_token_ttl_secs", &self.voice_token_ttl_secs)
             .field("call_ring_timeout", &self.call_ring_timeout)
             .field("web_session_cookies", &self.web_session_cookies)
+            .field("web_push", &self.web_push)
             .field("rate_limits", &self.rate_limits)
             .finish()
     }
@@ -425,6 +464,35 @@ impl Config {
         let web_session_cookies = parse_bool_flag(lookup(WEB_SESSION_COOKIES_ENV), false)
             .map_err(ConfigError::InvalidWebSessionCookies)?;
 
+        let vapid_public = lookup(VAPID_PUBLIC_KEY_ENV)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let vapid_private = lookup(VAPID_PRIVATE_KEY_ENV)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let vapid_subject = lookup(VAPID_SUBJECT_ENV)
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let web_push = match (vapid_public, vapid_private, vapid_subject) {
+            (None, None, None) => None,
+            (Some(public), Some(private), Some(subject)) => {
+                let (public_key, private_key) =
+                    crate::push::normalize_vapid_keypair(&public, &private)
+                        .map_err(|_| ConfigError::InvalidVapidKeys)?;
+                let valid_subject = (subject.starts_with("mailto:") && subject.len() > 7)
+                    || (subject.starts_with("https://") && subject.len() > 8);
+                if !valid_subject {
+                    return Err(ConfigError::InvalidVapidSubject);
+                }
+                Some(WebPushConfig {
+                    public_key,
+                    private_key,
+                    subject,
+                })
+            }
+            _ => return Err(ConfigError::IncompleteWebPushConfig),
+        };
+
         Ok(Self {
             host,
             port,
@@ -446,6 +514,7 @@ impl Config {
             voice_token_ttl_secs,
             call_ring_timeout: Duration::from_secs(call_ring_timeout_secs),
             web_session_cookies,
+            web_push,
             rate_limits: RateLimits::default(),
         })
     }
@@ -634,6 +703,7 @@ mod tests {
         assert_eq!(config.voice_token_ttl_secs, 600);
         assert_eq!(config.call_ring_timeout, Duration::from_secs(30));
         assert!(!config.web_session_cookies);
+        assert_eq!(config.web_push, None);
         assert_eq!(config.rate_limits, RateLimits::default());
         assert_eq!(
             config.socket_addr(),
@@ -1005,6 +1075,171 @@ mod tests {
                 error.to_string().contains("true, false, 1, or 0"),
                 "clear error message expected, got {error}"
             );
+        }
+    }
+
+    fn vapid_test_keypair() -> (String, String) {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+        use p256::ecdsa::SigningKey;
+
+        let signing = SigningKey::random(&mut rand::rngs::OsRng);
+        let public = signing.verifying_key().to_encoded_point(false);
+        (
+            URL_SAFE_NO_PAD.encode(public.as_bytes()),
+            URL_SAFE_NO_PAD.encode(signing.to_bytes()),
+        )
+    }
+
+    fn web_push_lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let base = [
+            (REGISTRATION_CODE_ENV, "test-invite-code"),
+            (JWT_SECRET_ENV, TEST_JWT_SECRET),
+            (LIVEKIT_URL_ENV, TEST_LIVEKIT_URL),
+            (LIVEKIT_API_KEY_ENV, TEST_LIVEKIT_API_KEY),
+            (LIVEKIT_API_SECRET_ENV, TEST_LIVEKIT_API_SECRET),
+        ];
+        let mut map: HashMap<String, String> = base
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        map.insert(
+            DATABASE_URL_ENV.to_owned(),
+            "postgres://localhost/vimto".to_owned(),
+        );
+        for (key, value) in pairs {
+            map.insert((*key).to_owned(), (*value).to_owned());
+        }
+        move |key| map.get(key).cloned()
+    }
+
+    #[test]
+    fn web_push_config_validation_cases() {
+        use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
+        // Unset (and whitespace-only blanks) -> disabled.
+        let config = Config::from_lookup(web_push_lookup(&[])).expect("disabled config");
+        assert_eq!(config.web_push, None);
+        let config = Config::from_lookup(web_push_lookup(&[
+            (VAPID_PUBLIC_KEY_ENV, "  "),
+            (VAPID_PRIVATE_KEY_ENV, ""),
+            (VAPID_SUBJECT_ENV, ""),
+        ]))
+        .expect("blank config");
+        assert_eq!(config.web_push, None);
+
+        let (public, private) = vapid_test_keypair();
+        assert_eq!(public.len(), 87);
+        assert_eq!(private.len(), 43);
+
+        // Partially set -> config error (any non-empty subset).
+        let partial_cases = [
+            vec![(VAPID_PUBLIC_KEY_ENV, public.as_str())],
+            vec![(VAPID_PRIVATE_KEY_ENV, private.as_str())],
+            vec![(VAPID_SUBJECT_ENV, "mailto:dev@vimto.local")],
+            vec![
+                (VAPID_PUBLIC_KEY_ENV, public.as_str()),
+                (VAPID_PRIVATE_KEY_ENV, private.as_str()),
+            ],
+            vec![
+                (VAPID_PUBLIC_KEY_ENV, public.as_str()),
+                (VAPID_SUBJECT_ENV, "mailto:dev@vimto.local"),
+            ],
+            vec![
+                (VAPID_PRIVATE_KEY_ENV, private.as_str()),
+                (VAPID_SUBJECT_ENV, "mailto:dev@vimto.local"),
+            ],
+        ];
+        for pairs in partial_cases {
+            let error = Config::from_lookup(web_push_lookup(&pairs))
+                .expect_err("partial VAPID config must fail");
+            assert_eq!(error, ConfigError::IncompleteWebPushConfig, "{pairs:?}");
+        }
+
+        // Valid fixture: padded/unpadded base64url normalized to 87/43 chars.
+        let padded_public = format!("{public}=");
+        let padded_private = format!("{private}=");
+        let config = Config::from_lookup(web_push_lookup(&[
+            (VAPID_PUBLIC_KEY_ENV, &format!("  {padded_public}  ")),
+            (VAPID_PRIVATE_KEY_ENV, &padded_private),
+            (VAPID_SUBJECT_ENV, "mailto:dev@vimto.local"),
+        ]))
+        .expect("valid web push config");
+        let web_push = config.web_push.clone().expect("web push enabled");
+        assert_eq!(web_push.public_key, public);
+        assert_eq!(web_push.public_key.len(), 87);
+        assert_eq!(web_push.private_key, private);
+        assert_eq!(web_push.private_key.len(), 43);
+        assert_eq!(web_push.subject, "mailto:dev@vimto.local");
+        let debug = format!("{config:?}");
+        assert!(!debug.contains(&private));
+        assert!(debug.contains("[redacted]"));
+        let push_debug = format!("{web_push:?}");
+        assert!(!push_debug.contains(&private));
+        assert!(push_debug.contains(&public));
+
+        // https subject accepted too.
+        let config = Config::from_lookup(web_push_lookup(&[
+            (VAPID_PUBLIC_KEY_ENV, &public),
+            (VAPID_PRIVATE_KEY_ENV, &private),
+            (VAPID_SUBJECT_ENV, "https://vimto.example/contact"),
+        ]))
+        .expect("https subject valid");
+        assert_eq!(
+            config.web_push.expect("enabled").subject,
+            "https://vimto.example/contact"
+        );
+
+        // Invalid public keys.
+        let all_04 = URL_SAFE_NO_PAD.encode([0x04u8; 65]);
+        let mut wrong_prefix_bytes = [0x04u8; 65];
+        wrong_prefix_bytes[0] = 0x03;
+        let wrong_prefix = URL_SAFE_NO_PAD.encode(wrong_prefix_bytes);
+        let short_public = URL_SAFE_NO_PAD.encode([0x04u8; 64]);
+        for bad_public in ["not-base64!", &short_public, &all_04, &wrong_prefix] {
+            let error = Config::from_lookup(web_push_lookup(&[
+                (VAPID_PUBLIC_KEY_ENV, bad_public),
+                (VAPID_PRIVATE_KEY_ENV, &private),
+                (VAPID_SUBJECT_ENV, "mailto:dev@vimto.local"),
+            ]))
+            .expect_err("invalid public key");
+            assert_eq!(error, ConfigError::InvalidVapidKeys);
+        }
+
+        // Invalid private keys: wrong length, non-base64, zero scalar, mismatch.
+        let (_other_public, other_private) = vapid_test_keypair();
+        let short_private = URL_SAFE_NO_PAD.encode([1u8; 31]);
+        let zero_private = URL_SAFE_NO_PAD.encode([0u8; 32]);
+        for bad_private in ["not-base64!", &short_private, &zero_private, &other_private] {
+            let error = Config::from_lookup(web_push_lookup(&[
+                (VAPID_PUBLIC_KEY_ENV, &public),
+                (VAPID_PRIVATE_KEY_ENV, bad_private),
+                (VAPID_SUBJECT_ENV, "mailto:dev@vimto.local"),
+            ]))
+            .expect_err("invalid private key");
+            assert_eq!(error, ConfigError::InvalidVapidKeys);
+        }
+
+        // Invalid subjects.
+        for bad_subject in [
+            "",
+            "   ",
+            "http://example.com",
+            "mailto:",
+            "https://",
+            "dev@example.com",
+        ] {
+            let error = Config::from_lookup(web_push_lookup(&[
+                (VAPID_PUBLIC_KEY_ENV, &public),
+                (VAPID_PRIVATE_KEY_ENV, &private),
+                (VAPID_SUBJECT_ENV, bad_subject),
+            ]))
+            .expect_err("invalid VAPID subject");
+            // Empty/blank subject counts as unset -> incomplete config.
+            if bad_subject.trim().is_empty() {
+                assert_eq!(error, ConfigError::IncompleteWebPushConfig);
+            } else {
+                assert_eq!(error, ConfigError::InvalidVapidSubject);
+            }
         }
     }
 

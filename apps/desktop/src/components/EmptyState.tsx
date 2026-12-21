@@ -1,9 +1,7 @@
-// EmptyState — printed Cordial Press empty plate (COMPONENTS.md §2.26):
-// CordialSeal + optional mono folio + Fraunces display-sm heading + UI body +
-// stamp actions. Copy is normative from UX_SPEC §6.3.
+// EmptyState — quiet centered card for empty lists, channels, and screens.
+// Body copy is normative; actions stay primary / ghost buttons.
 
 import { Button } from './Button';
-import { CordialDrop, CordialSeal } from './CordialMotifs';
 import type { IconName } from './Icon';
 
 interface EmptyAction {
@@ -13,36 +11,25 @@ interface EmptyAction {
 }
 
 export interface EmptyStateProps {
-  folio?: string;
   title: string;
   body: string;
   primaryAction?: EmptyAction;
   secondaryAction?: EmptyAction;
   headingLevel?: 2 | 3 | 4;
-  sealSize?: 'md' | 'lg';
   className?: string;
 }
 
 export function EmptyState({
-  folio,
   title,
   body,
   primaryAction,
   secondaryAction,
   headingLevel = 2,
-  sealSize = 'md',
   className,
 }: EmptyStateProps) {
   const HeadingTag = `h${headingLevel}` as 'h2' | 'h3' | 'h4';
   return (
     <section className={['empty-state', className ?? ''].filter(Boolean).join(' ')} aria-labelledby="empty-state-title">
-      <CordialSeal size={sealSize} />
-      {folio ? (
-        <p className="empty-state__folio type-overline" aria-hidden="true">
-          <CordialDrop className="empty-state__folio-drop" size={16} />
-          {folio}
-        </p>
-      ) : null}
       <HeadingTag id="empty-state-title" className="empty-state__title">
         {title}
       </HeadingTag>

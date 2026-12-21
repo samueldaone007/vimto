@@ -1,26 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Vimto">
-  <title>Vimto</title>
-  <!-- Cordial Press app icon (docs/design/DESIGN_TOKENS.md §3.3, BRAND.md §3.1):
-       full-bleed warm oat-paper field (#F4EEE3); one centred Cordial (#941634)
-       CordialDrop, ~56% of canvas height, optical centre at 49% of the canvas;
-       1.5% ink (#29221C) outline; hard 3.5% down-right offset #29221C print
-       shadow (zero blur); tiny paper-colour 5-tick Cordial Measure cut in the
-       lower belly. No text, no gradients, no glow, no rounded frame. -->
-  <rect width="1024" height="1024" fill="#F4EEE3"/>
-  <g transform="translate(156.7 163.4) scale(29.61)">
-    <!-- hard print shadow: 3.5% of canvas down-right, zero blur -->
-    <path transform="translate(1.21 1.21)" fill="#29221C" stroke="#29221C" stroke-width="1.0375" stroke-linejoin="round" d="M12 1.75C12 1.75 5.2 8.85 5.2 14.2C5.2 18 8.25 21.1 12 21.1S18.8 18 18.8 14.2C18.8 8.85 12 1.75 12 1.75Z"/>
-    <!-- 1.5% ink outline -->
-    <path fill="#29221C" stroke="#29221C" stroke-width="1.0375" stroke-linejoin="round" d="M12 1.75C12 1.75 5.2 8.85 5.2 14.2C5.2 18 8.25 21.1 12 21.1S18.8 18 18.8 14.2C18.8 8.85 12 1.75 12 1.75Z"/>
-    <!-- Cordial fill -->
-    <path fill="#941634" d="M12 1.75C12 1.75 5.2 8.85 5.2 14.2C5.2 18 8.25 21.1 12 21.1S18.8 18 18.8 14.2C18.8 8.85 12 1.75 12 1.75Z"/>
-    <!-- Cordial Measure cut in the lower belly, paper colour -->
-    <g fill="#F4EEE3">
-      <rect x="8" y="15.4" width="0.8" height="2.4" rx="0.4"/>
-      <rect x="9.8" y="13.8" width="0.8" height="4" rx="0.4"/>
-      <rect x="11.6" y="12.2" width="0.8" height="5.6" rx="0.4"/>
-      <rect x="13.4" y="13.8" width="0.8" height="4" rx="0.4"/>
-      <rect x="15.2" y="15.4" width="0.8" height="2.4" rx="0.4"/>
-    </g>
-  </g>
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="64" y="64" width="896" height="896" rx="216" fill="#1E1E1C" stroke="#2E2E2B" stroke-width="16"/>
+  <path d="M306 306 L512 727" fill="none" stroke="#EEEEEC" stroke-width="116" stroke-linecap="round"/>
+  <path d="M718 306 L512 727" fill="none" stroke="#E5484D" stroke-width="116" stroke-linecap="round"/>
 </svg>

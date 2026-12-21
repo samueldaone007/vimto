@@ -1,6 +1,4 @@
-// DateDivider — Cordial Press ledger date rule (COMPONENTS.md §2.18):
-// 1 px rule with an uppercase Azeret Mono day label (TODAY / YESTERDAY /
-// 21 DEC 2026), full date in the accessible label and <time>.
+// DateDivider — subtle day rule with a quiet mono day label.
 
 const fullDateFormatter = new Intl.DateTimeFormat(undefined, {
   weekday: 'long',
@@ -42,7 +40,7 @@ export function DateDivider({ date }: { date: string }) {
   return (
     <div className="date-divider" role="separator" aria-label={`Messages from ${full}`}>
       <span className="date-divider__line" aria-hidden="true" />
-      <time className="date-divider__label type-mono-sm" dateTime={date} title={full}>
+      <time className="date-divider__label" dateTime={date} title={full}>
         {label}
       </time>
       <span className="date-divider__line" aria-hidden="true" />

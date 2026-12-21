@@ -167,11 +167,11 @@ export function useMessages(channelId: string): UseMessagesResult {
   }, []);
 
   const tombstoneMessage = useCallback((messageId: string, deletedAt?: string): void => {
-    const timestamp = deletedAt ?? new Date().toISOString();
+    const deletedTime = deletedAt ?? new Date().toISOString();
     setMessages((current) =>
       current.map((message) =>
         message.id === messageId && message.deleted_at === null
-          ? { ...message, content: null, deleted_at: timestamp }
+          ? { ...message, content: null, deleted_at: deletedTime }
           : message,
       ),
     );

@@ -1,17 +1,16 @@
-// ChannelRow — ruled channel index row: mono index (aria-hidden), `#` or `~`
-// glyph, name. Active row gets the flat selected tint plus a 2 px Cordial edge
-// marker and aria-current. Accessible name includes the channel kind.
+// ChannelRow — single sidebar channel row. Plain text label with a small
+// carmine dot marker when active; voice rows use a mic glyph, mono participant
+// count, and a success tint while someone is speaking. Unread shows a carmine
+// dot on the right. Accessible name includes kind, count and unread state.
 
 import type { KeyboardEvent as ReactKeyboardEvent, Ref } from 'react';
 import type { Channel } from '../lib/communities-api';
-import { UnreadDropMarker } from './UnreadDropMarker';
+import { Icon } from './Icon';
 
 export interface ChannelRowProps {
   channel: Channel;
-  /** 1-based display index across the community's channels. */
-  index: number;
   active: boolean;
-  /** Unread marker: Drop shape + accessible ", unread" in the row name. */
+  /** Unread marker: carmine dot + accessible ", unread" in the row name. */
   unread?: boolean;
   onSelect: () => void;
   tabIndex?: number;
@@ -27,7 +26,6 @@ export interface ChannelRowProps {
 
 export function ChannelRow({
   channel,
-  index,
   active,
   unread = false,
   onSelect,
@@ -38,16 +36,16 @@ export function ChannelRow({
   voiceCount = 0,
   voiceSpeaking = false,
 }: ChannelRowProps) {
-  const pad = String(index).padStart(2, '0');
-  const glyph = channel.kind === 'text' ? '#' : '~';
+  const isVoice = channel.kind === 'voice';
   const classes = [
     'channel-row',
+    isVoice ? 'channel-row--voice' : 'channel-row--text',
     active ? 'channel-row--active' : '',
     unread ? 'channel-row--unread' : '',
   ]
     .filter(Boolean)
     .join(' ');
-  const showVoiceCount = channel.kind === 'voice' && voiceCount > 0;
+  const showVoiceCount = isVoice && voiceCount > 0;
   const voiceLabel = showVoiceCount
     ? `, ${voiceCount} ${voiceCount === 1 ? 'person' : 'people'} connected`
     : '';
@@ -62,11 +60,8 @@ export function ChannelRow({
       onClick={onSelect}
       onKeyDown={onKeyDown}
     >
-      <span className="channel-row__index" aria-hidden="true">
-        {pad}
-      </span>
-      <span className="channel-row__glyph" aria-hidden="true">
-        {glyph}
+      <span className="channel-row__marker" aria-hidden="true">
+        {isVoice ? <Icon name="mic" size={16} /> : <span className="channel-row__dot" />}
       </span>
       <span className="channel-row__name">{channel.name}</span>
       {showVoiceCount ? (
@@ -81,7 +76,7 @@ export function ChannelRow({
           {voiceCount > 99 ? '99+' : voiceCount}
         </span>
       ) : null}
-      {unread ? <UnreadDropMarker className="channel-row__unread" /> : null}
+      {unread ? <span className="channel-row__unread" aria-hidden="true" /> : null}
       {meta ? (
         <span className="channel-row__meta" aria-hidden="true">
           {meta}

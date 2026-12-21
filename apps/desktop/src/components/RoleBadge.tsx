@@ -1,5 +1,5 @@
-// Role badge — rectangular Azeret Mono stamp badge for community roles.
-// Text always carries the meaning; the icon is supplementary decoration.
+// Role badge — quiet pill for community roles. Text always carries the
+// meaning; the icon is supplementary decoration.
 
 import type { Role } from '../lib/communities-api';
 import { Icon, type IconName } from './Icon';

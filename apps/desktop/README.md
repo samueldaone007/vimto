@@ -1,6 +1,6 @@
 # Vimto Desktop
 
-Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapped in a **Tauri 2** shell, styled with the **Cordial Press** identity ("a private cellar, set in ink — one drop, pressed by hand"; see `docs/design/BRAND.md` and `docs/design/DESIGN_TOKENS.md`).
+Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapped in a **Tauri 2** shell, styled with the **Modern Cordial** direction (deep warm charcoal, carmine primary, quiet surfaces, Instrument Sans + JetBrains Mono, and the **Meet V** brand mark; see `docs/design/BRAND.md` and `docs/design/DESIGN_TOKENS.md`).
 
 - **Windows PC** (Tauri 2 desktop) is the current PC target.
 - **Android** (Tauri 2 mobile, reusing the same frontend) is deferred to a later phase, pending a
@@ -12,36 +12,37 @@ Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapp
   server's HttpOnly refresh cookie across reloads (see **Hosted web mode** below). Tauri ignores
   the flag and keeps the OS keyring + body-token flow.
 
-> **Phase 5 (Friends, requests, blocks & search) status:** the shell now includes a Friends
-> destination (utility plate on the desktop spine + top entry on the compact Communities root)
-> with a Cordial Press Friends view: debounced username search with relationship-aware Add friend
-> actions, accepted friends ledger with live presence and remove/block menus, incoming/outgoing
-> requests with Accept/Decline/Block (outgoing shows Pending, no cancel endpoint), and a Blocked
-> tab with Unblock. Pending incoming requests appear as a stamped badge on the rail/compact entry
-> and Requests tab; realtime friend events and every `ready` resync keep lists current. Calling
-> and direct-message buttons are intentionally absent until later phases. 1:1 Call and Video call
-> buttons now live on accepted friend rows (Phase 7 below).
+> **Phase 5 (Friends, requests, blocks & search) status:** the single desktop sidebar carries the
+> **Friends** destination with People / Online / Requests / Blocked filters (and the compact
+> Communities root has a top Friends entry). The Modern Cordial Friends view is
+> centered (`max-w-4xl`, 896 px): debounced username lookup on the People tab with
+> relationship-aware **Add Friend** actions, accepted friends with live presence and remove/block
+> menus, incoming/outgoing requests with **Accept** / **Decline** / **Block** (outgoing shows
+> Pending, no cancel endpoint), and a Blocked list with **Unblock**. Realtime friend events and
+> every `ready` resync keep lists current. 1:1 **Voice** and **Video** actions live on accepted
+> friend rows (Phase 7 below).
 >
-> **Phase 6 (Voice channels) status:** voice channels now open a Cordial Press ON AIR pane with
-> explicit **Join voice** consent, **Switch here** when connected elsewhere, Mute / Deafen / Leave,
-> and a persistent sidebar ON AIR strip (desktop) or fixed mini-bar + expandable sheet (compact),
-> backed by the official `livekit-client` (2.26.3) SDK. Voice survives browsing channels and
-> Friends and disconnects on Leave, logout/unmount, deleted channel/community, or removal from the
-> community. Server voice-state participants render from `ready.voice_states` /
-> `voice.state.updated`. Real microphone/audio verification still needs a human; headless Edge
-> with fake media exercised the real LiveKit connection.
+> **Phase 6 (Voice channels) status:** voice channels open a Modern Cordial voice pane with
+> explicit **Join** consent, **Switch here** when connected elsewhere, **Mute** / **Deafen** /
+> **Leave**, and a sidebar **On Air** card (desktop) showing the active room, participants and
+> Join/Leave controls, or a compact voice strip above the composer, backed by the official
+> `livekit-client` (2.26.3) SDK. Voice survives browsing channels and Friends and disconnects on
+> Leave, logout/unmount, deleted channel/community, or removal from the community. Server
+> voice-state participants render from `ready.voice_states` / `voice.state.updated`. Real
+> microphone/audio verification still needs a human; headless Edge with fake media exercised the
+> real LiveKit connection.
 >
-> **Phase 7 (1:1 calls) status:** accepted friend rows expose **Call** and **Video call** stamps.
+> **Phase 7 (1:1 calls) status:** accepted friend rows expose **Voice** and **Video** actions.
 > A global app-modal `CallOverlay` handles outgoing ringing (**Cancel**), incoming
 > `alertdialog` ring (**Accept** / **Decline**, Escape declines, no media requested before Accept),
-> connecting, active voice card, active full-bleed video call (remote video, remote camera-off
-> placeholder, mirrored self-view PiP, **Mute microphone** / **Camera** / **End call**), reconnecting,
+> connecting, active voice stage, active full-bleed video call (remote video, remote camera-off
+> placeholder, mirrored self-view PiP, **Mute microphone** / **Camera** / **End Call**), reconnecting,
 > error and ended dispositions. Calls and voice channels are mutually exclusive (starting or
 > accepting a call leaves voice first; voice Join/Switch is disabled with a "Finish your call
 > first." hint while ringing/busy). Signalling uses the frozen `/v1/calls` REST routes plus
 > best-effort WS events (`call.ring`, `call.accepted`, `call.declined`, `call.ended`); media uses
 > real LiveKit rooms with the existing `livekit-client` 2.26.3. Microphone denial keeps an error
-> overlay with Try again/End call; camera denial continues audio-only with an inline notice and a
+> overlay with Try again/End Call; camera denial continues audio-only with an inline notice and a
 > disabled camera toggle. Real microphone/camera/audio quality remains for a human to verify.
 
 ## Auth flows
@@ -86,7 +87,7 @@ restoring ──(no stored token / rejected token / signed out)──▶ unauthe
   bearer access token and refresh token, best-effort). If the short-lived access token has already
   expired (401), it rotates once with the snapshot refresh token and revokes the replacement.
   Network failure never blocks signing out.
-- **Profile:** the Profile slip sends `PATCH /v1/users/me` with only changed fields; clearing Bio
+- **Profile:** the Profile dialog sends `PATCH /v1/users/me` with only changed fields; clearing Bio
   or Avatar URL sends explicit `null`. Client validation mirrors the server (display name 1–64,
   bio ≤ 280 with a tabular counter, avatar URL ≤ 512 `http(s)` URL). Success is announced with
   `role="status"` ("Profile updated."); failures appear inline and move focus to the alert.
@@ -140,7 +141,7 @@ raw casts.
 - **Refresh token (plain-browser dev, no Tauri, flag off):** there is no OS keychain in a browser
   tab, so `src/lib/secure-store.ts` keeps the token in a module-level variable only. It is lost on
   reload (dev-only fallback; browser web storage is never used for tokens). The UI states this
-  honestly: the auth screen shows a small margin note below the paste-up, and the signed-in shell
+  honestly: the auth screen shows a small margin note below the auth card, and the signed-in shell
   shows the quiet notice band "This session is kept in memory only and ends when you reload the
   app." whenever the session is not persisted.
 - **Refresh token (hosted web cookie mode):** with `VITE_WEB_COOKIE_SESSIONS=true` outside Tauri,
@@ -220,6 +221,157 @@ Tauri-mode regression (keyring invokes + body-token refresh/logout) inside the s
 end-to-end cookie verification against a rebuilt cookie-enabled API is pending** until the backend
 cookie changes are deployed/running; the local `:8080` dev binary does not yet carry them.
 
+## PWA (installable web app)
+
+The hosted HTTPS web build is an installable Progressive Web App aimed first at iPhone
+Safari, with Android/desktop Chrome support. Tauri remains a native shell and never registers
+the web service worker or shows install hints.
+
+- **Install paths:** iPhone/iPad Safari: Share → **Add to Home Screen** (opens standalone with
+  the dark `#111110` status bar / theme color). Android and desktop Chrome: open the community /
+  account menu and choose **Install app** when the browser offers its install prompt.
+- **Install UI:** `beforeinstallprompt` is captured and exposed as **Install app** in the desktop
+  sidebar switcher menu and the compact navigation sheet; it is hidden once installed/standalone
+  (`display-mode: standalone` or `navigator.standalone`) or inside Tauri. iOS Safari (not
+  standalone) gets a quiet, dismissible in-flow note on the auth card and in the signed-in
+  sidebar/compact workspace: “Add Vimto to your Home Screen: tap Share, then Add to Home Screen.”
+  Dismissal and prompt state are in-memory only (no `localStorage`/`sessionStorage`) and reset
+  per page session.
+- **Manifest & icons (`apps/desktop/public/`):** `manifest.webmanifest` carries
+  `name`/`short_name` “Vimto”, description “Private communication, without the bloat.”, `id`/`start_url`/
+  `scope` `/`, `display: standalone`, `orientation: any`, theme/background `#111110`, and icons
+  `icons/icon-192.png` (192×192 any), `icons/icon-512.png` (512×512 any) and
+  `icons/maskable-512.png` (512×512 maskable, opaque full-bleed background with the Meet V tile
+  at 72%). `index.html` adds `/manifest.webmanifest`, `apple-touch-icon` (`icons/apple-touch-icon.png`,
+  180×180 opaque), and the Apple/mobile web-app meta tags (`apple-mobile-web-app-capable`,
+  `apple-mobile-web-app-status-bar-style: black-translucent`, `apple-mobile-web-app-title: Vimto`,
+  `mobile-web-app-capable`). The existing inline Meet V SVG favicon and `theme-color` stay.
+- **Service worker (`public/sw.js` template → `dist/sw.js`):** at build time the small Vite plugin
+  in `vite.config.ts` (`vimto-pwa-service-worker`, build-only `closeBundle`) reads the copied
+  `dist/sw.js` template and injects a content-hash `BUILD_ID` plus the precache list: `/`,
+  `/index.html`, `/manifest.webmanifest`, the four icons, and every hashed `/assets/*` JS/CSS/woff2
+  file Vite emitted (including both bundled fonts). Cache name is `vimto-shell-<buildId>`.
+  - **Install:** `cache.addAll(precache)` then `self.skipWaiting()`.
+  - **Activate:** deletes older `vimto-shell-*` caches then `clients.claim()`.
+  - **Fetch (GET only):** identical-origin static shell only. Navigations are network-first with
+    fallback to cached `/index.html`; `/assets/*`, `/icons/*`, `/manifest.webmanifest` and `.woff2`
+    are cache-first (fetch + put fallback); other same-origin GETs are network-first with cache
+    fallback. Only basic same-origin `200 OK` responses are cached. Cross-origin requests (API,
+    WebSocket, LiveKit), non-GET requests, `/v1/*`, `/internal/*` and `/sw.js` itself are never
+    intercepted or cached. No cookies, tokens, auth responses, messages or API data enter the cache.
+- **Registration:** `src/lib/pwa.ts` registers `/sw.js` only when `import.meta.env.PROD` and not
+  `isTauriRuntime()`; `pnpm dev` never registers a service worker and the Tauri build is unaffected.
+  Registration happens on `load`, logs updates/errors via `console.debug`, and does not force reloads.
+- **Offline scope & limits:** offline, the cached app shell, fonts, styles, manifest and icons load
+  (Login or the current in-memory UI), but there is no offline API/message history, voice or calls;
+  signing in, sending, communities, friends and media require network. On iOS the OS still suspends
+  background web apps, so calls/voice drop when backgrounded or locked; call-ring Web Push
+  notifications are supported only for installed standalone PWAs (see below).
+- **Hosting requirements:** serve the build over HTTPS; `/sw.js` must be at the site root with
+  `Cache-Control: no-cache` (revalidate on update so new builds activate); serve
+  `.webmanifest` as `application/manifest+json`; copy `dist/icons/` and `dist/manifest.webmanifest`
+  alongside `index.html`, `sw.js` and hashed `assets/`. No SPA catch-all is needed (unknown paths
+  can stay 404; the SW offline fallback uses the cached `/index.html`).
+- **Verification:** headless Edge against a local `http://localhost:4173` static server confirmed
+  manifest parsing, SW registration/scope/controller, cache contents (shell + icons + hashed
+  JS/CSS + both fonts, no `/v1/` or cross-origin entries), offline reload/fresh navigation rendering
+  the Login shell from cache with fonts, online recovery, iOS hint show/dismiss + 390 px fit +
+  standalone/Tauri hidden, and desktop/compact **Install app** menu with synthetic
+  `beforeinstallprompt`. Vite dev mode was checked separately (no SW registration/request, no hints).
+
+## Call notifications (Web Push, hosted PWA)
+
+Hosted web/PWA builds can show a Web Push notification when someone calls while Vimto is
+backgrounded or closed. This is **call-ring only** for now (no message or friend-request pushes).
+Tauri builds, Vite dev, and non-secure origins never register or use Web Push.
+
+- **Backend contract (frozen):** `GET /v1/push/config` → `{ enabled, public_key }`;
+  `POST /v1/push/subscriptions` (body = `PushSubscription.toJSON()`: `endpoint` + `keys.p256dh` +
+  `keys.auth`, extra fields accepted) → `201`; `DELETE /v1/push/subscriptions` with `{ endpoint }`
+  → `204` idempotent. All use `authedRequest` (Bearer/refresh/cookie mode), with the standard
+  error envelope, `429` + `Retry-After` and `503 SERVICE_UNAVAILABLE` when push is disabled
+  server-side. The frontend has no VAPID private key or push env vars; the backend's push
+  configuration controls `enabled` / `public_key` (VAPID public key) and delivery.
+- **Install/permission flow (`src/lib/push.ts`):** Web Push is available only when
+  `!isTauriRuntime()`, `import.meta.env.PROD`, secure context, `serviceWorker` + `PushManager` +
+  `Notification` exist, and (on iPhone/iPad) the app is running standalone from the Home Screen —
+  iOS Web Push requires iOS 16.4+ and **Add to Home Screen**. On iOS Safari tabs,
+  `isIosNonStandalone()` drives guidance copy instead of an Enable button/action.
+  - **Enable** (explicit tap only; no prompt on load): reads push config, requests
+    `Notification.requestPermission()` from the click gesture, gets/reuses
+    `registration.pushManager.getSubscription()`, subscribes with
+    `{ userVisibleOnly: true, applicationServerKey }`, and POSTs `subscription.toJSON()`.
+    Permission request starts synchronously inside the gesture when status was already loaded,
+    otherwise after the config read. Failures map to quiet copy (permission blocked, 429
+    Retry-After countdown, 503/disabled, 400, offline/network).
+  - **Disable:** best-effort `DELETE /v1/push/subscriptions` with `{ endpoint }`, then
+    `subscription.unsubscribe()` locally; both are attempted, errors surface, and success shows
+    “Call notifications turned off.”
+  - **Auto-sync after login / cookie restore:** when Web Push is available, permission is already
+    `granted`, an existing `pushManager` subscription is present, and server config is enabled,
+    the client silently POSTs the existing subscription to re-attach it to the signed-in account
+    (covers a shared browser or a previous session); failures are ignored/logged with
+    `console.debug`.
+  - **Logout / “Sign in with another account”:** before clearing the access token, the client
+    best-effort DELETEs the current endpoint from the signed-out account using that token. It
+    deliberately does **not** call `subscription.unsubscribe()`, keeping browser permission and
+    the PushManager subscription so the next login can silently re-sync without another
+    permission prompt. Failed cleanup is ignored (token expiry/logoff still completes).
+- **UI (Modern Cordial):**
+  - **Profile dialog:** a “Call notifications” section shows status copy and an
+    `Enable call notifications` / `Disable call notifications` button for actionable states:
+    default/unsubscribed (“Get a notification when someone calls while Vimto is closed or in the
+    background.”), subscribed (“On for this device.”), denied (“Notifications are blocked in your
+    browser settings.”), disabled (“Call notifications aren't available right now.”), and iOS
+    non-standalone (“Add Vimto to your Home Screen first to enable call notifications on
+    iPhone.”). Unsupported browsers hide the section entirely.
+  - **Desktop community-switcher menu and compact navigation sheet:** quick
+    `Enable call notifications` / `Disable call notifications` items appear only when Web Push is
+    supported and server-enabled (hidden for unsupported/disabled/needs-install/denied states;
+    Profile shows the guidance copy). Actions use the same shared in-memory store; success toasts
+    are “Call notifications enabled on this device.” and “Call notifications turned off.”; 429
+    shows a retry countdown and disables the action until it ends. No `localStorage` /
+    `sessionStorage` is used.
+- **Service worker (`public/sw.js` → `dist/sw.js`):** the build-injected precache/fetch logic is
+  unchanged; the worker adds:
+  - `push`: parses `event.data.json()` safely; ignores malformed/non-`call.ring` payloads. When
+    any window client is visible (`clients.matchAll({ type: 'window', includeUncontrolled: true
+    })`), it does nothing (the foreground app rings via WebSocket). Otherwise
+    `registration.showNotification(caller_name || 'Vimto', { body: 'Incoming video call — tap to
+    answer' | 'Incoming voice call — tap to answer', tag: 'call-<call_id>', renotify: true,
+    requireInteraction: true, data: { url: payload.url || '/?call=<call_id>' }, icon/badge:
+    '/icons/icon-192.png' })`. No `actions`/`vibrate` (iOS-safe).
+  - `notificationclick`: closes the notification, resolves a same-origin target URL from
+    `notification.data.url`, focuses an existing window client and navigates it to the target
+    (falling back to `clients.openWindow(target)` when no window client exists).
+- **Notification click → in-app ring (`CallsProvider`):** after authentication is ready (hosted
+  cookie restore included), the provider parses `/?call=<uuid>&from=<uuid>&video=0|1`. Valid
+  UUIDs clear the query immediately via `history.replaceState` (so reloads do not re-ring), fetch
+  caller info from `GET /v1/users/{from}` (fallback name “Someone”, no avatar), and seed the
+  existing incoming-call state without needing a WS `call.ring`. The normal incoming alertdialog
+  handles Accept (`POST /v1/calls/{id}/accept` → media token → LiveKit connect) and Decline
+  (`POST /v1/calls/{id}/decline`); no microphone/camera is requested before Accept. Duplicate
+  late WS `call.ring` for the same call id is ignored; local busy state ignores the seed; server
+  `call.ended`/timeout dismissal still works; a seeded-only call auto-dismisses after ~35 s with
+  toast “Missed call.”, and 404/409 on Accept/Decline dismisses with “This call has ended.”.
+  Tapping a notification opens the app and shows the incoming ring — the callee still has to
+  tap **Accept** to connect; the backend ring timeout (30 s) and the 35 s fallback bound the ring.
+- **Limits:** Web Push needs OS/browser push service reachability (Apple/Google/Mozilla
+  endpoints; real delivery cannot be verified headlessly), iOS requires installed standalone PWA
+  + iOS 16.4+, and background calls still depend on the in-app ring/Accept flow. Only call-ring
+  push events are handled; no Push for messages/friends yet.
+- **Verification status:** service-worker `push`/`notificationclick` handlers were verified in a
+  Node `vm` sandbox with mocked `self`/`clients`/`registration.showNotification` (visible/hidden
+  clients, malformed payloads, focus+navigate and openWindow paths, cross-origin sanitization).
+  UI flows were verified in headless Edge against a local static build with mocked
+  `/v1/push/*`, `Notification`, `PushManager` subscription and `WebSocket` (enable/disable
+  payloads+toasts, 429 countdown, 503, denied, server-disabled, iOS non-standalone guidance and
+  iOS standalone enable, logout DELETE without unsubscribe, login auto-sync, URL seed with
+  caller lookup, query clearing, duplicate WS ring, Accept 404/Decline 409 stale toasts,
+  WS `call.ended` and ~35 s fallback). Real hosted push delivery (backend → Apple/Google push
+  service → installed device) still needs the backend push endpoints/VAPID config deployed and a
+  real iPhone/Android device check.
+
 ## Communities workspace (Phase 2)
 
 - **API layer (`src/lib/communities-api.ts`):** typed DTOs (`Community`, `Channel`,
@@ -236,27 +388,29 @@ cookie changes are deployed/running; the local `:8080` dev binary does not yet c
   communities quickly cannot let a stale response win. A 404 while loading channels drops the
   stale community and shows a fallback notice; role/channel/community mutations refresh from the
   server.
-- **Navigation model:** state-based, no router. Desktop (≥1024 px) is the Cordial Press
-  three-pane shell: 72 px spine of numbered community plates (`01`, `02`…) with roving tabindex,
-  a 240 px channel index (community masthead, `Text channels` / `Voice channels` ledger rows
-  `01 # general`, `02 ~ lounge`, Add channel for owner/admin), and a content pane with the channel
-  masthead (`CHANNEL 01 · TEXT`, `# general`, topic). Compact (<1024 px / Android) is a
-  single-pane stack — Communities list → Channel list → Channel content — behind a slim top bar
-  with Back and an account menu; creating/joining a community opens its first text channel.
+- **Navigation model:** state-based, no router. Desktop (≥1024 px) uses a single **256 px sidebar**
+  combining the community switcher, the community's plain channel list or the Friends filters
+  (People / Online / Requests / Blocked), the On Air card, and the user footer with the Meet V
+  lockup, status and connection state. There is no server rail and no permanent member column.
+  Content is centered: chat uses a `max-w-3xl` (768 px) column with a 720 px padded composer card,
+  and Friends uses a `max-w-4xl` (896 px) panel. The channel header shows the plain channel name
+  (`general`, `lounge`) at title-lg. Compact (<1024 px / Android) is a single-pane stack —
+  Communities list → Channel list → Channel content — behind a slim top bar with Back and an
+  account menu; creating/joining a community opens its first text channel.
 - **Flows and permissions:** create/join community dialogs, community settings (General profile
-  PATCH-only-changed with explicit `null` clears, Invites code stamp box with Copy/Rotate, Members
+  PATCH-only-changed with explicit `null` clears, Invites code field with Copy/Rotate, Members
   search + role actions, Channels create/edit/delete), typed Destructive confirms, and
   accessible dialogs/sheets/dropdowns (focus trap, Escape, `aria-modal`, focus return, scroll lock,
   inert background, live-region toasts). Owner/admin-only management entry points are hidden from
   members; server 403/404/409 messages are surfaced calmly and inline.
-- **Channel surfaces:** text channels render the Phase 4 message ledger; voice channels render the
-  Phase 6 ON AIR voice pane (roster, Join voice / Switch here, connected controls — see below).
-  Empty states use the Cordial Seal + Fraunces heading + Create/Join actions; loading uses flat
-  skeletons; offline / server errors offer Retry.
+- **Channel surfaces:** text channels render the message ledger; voice channels render the voice
+  pane (roster, Join / Switch here, connected controls — see below). Empty states use the Meet V
+  mark and quiet Instrument Sans headings with Create/Join actions; loading uses flat skeletons;
+  offline / server errors offer Retry.
 - **Kept from Phase 1:** the Profile editor (now in a dialog, same PATCH-only-changed and
   `null`-clear semantics), direct Sign out (no confirmation), the session persistence note
   (memory-only band in dev, or the HttpOnly-cookie note in hosted web mode) and the server health
-  colophon (desktop sidebar/empty state, compact footer, profile dialog).
+  line in the Profile dialog (plus compact footer).
 
 ### API contract — Phase 2
 
@@ -308,15 +462,16 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
 - **Messages (`src/lib/messages-api.ts`, `src/features/chat/`):** opening a text channel loads the
   newest 50 messages (`GET /v1/channels/{id}/messages?limit=50`); "Load older messages" (and
   scrolling to the top) pages older messages with `next_before` while preserving scroll position.
-  Rows follow the Cordial Press ledger: 56 px Azeret Mono timestamp margin, 40 px stamped avatar on
-  the first message of a group, author + OWNER/ADMIN stamp, `(edited)`, plain-text pre-wrap bodies
-  that wrap anywhere, date dividers, struck tombstones with no content/actions, and a floating
-  "New messages" jump stamp when a live message arrives while scrolled up (>80 px from bottom).
+  Rows follow Modern Cordial: 32 px avatar, title-md author + role badge, hover-revealed mono
+  timestamp, `(edited)`, plain-text pre-wrap bodies that wrap anywhere, date dividers, struck
+  tombstones with no content/actions, and a "New messages" jump pill when a live message arrives
+  while scrolled up (>80 px from bottom).
   Live `message.created/updated/deleted` events are deduped/upserted by id; unknown edits trigger
   a latest-page refresh; every reconnect `ready` refreshes the open channel's latest page.
-- **Composer (`MessageComposer`):** index-card slip with `TO: #channel`, focus Drop, auto-growing
+- **Composer (`MessageComposer`):** rounded 12 px surface-low card with the `Write a message…`
+  textarea, carmine Send button when a draft exists, auto-growing
   textarea (6 lines desktop / 4 mobile), 4,000 Unicode-code-point limit with 90% counter and paste
-  trimming, Enter sends on fine pointers (Shift+Enter newline, IME-safe) and the Send stamp works
+  trimming, Enter sends on fine pointers (Shift+Enter newline, IME-safe) and the Send button works
   everywhere; drafts persist per channel in memory while switching and clear after a successful
   send. Failures keep the draft with an inline alert; 429 uses `Retry-After` for a disabled-send
   countdown; 404 refreshes channels. Offline/reconnecting makes the composer read-only with the
@@ -326,15 +481,15 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
   keyboard reachable) offers Edit message and Delete message for the author or community
   owner/admin (tombstones have no actions). Editing is inline (Enter save on fine pointers, Escape
   cancel, 409 tombstoned/404 converts to tombstone and refetches). Delete uses the existing
-  tonal-vermilion confirm dialog. The server remains authoritative.
+  tonal-carmine confirm dialog. The server remains authoritative.
 - **Typing and read/unread:** typing.start is sent at most once per ~2.8s while the draft is
-  non-empty (leading + trailing throttle); `typing.started` displays three small Drops + "Alex is
+  non-empty (leading + trailing throttle); `typing.started` displays "Alex is
   typing…" / "Alex and Sam are typing…" / "Several people are typing…" for other users only and
   expires ~5s after the last signal. Read markers come from `ready.read_state` and
   `POST /v1/channels/{id}/read`, debounced ~450ms while viewing at the bottom/visible and flushed
   on channel switch; unread is derived from the latest known message id (seeded cheaply with
   `limit=1` per text channel and updated live) > `last_read_message_id`. Unread channel rows show
-  the Cordial Drop plus `, unread` in the accessible name.
+  a carmine dot plus `, unread` in the accessible name.
 - **Compact/Android chat:** single-pane channel view pins the ledger scroll area and the composer
   above the footer/safe-area, keeps 44px targets, row actions visible on coarse pointers, no
   horizontal overflow at 360–390px, and no keyboard auto-open on entry.
@@ -347,32 +502,29 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
   `GET /v1/users?query=` (URL-encoded). Existing `authedRequest` handles Bearer auth, single-flight
   refresh and retries. Error copy for add-friend/search/accept/decline/remove/block conditions and
   Retry-After countdowns lives in `src/features/auth/error-copy.ts`.
-- **Navigation (`view: "community" | "friends"` in `Workspace.tsx`):** desktop adds a distinct
-  **Friends** utility plate (Users icon, active stamp + marker, stamped pending badge, tooltip) to
-  the community spine; the channel sidebar of the last community stays visible and clicking one of
-  its channels returns to the community view. With no communities the Friends content spans the
-  area right of the rail. Compact adds a top **Friends** row on the Communities root (icon, pending
-  badge, 64 px stamp row) that pushes a single-pane Friends screen with a Back to communities bar.
-  Creating/joining a community from Friends returns to the channel view. Phase 1–4 flows remain
-  unchanged.
-- **Friends view (`src/features/friends/FriendsView.tsx`, `AddFriendSearch.tsx`):** Fraunces
-  masthead + measure rule + underline Tabs (`Friends`, `Requests (n)`, `Blocked`; active tab
-  remembered in memory). **Friends tab:** Add-friend search block (labelled Username input,
-  `username` placeholder, helper, ~300 ms debounce, Enter/Search button, clear button, prompt /
-  skeleton / no-results / error+Retry states) with result rows showing avatar, name, `@username`,
-  presence (Online/Offline/Unknown dot + text from the shared realtime online set, greyed/dashed
-  Unknown while disconnected) and relationship-aware actions (`Add friend` → sending → `Request
-  sent`/`Friends` disabled; reverse-pending hint linking to Requests; inline mapped errors; shared
-  429 Retry-After countdown). Below is the accepted friends ledger: 48 px avatar stamp, name,
-  `@username`, live presence, and a keyboard-reachable more menu (hover/focus on fine pointers,
-  visible 44 px on touch) with **Remove friend** and **Block** confirm dialogs; empty state uses
-  the Cordial Seal and points to search / sharing `@username`. **Requests tab:** incoming rows
-  (avatar, name, `@username`, mono created date, "Wants to be friends", presence, Accept/Decline
-  stamps, Block menu) with per-row busy states and stale/blocked error mapping; outgoing rows (to
-  user, mono date, "Waiting for @username to accept.", Pending clock stamp) with no fake cancel
-  action; separate empty notes. **Blocked tab:** blocked ledger with An `Unblock` stamp (no
-  confirm; toast `Unblocked @username`), empty copy "You haven't blocked anyone.", and a graceful
-  Retry error state when `GET /v1/blocks` is unavailable (e.g. 404 on an older server) or fails.
+- **Navigation (`view: "community" | "friends"` with controlled `FriendsTab` in `Workspace.tsx`):**
+  desktop shows Friends filters (People / Online / Requests / Blocked) in the single sidebar;
+  the community's channel list is one switcher action away and clicking a channel returns to
+  the community view. With no communities, Friends still renders in the content area next to the
+  sidebar. Compact adds a top **Friends** entry on the Communities root that pushes a single-pane
+  Friends screen with a Back to communities bar. Creating/joining a community from Friends returns
+  to the channel view. Phase 1–4 flows remain unchanged.
+- **Friends view (`src/features/friends/FriendsView.tsx`, `AddFriendSearch.tsx`):** centered
+  Friends panel with a title-lg header and segmented filters/rows from the sidebar selection.
+  **People tab:** Add Friend card (labelled `@username` field, helper, Enter/Add Friend button,
+  prompt / skeleton / no-results / error+Retry states) plus the accepted friends list; each row
+  shows 36 px avatar, name, `@username`, live presence (Online/Offline/Unknown dot + text from
+  the shared realtime online set, greyed/dashed Unknown while disconnected), **Voice** / **Video**
+  actions, and a keyboard-reachable more menu (hover/focus on fine pointers, visible 44 px on
+  touch) with **Remove friend** and **Block** confirm dialogs. Empty states are plain copy.
+  **Online tab:** only friends who are online or in voice, with the same 36 px row, green status
+  dot and Voice/Video actions. **Requests tab:** incoming rows (avatar, name, `@username`, mono
+  created date, "Wants to be friends", presence, **Accept** / **Decline**, Block menu) with
+  per-row busy states and stale/blocked error mapping; outgoing rows (to user, mono date,
+  "Waiting for @username to accept.", Pending) with no fake cancel action; separate empty notes.
+  **Blocked tab:** blocked rows with an **Unblock** button (no confirm; toast
+  `Unblocked @username`), empty copy "You haven't blocked anyone.", and a graceful Retry error
+  state when `GET /v1/blocks` is unavailable (e.g. 404 on an older server) or fails.
 - **Realtime & state (`useFriends.ts`):** lists are loaded at the workspace level so the pending
   incoming badge updates even outside the Friends view. `friend.request.created` refetches requests
   idempotently and toasts once per request (`X sent you a friend request.`);
@@ -427,7 +579,7 @@ WS events consumed: `friend.request.created { id, from_user_id, to_user_id, crea
   and `community.member.removed` for self → disconnect silently (workspace already notices);
   Leave → toast "Left {channel}.". Logout/session expiry releases everything on unmount.
 - **Explicit microphone consent:** the mic is **never** requested by opening a community, selecting
-  a voice channel, or rendering the pane. Only activating **Join voice**, **Switch here**, or
+  a voice channel, or rendering the pane. Only activating **Join {channel}**, **Switch here**, or
   **Try again** runs the sequence: `POST .../voice/join` → `new Room()` → attach listeners →
   `room.connect(url, token)` → `room.startAudio()` (autoplay unlock) →
   `room.localParticipant.setMicrophoneEnabled(true)`. If token fetch, connect, or mic permission
@@ -454,10 +606,10 @@ WS events consumed: `friend.request.created { id, from_user_id, to_user_id, crea
     hidden `<audio data-vimto-voice-audio={identity}>` appended to `document.body`;
     `TrackUnsubscribed`/participant disconnect/leave detach and remove them). Remote video is never
     attached in v1 (`TrackSubscribed` ignores non-audio tracks).
-  - **Speaking:** `RoomEvent.ActiveSpeakersChanged` feeds the honey `CordialMeasure` ticks and
-    "Speaking" labels on tiles/ON AIR strips/sheet rows (static ticks under reduced motion; no
-    animation when nobody speaks). Muted/deafened flags use neutral secondary ink, never vermilion
-    or Cordial red.
+  - **Speaking:** `RoomEvent.ActiveSpeakersChanged` feeds the "Speaking" labels and
+    success-green status treatment on tiles/voice strip rows; muted/deafened flags use the error
+    text grade in the dark stage. Reduced-motion users get the same static labels with no
+    animation.
 - **Roster & user mapping (`src/features/voice/roster.ts`):** while connected/joining a channel,
   LiveKit `room.localParticipant` + `room.remoteParticipants` are authoritative for live state
   (speaking, muted); server `ready.voice_states` / `voice.state.updated` participants are merged by
@@ -466,30 +618,25 @@ WS events consumed: `friend.request.created { id, from_user_id, to_user_id, crea
   lookups cached in memory; otherwise falls back to the LiveKit/server name or a short id
   monogram. Ordering is stable (`joined_at` ASC, then identity ASC).
 - **Voice UI (`src/features/voice/VoiceChannelView.tsx`, `VoiceControls.tsx`, `VoiceBar.tsx`):**
-  - **Voice channel pane** (replaces the Phase 2 placeholder in `ChannelContent`): ON AIR strip
-    with honey tally, `~channel` Fraunces title, mono count, Measure meter and participant tiles
-    (avatar, display name, `@username`, "You" badge, Measure speaking indicator, Muted/Deafened
-    flags); empty state "No one's here yet" with mic-stays-off copy; action panel with **Join
-    voice** + explicit "Joining turns on your microphone" line when disconnected, **Switch here**
-    (with "You're connected to ~X.") when connected elsewhere, **Joining voice…** while connecting,
-    connected panel with visible muted/deafened flags, or the error alert with Try again/Dismiss.
-  - **Desktop persistent ON AIR bar:** docked at the bottom of the channel sidebar above the user
-    panel (does not cover the composer; stays visible while browsing text channels or Friends). It
-    shows the honey tally (outlined while reconnecting), **ON AIR**, channel name as a button that
-    navigates back to the voice channel (even from another community via
-    `openChannelInCommunity`), community context/count, `role="status"` connection text
-    ("Connected to X", "Reconnecting voice…", "Joining X…", or error via `role="alert"`), Measure
-    meter, Mute/Deafen toggles and danger-outline Leave; error state shows Try again/Leave.
-  - **Compact mini-bar + expanded sheet:** fixed 56 px + safe-area bar above the bottom edge with
-    an expand button (`aria-label="Voice controls for ~X"`, ON AIR tally, channel, community/count,
-    meter) plus 44 px Mute/Deafen/Leave icon buttons; `body:has(.voice-mini)` lifts toasts above
-    it. The bottom sheet (`role="dialog"`, `aria-modal`, portal, scrim/Escape close, focus trap,
-    focus returns to the mini-bar, closes without disconnecting) lists participant rows with
-    Measure/status and full labelled Mute/Deafen/Leave stamp controls plus **View channel**.
-  - **Channel rows:** voice rows show a stamped mono participant count from voice state (merged
-    with the live room while joined), a honey border when someone is speaking, and an accessible
-    name such as "lounge, voice channel, 2 people connected". Compact channel list uses the same
-    counts.
+  - **Voice channel pane** (replaces the Phase 2 placeholder in `ChannelContent`): plain channel
+    title, connected count/topic line, and participant tiles (64 px avatar, display name,
+    `@username`, "You" badge, speaking label, Muted/Deafened status); empty state "No one's here
+    yet" with mic-stays-off copy; action panel with **Join {channel}** + explicit "Joining turns on
+    your microphone" line when disconnected, **Switch here** (with "You're connected to ~X.") when
+    connected elsewhere, **Joining…** while connecting, connected panel with visible
+    muted/deafened flags, or the error alert with Try again/Dismiss.
+  - **Desktop On Air card:** docked in the sidebar above the user footer (does not cover the
+    composer; stays visible while browsing text channels or Friends). It names the active room
+    (connected room, or the first active other room from server voice state when idle), shows
+    participant count and 24 px avatar stack, and offers **Join** when observing another room or
+    **Mute** / **Deafen** / **Leave** when connected.
+  - **Compact voice strip:** a static, surface-low voice strip sits in the chat column directly
+    above the composer (and in the voice pane) with channel name, community context, connection
+    status and Mute/Deafen/Leave controls; it does not overlay the composer.
+  - **Channel rows:** voice rows show a quiet mono participant count from voice state (merged
+    with the live room while joined), a green status dot when someone is speaking, and an
+    accessible name such as "lounge, voice channel, 2 people connected". Compact channel list
+    uses the same counts.
 - **Realtime (`src/lib/realtime.ts`, `RealtimeProvider.tsx`):** parser/types extended with
   `ready.voice_states` (optional for older servers; malformed entries skipped) and
   `voice.state.updated { channel_id, participants }`; `RealtimeProvider` exposes
@@ -559,7 +706,7 @@ adds `voice_states: [{ channel_id, participants }]` (only non-empty channels).
   - **Exclusivity with voice channels:** starting or accepting a call calls
     `voice.leave({ silent: true })` first, tearing down any active voice room/tracks; declining an
     incoming call while in voice keeps the voice connection. While a call is
-    ringing/connecting/active/reconnecting (or starting), the voice pane’s **Join voice** /
+    ringing/connecting/active/reconnecting (or starting), the voice pane’s **Join {channel}** /
     **Switch here** buttons are disabled with the inline hint **“Finish your call first.”**; after
     the call ends the voice UI returns to normal idle state (no auto-rejoin).
   - **Media (`livekit-client` 2.26.3):** `new Room()` → attach listeners → `room.connect(url,
@@ -573,56 +720,57 @@ adds `voice_states: [{ channel_id, participants }]` (only non-empty channels).
     elements, local tracks and the room are detached/disconnected on end, remote
     `ParticipantDisconnected`, `RoomEvent.Disconnected`, reconnect timeout, error or unmount.
     Track/participant events keep remote camera on/off (placeholder “{Name}'s camera is off”) and
-    self-view (“Camera off”) in sync; `ActiveSpeakersChanged` drives the honey CordialMeasure and
-    the voice-card avatar speaking ring (static under reduced motion).
+    self-view (“Camera off”) in sync; `ActiveSpeakersChanged` drives the voice-stage status
+    labels and the avatar speaking ring (static under reduced motion).
   - **Failures & permissions:** LiveKit connect failure cleans up, best-effort `POST end`, and
     shows a `Close` error overlay so neither side is stranded. Microphone denied/unavailable
     tears down the half-connected room and keeps an error overlay with **Try again** (reconnect
-    with the stored media token) and **End call**; if the peer already hung up, the blocked-mic
+    with the stored media token) and **End Call**; if the peer already hung up, the blocked-mic
     error stays visible until the user resolves it. Camera denied/unavailable on a video call
     continues **audio only**: inline notice “Camera unavailable — audio only.”, Camera toggle
     disabled/off, self-view placeholder; the peer sees the camera-off avatar. Mid-call camera
     re-enable denial shows a toast and reverts the toggle. `Reconnecting`/`ConnectionStateChanged`
-    drives the reconnecting overlay with media toggles disabled (End call stays active); restored
+    drives the reconnecting overlay with media toggles disabled (End Call stays active); restored
     within 10 s resumes, otherwise the call ends with “Call ended — connection lost.” and a toast.
-    Local **End call** persists `POST /end` best-effort (404 still cleans up locally); the other
+    Local **End Call** persists `POST /end` best-effort (404 still cleans up locally); the other
     side receives `call.ended` (or sees the LiveKit participant leave) → cleanup + toast (“Call
     ended.”, “Call declined.”, “Missed call from {name}.”, “No answer.”).
 - **Call overlay (`src/features/calls/CallOverlay.tsx`, `src/styles/calls.css`):** portaled to
-  `document.body` at `--z-call-overlay`, fixed warm-dark stage tokens in both themes, `#root`
+  `document.body` at `--z-call-overlay`, fixed dark stage tokens in both themes, `#root`
   marked `inert` while open, focus trapped, initial focus on the heading container, focus returns
   to the invoking call button (or fallback main content) on close, toasts shift to top-center
-  while the overlay is open. Incoming/outgoing cards use 112 px avatar stamp, Fraunces headline,
-  `@username`, mono overline + 8 px honey tally, **Decline** danger-outline + **Accept** primary /
-  **Cancel** secondary (≥48 px). Connecting card shows “Connecting…” + **End call**. Active voice
-  call is a centered 560 px card with ON AIR overline, 112 px speaking-ring avatar, CordialMeasure,
-  “Connected” + `mm:ss` timer, muted flags, and circular neutral Mute/Camera toggles + solid
-  vermilion **End call** (60 px). Active video call fills the viewport with remote video or
-  camera-off avatar/copy, top scrim header (ON AIR, name, Connected · timer, signals) and bottom
-  scrim control cluster; self-view PiP is 120×160 desktop / 96×128 compact, mirrored, `aria-hidden`;
-  compact 390 px has no horizontal overflow and controls stay ≥44–60 px inside safe areas. Toggle
-  semantics: Mute aria-label swaps “Mute microphone”/“Unmute microphone” with `aria-pressed` =
-  muted; Camera aria-label swaps “Turn camera off”/“Turn camera on” with `aria-pressed` = camera on
-  (visible “Camera”/“Camera off” label; task contract wording — the design doc originally named
-  the accessible control “Camera”); End call is always labelled “End call”. Hidden polite/alert
-  live region announces state transitions (not the timer each second).
+  while the overlay is open. Incoming/outgoing cards use a 112 px avatar, Instrument Sans name,
+  `@username`, quiet kind pill (“Voice call” / “Video call”), **Decline** outline + **Accept**
+  primary / **Cancel** secondary. Connecting card shows “Connecting…” + **End Call**. Active voice
+  call is a centered card with 112 px speaking-ring avatar, kind pill,
+  “Connected” + mono `mm:ss` timer under “1:1 Call · mm:ss”, muted flags, and circular neutral
+  Mute/Camera toggles + solid carmine labelled **End Call** button. Active video call fills the
+  viewport with remote video or camera-off avatar/copy, top header (name, “1:1 Call · mm:ss”,
+  signals, kind pill) and bottom control cluster; self-view PiP is 192×108 (12 px radius, 1 px
+  control boundary), mirrored, `aria-hidden`; compact 390 px has no horizontal overflow and
+  controls stay ≥44–60 px inside safe areas. Toggle semantics: Mute aria-label swaps “Mute
+  microphone”/“Unmute microphone” with `aria-pressed` = muted; Camera aria-label swaps “Turn
+  camera off”/“Turn camera on” with `aria-pressed` = camera on; **End Call** is always labelled
+  “End Call”. Hidden polite/alert live region announces state transitions (not the timer each
+  second).
 - **Entry points (`FriendsView.tsx`):** each accepted friend row has visible keyboard-reachable
-  **Call @username** (phone icon) and **Video call @username** (video icon) stamp icon buttons
-  (44 px on coarse pointers/compact; always visible on desktop rows); they are disabled during a
-  local call or 429 cooldown and `startCall` ignores re-entry. Mapped start-call failures
+  **Voice** (phone icon) and **Video** (video icon) text actions (`aria-label="Call @username"` /
+  `"Video call @username"`); they are disabled during a local call or 429 cooldown and `startCall`
+  ignores re-entry. Mapped start-call failures
   (400 self, 403 not friends, 404 missing, 409 already in a call / user busy, 429 Retry-After
   countdown, connectivity) are toasted.
 - **Verified (headless Edge + fake media devices against live API `:8080` + real LiveKit `:7880`):**
-  - Main calls E2E **32/32**: friends via real UI → Call/Video buttons → outgoing/incoming
+  - Main calls E2E **32/32** (historical pre-restyle run): friends via real UI → Voice/Video actions → outgoing/incoming
     overlays (alertdialog/ARIA, focus heading, zero `getUserMedia` before Accept) → Decline (both
     close, toast, focus returns to invoker) → Cancel path (“Missed call from …”) → accepted real
     LiveKit video call (mic + camera requests only after Accept, remote video + mirrored self-view
     frames on both sides, single hidden remote-audio path, muted remote video) → timer ticks →
     camera off/on reflected on both sides (camera-off placeholder/avatar) → Mute propagates remote
-    Muted flag → compact 390 px overlay layout (self-view 96×128, 52 px toggles, 60 px End call,
-    no overflow) → End call closes both overlays with “Call ended.” toast and removes all media
-    elements → voice-call variant (incoming/active copy, audio-only `getUserMedia`, no Camera
-    control, avatar + Measure card, remote audio only) → remote End call.
+    Muted flag → compact 390 px overlay layout (no overflow) → End Call closes both overlays and
+    removes all media elements → voice-call variant (incoming/active copy, audio-only
+    `getUserMedia`, no Camera control, avatar stage, remote audio only) → remote End Call.
+    The modern restyle run re-verified the voice/video call overlays and end-call flow (see
+    **Modern Cordial restyle verification** below).
   - Exclusivity E2E **7/7**: start call while in voice leaves voice first; accept call while in
     voice leaves voice first and connects; decline while in voice keeps voice; voice pane Join
     disabled with “Finish your call first.” hint while ringing, re-enabled after decline.
@@ -631,8 +779,8 @@ adds `voice_states: [{ channel_id, participants }]` (only non-empty channels).
     “Camera off”, peer sees Alice’s camera-off placeholder; Alice still receives Bob’s video; end
     clean.
   - Mic-denied E2E **3/3** (CDP microphone denied, caller): error overlay “Microphone access is
-    blocked.” with Try again + End call, zero media elements, no half-connected room, survives
-    peer hangup, End call closes and releases `inert`.
+    blocked.” with Try again + End Call, zero media elements, no half-connected room, survives
+    peer hangup, End Call closes and releases `inert`.
   - API smoke: `POST /v1/calls` 201 shape `{call, media}`, busy 409, cancel 204, accept 200,
     end 204.
 - **Not verified / notes:** real human microphone and camera capture, audio/video quality,
@@ -735,14 +883,18 @@ backend on the dev machine needs one of:
 
 ```
 apps/desktop/
-├─ index.html                 # Vite entry, title "Vimto", Drop favicon, pre-paint light-theme hook
+├─ index.html                 # Vite entry, title "Vimto", Meet V inline SVG favicon, PWA manifest/Apple meta, pre-paint light-theme hook
 ├─ package.json               # vimto-desktop, pnpm@12.15.0, scripts
 ├─ pnpm-lock.yaml             # committed lockfile
-├─ vite.config.ts             # React plugin, port 1420, envPrefix VITE_/TAURI_ENV_*, target es2021
+├─ vite.config.ts             # React plugin, build-only SW precache injector, port 1420, envPrefix VITE_/TAURI_ENV_*, target es2021
 ├─ tsconfig.json              # strict + noUncheckedIndexedAccess, verbatimModuleSyntax, bundler resolution
 ├─ .env.example               # VITE_API_URL=http://127.0.0.1:8080 (+ commented VITE_WEB_COOKIE_SESSIONS=true)
+├─ public/
+│  ├─ manifest.webmanifest    # PWA manifest (Vimto, standalone, theme #111110, Meet V icons)
+│  ├─ sw.js                   # service worker template (build injects BUILD_ID + precache list into dist/sw.js)
+│  └─ icons/                  # icon-192.png, icon-512.png, maskable-512.png, apple-touch-icon.png
 ├─ src/
-│  ├─ main.tsx                # createRoot + StrictMode, theme hook, CSS imports
+│  ├─ main.tsx                # createRoot + StrictMode, theme hook, PWA init/SW registration, CSS imports
 │  ├─ App.tsx                 # AuthProvider + state-based AuthGate (restoring/restore-failed/auth/shell)
 │  ├─ vite-env.d.ts           # typed ImportMetaEnv (VITE_API_URL?, VITE_WEB_COOKIE_SESSIONS?)
 │  ├─ lib/
@@ -756,88 +908,92 @@ apps/desktop/
 │  │  ├─ calls-api.ts         # typed Phase 7 call start/accept/decline/cancel/end endpoints + guards
 │  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser (voice + call events)
 │  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
+│  │  ├─ pwa.ts               # production SW registration + install prompt / iOS hint state (in-memory)
+│  │  ├─ push.ts              # Web Push client: config, subscribe/unsubscribe, auto-sync, logout detach, status store
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
-│  ├─ components/             # CordialMotifs, Wordmark, Brand, Icon, Button, IconButton, TextField,
+│  ├─ components/             # LogoMark, Wordmark, Brand, Icon, Button, IconButton, TextField,
 │  │                          # Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs, Toast, EmptyState,
-│  │                          # ErrorState, Skeleton, CommunityPlate, ChannelRow, CopyField, RoleBadge,
-│  │                          # MemberRow, MessageRow, ConnectionStatus, ConnectionBanner, UnreadDropMarker,
+│  │                          # ErrorState, Skeleton, ChannelRow, CopyField, RoleBadge, PwaInstallHint,
+│  │                          # MemberRow, MessageRow, ConnectionStatus, ConnectionBanner,
 │  │                          # PresenceIndicator
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh; cookie/native modes), LoginForm,
-│  │                          # RegisterForm, AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen,
+│  │                          # RegisterForm, AuthScreen (centered auth card + tabs), SplashScreen, RestoreFailedScreen,
 │  │                          # SessionPersistenceNote, validation, error-copy
 │  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, voiceStates)
-│  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, CommunityRail, ChannelSidebar,
+│  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, WorkspaceSidebar (single 256px sidebar),
 │  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
 │  │                          # CommunitySettingsDialog (General/Invites/Members/Channels), validation
 │  ├─ features/chat/          # useMessages, TextChannelView, MessageLedger, MessageComposer, TypingIndicator, DateDivider
 │  ├─ features/friends/       # useFriends, FriendsView, AddFriendSearch
 │  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine), roster, VoiceChannelView,
-│  │                          # VoiceControls, VoiceBar (desktop sidebar strip, compact mini-bar + sheet)
+│  │                          # VoiceControls, VoiceBar (sidebar On Air card, compact voice strip)
 │  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
 │  │                          # connecting, active voice/video, reconnecting, error, ended)
-│  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor, HealthIndicator
+│  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor,
+│  │                          # CallNotificationsRow, HealthIndicator
 │  ├─ styles/
-│  │  ├─ tokens.css           # Cordial Press tokens generated from docs/design/DESIGN_TOKENS.md (both @font-face)
-│  │  ├─ global.css           # reset, type-role utilities, focus ring, visually-hidden, motion/high-contrast
-│  │  ├─ components.css       # motifs, wordmark, stamp buttons, fields, alerts, avatars, stamp badges
-│  │  ├─ auth.css             # poster + invitation slip, splash, restore-failed slip
-│  │  ├─ shell.css            # Phase 1 leaf/masthead/colophon styles kept for shared leaf/profile editor
-│  │  ├─ workspace.css        # Phase 2 workspace, compact stack, dialogs/sheets, menus, settings, toasts
-│  │  ├─ chat.css             # Phase 3/4 ledger rows, composer slip, typing, unread, presence, banners
-│  │  ├─ friends.css          # Phase 5 Friends surface, rail Friends plate, compact entry, presence/rows
-│  │  ├─ voice.css            # Phase 6 voice pane, ON AIR strip/tiles, sidebar bar, compact mini-bar/sheet
-│  │  └─ calls.css            # Phase 7 call overlay stage/cards/controls, video stage + PiP, friend call buttons
+│  │  ├─ tokens.css           # Modern Cordial tokens from docs/design/DESIGN_TOKENS.md (Instrument Sans + JetBrains Mono @font-face)
+│  │  ├─ global.css           # reset, type utilities, focus ring, visually-hidden, motion/high-contrast
+│  │  ├─ components.css       # wordmark/logo, buttons, fields, alerts, avatars, badges, dialogs, toasts
+│  │  ├─ auth.css             # centered auth card + tabs, splash, restore-failed card
+│  │  ├─ shell.css            # shared leaf/profile editor and connection status styles
+│  │  ├─ workspace.css        # single sidebar, compact stack, dialogs/sheets, menus, settings, toasts
+│  │  ├─ chat.css             # message rows, rounded composer card, typing, unread, presence, banners
+│  │  ├─ friends.css          # centered Friends panel, filter rows, add card, friend/request/block rows
+│  │  ├─ voice.css            # voice pane, tiles, sidebar On Air card, compact voice strip
+│  │  └─ calls.css            # call overlay stage/cards/controls, video stage + PiP, friend call buttons
 │  └─ assets/fonts/
-│     ├─ fraunces-latin-full-normal.woff2   # Fraunces variable (Latin, 121,016 bytes)
-│     ├─ OFL.txt                            # SIL OFL 1.1 for Fraunces
-│     ├─ azeret-mono-latin-wght-normal.woff2 # Azeret Mono variable (Latin, 26,164 bytes)
-│     └─ azeret-mono-OFL.txt                # SIL OFL 1.1 for Azeret Mono (upstream LICENSE)
+│     ├─ instrument-sans-latin-wght-normal.woff2  # Instrument Sans variable (Latin, 30,092 bytes)
+│     ├─ instrument-sans-OFL.txt                   # SIL OFL 1.1 for Instrument Sans
+│     ├─ jetbrains-mono-latin-wght-normal.woff2    # JetBrains Mono variable (Latin, 40,404 bytes)
+│     └─ jetbrains-mono-OFL.txt                    # SIL OFL 1.1 for JetBrains Mono
 └─ src-tauri/
    ├─ Cargo.toml              # vimto-desktop, lib vimto_desktop_lib, keyring 3 (native stores)
    ├─ build.rs                # tauri_build::build()
    ├─ tauri.conf.json         # window 1280x800 (min 360x600), bundle icons
    ├─ capabilities/default.json  # core:default for the "main" window
-   ├─ icons/                  # app-icon.svg (Cordial Press Drop) + generated PNG/ICO/ICNS/Android/iOS sets
+   ├─ icons/                  # app-icon.svg (Meet V) + generated PNG/ICO/ICNS/Android/iOS sets
    └─ src/
       ├─ main.rs              # entry point calling vimto_desktop_lib::run()
       ├─ lib.rs               # Tauri builder + invoke_handler for the secure-store commands
       └─ secure_store.rs      # keyring-backed refresh token commands (store/load/clear)
 ```
 
-## Styling — Cordial Press
+## Styling — Modern Cordial
 
-No CSS framework. `src/styles/tokens.css` is a faithful translation of
-`docs/design/DESIGN_TOKENS.md` (**Cordial Press**): primitives on `:root`; dark semantic tokens on
-`:root, [data-theme="dark"]`; light overrides on `[data-theme="light"]`; component-tier tokens
-across all theme scopes; type roles (`poster`, `display-lg/sm`, `headline`, `overline`,
-`mono-md`, `mono-sm`), spacing, the shrunk radii scale (2/4/6/8/10 px — `--radius-2xl` retired),
-borders (`--border-width-ink` 1.5 px), **hard print shadows** (`--shadow-print-0…6`, zero blur —
-the blurred `--shadow-0…4` tokens are retired), press transforms (`--press-lift` / `--press-down`),
-signature ink/Drop/pattern tokens and motif tokens for the Drop, Measure and Seal. Component CSS
-consumes semantic/component tokens only and contains **no raw hex values**.
+No CSS framework. `src/styles/tokens.css` mirrors `docs/design/DESIGN_TOKENS.md`
+(**Modern Cordial**): deep warm charcoal canvas (`#111110`), low/high/highest surfaces, carmine
+primary (`#C82838` fill-only on dark, `#A50423` on light with white text), Instrument Sans for UI
+and JetBrains Mono for codes/timers/counts, plus documented accessibility overrides for control
+borders (`--color-border-control`: `#7C7B74` dark / `#8D8D86` light), focus ring (`#FFB3B1` dark /
+`#A50423` light), and status text grades (`#3DD68C` / `#146C43` success, `#E5A000` / `#8A5A00`
+warning, `#FFB4AB` / `#BA1A1A` error). All raw hex values live only in `tokens.css` (and the
+isolated Meet V mark colours in `src-tauri/icons/app-icon.svg` plus the inline favicon/theme-colour
+in `index.html`); component CSS consumes semantic/component tokens and contains no raw hex.
 
-- **Five signature moves:** (1) the **CordialDrop** is the tittle of the `Vımto` wordmark and the
-  registration-code prefix, seal centre, folio lead and watermark; (2) every action is a **stamp**
-  (4 px radius, 1.5 px ink outline, hard offset print shadow, hover lift −1 px only on fine
-  pointers, +2 px press / shadow-0 in 90 ms, separate 2 px focus ring); (3) real sequences are
-  **numbered** in Azeret Mono (`01`–`04` auth fields, `01`–`03` membership rows, `PROFILE · 01`),
-  with decorative indices `aria-hidden`; (4) auth is **printed matter**: a ruled poster leaf
-  (stacked Fraunces tagline, measure grid + vertical Cordial margin rule, oversized Drop watermark,
-  folio) overlapped by an invitation slip (432 px, 5 px hard shadow, flat 4 px Cordial spine,
-  `RETURNING MEMBER` / `NEW MEMBER` stamp, ruled fields, Drop-stamped code box); (5) the signed-in
-  shell is a **two-leaf spread** — numbered "You're in" membership leaf + ruled Profile slip —
-  followed by a colophon footer with the server status line and Retry.
-- **Compact / Android (<1024 px auth, <900 px shell):** the poster collapses into a compact masthead
-  above the slip (16 px side margins, 3 px print shadow, 48 px fields on touch), and the shell
-  leaves stack in a single column. Safe-area insets, 44 px touch targets, 16 px touch input text,
-  and responsive layouts down to ~320–360 px are preserved.
-- **Surfaces & depth:** warm ink canvas `#171411` (dark default) with flat leaves and hairline/ink
-  borders; light mode uses oat-paper surfaces when `data-theme="light"` is set. No gradients
-  (except the deterministic measure-grid hairlines on poster/splash backdrops, suppressed under
-  forced colors / increased contrast), no blur, glow or glass.
+- **Meet V brand mark:** `LogoMark` draws the inline SVG stop-sign-like tile with a bold V stroke;
+  stroke geometry scales by size (92 → 2/13, 48 → 3/14, 32 → 3/15, 20 → 4/16) and is theme-aware
+  through tokens. `Wordmark` pairs it with the Instrument Sans 800 “Vimto” wordmark at
+  `-0.03em` tracking in `sm` (20/15), `md` (32/26) and `lg` (48/34) lockups; it is used on auth,
+  splash, compact top bar, sidebar footer and state screens. Favicon, `src-tauri/icons/app-icon.svg`
+  and generated Tauri icons all use the Meet V artwork. No numbering, stamps, droplets, seals,
+  measure motifs or all-caps overlines remain.
+- **Layout:** desktop has one 256 px sidebar (community switcher, channels or Friends filters,
+  On Air card, footer with user status/wordmark). Chat is centered at `max-w-3xl` (768 px column,
+  720 px composer card); Friends is centered at `max-w-4xl` (896 px). Dialogs use 12/16 px radii,
+  quiet surface-low panels and the control-boundary input border. No dead Search, attach or emoji
+  controls are rendered.
+- **Auth:** centered card with separate **Sign In** / **Create Account** tabs, Title Case actions
+  (`Sign In`, `Create Account`), **Registration code** only on Create Account, and the Meet V
+  lockup (`lg` on desktop, `md` with mobile stroke scaling on narrow viewports).
+- **Compact / Android (<1024 px auth, <900 px shell):** auth uses the `md` Meet V lockup with
+  16 px side margins and 48 px touch fields; the shell stacks Communities → Channels → Content
+  behind a slim top bar, with Friends as a single-pane screen and the voice strip above the
+  composer. Safe-area insets, 44 px touch targets, 16 px touch input text and no horizontal
+  overflow down to ~360–390 px are preserved.
 - **Icons:** a single inline Lucide-style outline set (`src/components/Icon.tsx`, 1.75 px stroke,
-  round caps/joins, `aria-hidden`, `focusable="false"`). The Drop, Measure and Seal are bespoke
-  inline SVG motifs (`src/components/CordialMotifs.tsx`) using the exact geometry from `BRAND.md`.
+  round caps/joins, `aria-hidden`, `focusable="false"`). The Meet V mark lives in
+  `src/components/LogoMark.tsx`.
 - **Theme hook:** `index.html` sets `data-theme="light"` before first paint when the OS reports
   `prefers-color-scheme: light`, and `src/main.tsx` keeps it in sync if the preference changes.
   Dark is the default. There is no in-app theme toggle yet.
@@ -845,29 +1001,49 @@ consumes semantic/component tokens only and contains **no raw hex values**.
   `aria-describedby` with icon + text, focus moved to the first invalid field on submit and to
   form-level alerts (or back to Password on wrong credentials), `role="alert"` / `role="status"`
   for dynamic messages, heading focus on view changes for touch viewports, 44 px touch targets and
-  16 px input text under `(pointer: coarse)`, `prefers-reduced-motion` removing press transforms
-  and settling/animation (static Measure ticks), and `forced-colors` / `prefers-contrast: more`
-  fallbacks that drop print shadows and the measure grid. Decorative poster, watermark, grid,
-  folio, seal, index and motif elements are `aria-hidden`.
+  16 px input text under `(pointer: coarse)`, `prefers-reduced-motion` reducing animations, and
+  `forced-colors` / `prefers-contrast: more` fallbacks. AA contrast was verified for primary text,
+  muted text, active rows, buttons and status text in both themes.
 
 ### Fonts & licensing
 
 Both fonts are bundled locally (no CDN, no runtime network request, not npm runtime dependencies):
 
-- **Fraunces** (Undercase Type / The Fraunces Project Authors, SIL OFL 1.1) — wordmark, auth
-  poster tagline, `You're in` and page-level state headings. `src/assets/fonts/fraunces-latin-full-normal.woff2`
-  (121,016 bytes, variable weight 100–900, `font-display: swap`); license at
-  `src/assets/fonts/OFL.txt`.
-- **Azeret Mono** (Displaay / Martin Vácha, SIL OFL 1.1) — overlines, indices, counts, codes,
-  technical hints only (never paragraphs, messages, labels or buttons). Copied from
-  `@fontsource-variable/azeret-mono@5.3.1` to
-  `src/assets/fonts/azeret-mono-latin-wght-normal.woff2` (26,164 bytes, Latin subset, variable
-  weight 100–900, `font-display: swap`); license at `src/assets/fonts/azeret-mono-OFL.txt`
-  (the package's `LICENSE`/OFL text). The package itself was installed temporarily outside the
-  repo and is not referenced by `package.json`.
-- All UI reading text, labels, buttons and messages stay on the system stack (`--font-ui`: Segoe UI
-  Variable on Windows, Roboto on Android). Include both OFL texts in third-party notices when
-  packaging releases.
+- **Instrument Sans** (Instrument / SIL OFL 1.1) — all UI text, headings, messages, buttons and
+  the 800-weight `-0.03em` wordmark. `src/assets/fonts/instrument-sans-latin-wght-normal.woff2`
+  (30,092 bytes, Latin subset, variable weight, `font-display: swap`); license at
+  `src/assets/fonts/instrument-sans-OFL.txt`.
+- **JetBrains Mono** (JetBrains / SIL OFL 1.1) — codes, timers, counts and technical hints only
+  (never paragraphs, messages, labels or buttons). `src/assets/fonts/jetbrains-mono-latin-wght-normal.woff2`
+  (40,404 bytes, Latin subset, variable weight, `font-display: swap`); license at
+  `src/assets/fonts/jetbrains-mono-OFL.txt`.
+- Include both OFL texts in third-party notices when packaging releases.
+
+### Modern Cordial restyle verification
+
+- **Two-page headless Edge E2E** (local Vite `:1420`, API `:8080`, LiveKit `:7880`, fake media):
+  **35/35 checks** passed, covering Create Account tab + registration code, single 256 px sidebar
+  with no rail/right member column, plain channel rows and carmine active dot, centered 768 px
+  chat / 720 px composer card, live message send + hover timestamp, Friends People/Online/
+  Requests/Blocked filters, Add Friend card, voice pane join with 2 live tiles and the sidebar
+  On Air card, 1:1 voice and video call overlays (End Call closes both sides), community settings/
+  invites/profile dialogs, light-theme computed tokens and AA contrast ratios, compact 390 px
+  root/channels/chat/Friends/voice strip, and zero console errors.
+- **Auth visual smoke:** **7/7** checks across dark/light desktop and 390 px mobile (card tokens,
+  control boundaries, Meet V lockups 48 px strokes 3/14 desktop and 32 px strokes 3/15 + 26 px
+  wordmark mobile, Registration code only on Create Account, no dead Search control, no overflow).
+- **Builds:** `pnpm typecheck` passes; both `pnpm build` (flag off) and hosted web build
+  (`VITE_WEB_COOKIE_SESSIONS=true`, `VITE_API_URL=https://api.vimto.duckdns.org`) pass.
+  Bundle CSS/fonts contain only Instrument Sans and JetBrains Mono; no raw hex outside
+  `tokens.css` (plus isolated app-icon/favicon); no `localStorage`/`sessionStorage`; every CSS
+  `var(--…)` resolves.
+- **Local caveats:** the local dev LiveKit webhook returns `401 Unauthorized` (local API/compose
+  `LIVEKIT_API_SECRET` mismatch), so server `voiceStates` for rooms the client is not connected
+  to are unavailable locally; the “active other room → Join” On Air state could not be exercised
+  end-to-end here, while the connected On Air card, live tiles and compact voice strip were
+  verified. Native Tauri window/installers were not rebuilt or run in this pass, and human
+  microphone/camera/audio quality remains unverified. The design mock’s Search trigger is
+  intentionally not rendered because search is not part of v1.
 
 ## Security notes (Phase 1)
 
@@ -884,11 +1060,9 @@ Both fonts are bundled locally (no CDN, no runtime network request, not npm runt
 
 ## Regenerating icons
 
-The app icon source is `src-tauri/icons/app-icon.svg` — the Cordial Press artwork: a full-bleed
-warm oat-paper field (`#F4EEE3`) with one centred Cordial Drop (`#941634`, ~56% of canvas height),
-a 1.5% ink outline, a hard 3.5% down-right ink print shadow and a tiny paper-colour 5-tick
-Measure cut in the belly. No text, gradients, glow or rounded frame. To regenerate every raster
-icon from it:
+The app icon source is `src-tauri/icons/app-icon.svg` — the **Meet V** mark: a dark warm-charcoal
+tile with a light rounded-square V stroke (token-aligned colours for the standalone mark). No
+text, gradients, glow or rounded frame around the canvas. To regenerate every raster icon from it:
 
 ```powershell
 pnpm exec tauri icon src-tauri/icons/app-icon.svg
@@ -897,8 +1071,7 @@ pnpm exec tauri icon src-tauri/icons/app-icon.svg
 `tauri.conf.json` references `icons/32x32.png`, `icons/128x128.png`, `icons/128x128@2x.png`,
 `icons/icon.icns` and `icons/icon.ico`; the CLI also refreshes the Windows Store logos and the
 Android/iOS sets used by the deferred mobile phase. The CLI rasterizes the single 1024 px master
-for every size, so the 16–24 px `.ico` frames carry the same outline/shadow artwork (slightly
-softer than a dedicated simplified small-size drawing).
+for every size.
 
 ## Troubleshooting
 
@@ -932,7 +1105,7 @@ softer than a dedicated simplified small-size drawing).
   `ws://127.0.0.1:7880`) and that the backend's LiveKit URL/API key/secret match the server.
 - **"Microphone access is blocked."**: the browser/webview denied the microphone. Allow microphone
   access for the app origin (or OS privacy settings) and press **Try again**; the microphone is
-  only requested after **Join voice** / **Switch here** / **Join call** / **Video call** /
+  only requested after **Join {channel}** / **Switch here** / **Join call** / **Video call** /
   **Accept** / **Try again**.
 - **"Camera unavailable — audio only." on a video call**: camera permission was denied or no
   camera is available; the call continues over audio, the Camera toggle is disabled, and the peer

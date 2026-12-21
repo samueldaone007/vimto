@@ -1,5 +1,5 @@
 // Join a community by invite code (F-03 / O1).
-// Code input: mono stamp box (auto-uppercased, whitespace stripped, case
+// Code input: mono field (auto-uppercased, whitespace stripped, case
 // insensitive), helper copy, inline 404 field error, 409 warning that refreshes
 // the list, and a Retry-After aware 429 countdown that disables Join until the
 // window elapses. On success the workspace selects the joined community.
@@ -149,7 +149,6 @@ export function JoinCommunityDialog({
       open={open}
       onClose={onClose}
       title="Join a community"
-      overline="Invitation"
       size="sm"
       busy={submitting}
       initialFocusRef={inputRef}
@@ -171,7 +170,6 @@ export function JoinCommunityDialog({
         <TextField
           label="Invite code"
           name="invite_code"
-          index="01"
           variant="code"
           value={code}
           onChange={handleCodeChange}
