@@ -13,8 +13,9 @@
 > - **Not yet verified / follow-up:** Android build and the Tauri Android WebRTC/permissions spike, macOS client (not part of v1), physical Android touch, live 30 s ring-timeout / 10 s reconnect-timeout UI waits, live 409 busy UI, TURN/TLS on 443, trusted-proxy client-IP handling (per-IP rate-limit buckets are shared behind nginx/Caddy), a 20-virtual-user load test, a backup restore drill, host-nginx deployment files as a repo template, and the clean-VPS Caddy template deploy. No further API/WS contract changes are planned for v1.
 > - **Design system:** the client uses **Vimto — Modern Cordial** (Instrument Sans + JetBrains Mono, **Meet V** mark; single 256 px sidebar + centered stream; auth segmented tabs **Sign In | Create Account** with **Registration code** on Create Account). See [design/BRAND.md](design/BRAND.md), [design/UX_SPEC.md](design/UX_SPEC.md), and [reports/modern-cordial-redesign.md](reports/modern-cordial-redesign.md). The redesign changed UI/copy only — no REST/WS protocol changes.
 > - **PWA (hosted web):** `https://vimto.duckdns.org` is an installable PWA (manifest, app-shell service worker, Meet V icons; shell-only cache — cross-origin API, LiveKit `wss://`, `/v1/*`, `/internal/*`, `/sw.js` and cookies are never intercepted/cached; disabled in Tauri/dev). No API/protocol changes; see [reports/pwa.md](reports/pwa.md).
+> - **Implemented — Web Push call-ring notifications (hosted web/PWA, deployed):** optional `VAPID_*` env triple; `GET /v1/push/config`, `POST`/`DELETE /v1/push/subscriptions`; on `POST /v1/calls` the API sends a `call.ring` Web Push payload to the callee's subscriptions; `sw.js` `push`/`notificationclick` shows a notification only when no app window is visible and opens `/?call=<id>&from=<caller_id>&video=0|1` (client seeds the normal incoming ring overlay). Call-ring only; real-device push delivery is still unverified. See [reports/web-push.md](reports/web-push.md).
 >
-> **Wire types are authoritative in `crates/common`** (`protocol.rs` for WebSocket frames, plus the auth/user/community/message/friends/voice/call DTO modules). The Phase 0–7 contracts below are final, match the implementation, and were verified with fake media in headless browsers plus the owner + friend live test on the hosted deployment (real devices/networks; no separate quality metrics were recorded). Physical Android/Tauri device checks remain pending. Breaking deviations must be reflected by updating this file alongside the code.
+> **Wire types are authoritative in `crates/common`** (`protocol.rs` for WebSocket frames, plus the auth/user/community/message/friends/voice/call DTO modules). The Phase 0–7 contracts below are final, match the implementation, and were verified with fake media in headless browsers plus the owner + friend live test on the hosted deployment (real devices/networks; no separate quality metrics were recorded). Wire DTOs also include Web Push subscription/payload types in `crates/common/src/push.rs`. Physical Android/Tauri device checks and real-device Web Push delivery remain pending. Breaking deviations must be reflected by updating this file alongside the code.
 
 ## 1. Conventions
 
@@ -64,7 +65,7 @@ The error envelope and the codes below are **implemented** (`server/api/src/erro
 | `CONFLICT` | 409 | Implemented (Phases 1–7) | Username already taken ("Username is already taken", case-insensitive); already a member ("Already a member"); duplicate channel name in a community (case-insensitive); editing a tombstoned message ("Message has been deleted"); friendship conflicts ("Friend request already sent", "This user already sent you a friend request", "Already friends", "Friend request is no longer pending"); call conflicts ("You are already in a call", "User is busy", "Call is no longer ringing", "Call has not been accepted"). |
 | `TOO_MANY_REQUESTS` | 429 | Implemented (Phases 1–7) | Rate limit exceeded. Always includes `Retry-After: <seconds>`; see Section 4.6. |
 | `INTERNAL_SERVER_ERROR` | 500 | Implemented (Phase 0) | Unexpected server failure. Details are logged server-side and never returned; the client message is always generic. |
-| `SERVICE_UNAVAILABLE` | 503 | Implemented (`/readyz` only) | Dependency unavailable. `/readyz` uses its own `{ "status", "database" }` body rather than the error envelope, since it is a probe, not an API request. |
+| `SERVICE_UNAVAILABLE` | 503 | Implemented (`/readyz`, Web Push disabled) | Dependency unavailable / Web Push not configured: `POST`/`DELETE /v1/push/subscriptions` return the standard error envelope "Web push is not enabled" when the VAPID triple is unset (`GET /v1/push/config` still returns `200 { enabled: false, public_key: null }`); `/readyz` uses its own `{ "status", "database" }` body rather than the error envelope, since it is a probe, not an API request. |
 
 **Visibility rule (implemented):** non-members on community-, channel-, member-, and message-scoped routes receive `404 NOT_FOUND` (existence is hidden); an authenticated member who lacks the required role receives `403 FORBIDDEN`. A `404` also covers resources that do not exist at all.
 
@@ -218,6 +219,7 @@ In-process sliding-window log limiter behind a `RateLimiter` trait (single-insta
 | `GET /v1/users?query=` | `user_search:user` | User id | 60 | 1 minute | Every request consumes a slot |
 | `POST /v1/channels/{id}/voice/join` | `voice_join:user` | User id | 30 | 5 minutes | Every request consumes a slot |
 | `POST /v1/calls` | `call_create:user` | User id | 30 | 5 minutes | Every request consumes a slot |
+| `POST /v1/push/subscriptions` | `push_subscribe:user` | User id | 20 | 1 hour | Every request consumes a slot |
 
 - **Login counts failures only:** successful logins do not consume a slot, so normal sign-ins never lock a user out. However, once either login bucket is exhausted, further attempts are rejected with `429` even when the credentials are correct, until enough recorded failures age out of the window.
 - `Retry-After` is the whole seconds until the relevant window frees up (for login, until the **oldest recorded failure** leaves the window), minimum 1, exposed via CORS. Every rejected request returns `429 TOO_MANY_REQUESTS`.
@@ -251,6 +253,33 @@ Hosted browser deployments (e.g. `https://vimto.duckdns.org` → `https://api.vi
 **Hosted example:** `VITE_API_URL=https://api.vimto.duckdns.org VITE_WEB_COOKIE_SESSIONS=true pnpm --dir apps/desktop build` with the API running `VIMTO_WEB_SESSION_COOKIES=true` and `https://vimto.duckdns.org` in `VIMTO_CORS_ORIGINS`.
 
 **Verified on the hosted site:** API tests (`web_sessions`, 6 integration tests) + hosted curl-over-HTTPS checks (preflight `Access-Control-Allow-Credentials: true`; login `Set-Cookie` exact attributes; cookie refresh `{}` + `Origin` rotates; missing `Origin` → 401; stale-cookie reuse → 401 + clearing cookie + family revoked; cookie logout 204 + clear; native body-token refresh without `Origin` still 200), plus a **headless-Edge clean-profile reload E2E** against `https://vimto.duckdns.org`: first visit shows a quiet Login; startup `POST /v1/auth/refresh {}` with credentials → 401; register with invite code → auto login setting `vimto_refresh=…; HttpOnly; Secure; SameSite=Lax; Path=/v1/auth; Max-Age=2592000`; **reload stays signed in** (silent 200 refresh, no Login flash); a second tab is signed in; creating a community and sending a message work after reload; a synthetic 401 triggers one cookie refresh and the retry succeeds; logout → 204 + clearing cookie and reload stays signed out; `/v1/auth/ws-ticket` + `wss` connect + `ready` (status Live); `document.cookie` is empty; 0 console errors.
+
+### 4.8 Web Push subscriptions and call-ring payload (implemented)
+
+Optional Web Push is enabled only when all three VAPID env vars are set: `VAPID_PUBLIC_KEY` (base64url 65-byte uncompressed P-256 point, 87 chars, on-curve validated/normalized), `VAPID_PRIVATE_KEY` (base64url raw 32-byte scalar, 43 chars, must match the public key; never commit), and `VAPID_SUBJECT` (`mailto:…` or `https://…`). Blank = unset; partial/invalid = startup config error. All `/v1/push/*` routes require Bearer auth (tokenless → `401 UNAUTHORIZED`) and send `Cache-Control: no-store`.
+
+| Method | Path | Rate limit | Contract |
+| --- | --- | --- | --- |
+| GET | `/v1/push/config` | — | `200 { "enabled": boolean, "public_key": string \| null }` — always `200`; `public_key` is the normalized 87-char key when enabled. |
+| POST | `/v1/push/subscriptions` | `push_subscribe:user` 20/hour/user (`429` + `Retry-After`) | Body `{ "endpoint": "https://…", "keys": { "p256dh": "…", "auth": "…" } }` (standard `PushSubscription.toJSON()`; extra fields ignored). Validation: `https://` URL ≤2048 chars; `p256dh` decodes to 65 bytes starting `0x04`; `auth` decodes to 16 bytes (base64url, lenient padding); invalid → `400 BAD_REQUEST`. Upsert by `endpoint_hash` = SHA-256(endpoint): reassigns the row to the current user on conflict and keeps `id`/`created_at`; trims to **max 10 per user** (oldest `updated_at` evicted in the same transaction). `201 { "subscription": { "id": "<uuid>", "created_at": "<rfc3339>" } }`; disabled → `503 SERVICE_UNAVAILABLE` ("Web push is not enabled"). |
+| DELETE | `/v1/push/subscriptions` | — | Body `{ "endpoint": "https://…" }` → `204` empty body, idempotent, deletes only the caller's row; invalid → `400 BAD_REQUEST`; disabled → `503 SERVICE_UNAVAILABLE`. |
+
+**Call-ring dispatch payload:** on successful `POST /v1/calls`, a background task pushes to all of the callee's stored subscriptions (never the caller's) with TTL 60 / Urgency high, encrypted per RFC 8291 `aes128gcm` and authorized with RFC 8292 VAPID ES256 (`Authorization: vapid t=<jwt>, k=<public_key>`, `aud` endpoint origin, `exp` +12 h, `sub` VAPID_SUBJECT):
+
+```json
+{
+  "type": "call.ring",
+  "call_id": "<call_id>",
+  "caller_id": "<caller_uuid>",
+  "caller_name": "<display name>",
+  "video": false,
+  "url": "/?call=<call_id>&from=<caller_id>&video=0"
+}
+```
+
+`404`/`410` from the push service deletes that subscription row; other failures are logged with ids only and never fail the REST call. Only call-ring pushes exist (no message/friend pushes or notification action buttons yet).
+
+**Service worker & client seed (hosted web/PWA):** `sw.js` `push` shows the OS notification only when no app window is visible (`Incoming voice/video call — tap to answer`, tag `call-<id>`, `requireInteraction`, data URL); `notificationclick` closes the notification and focuses an existing client or opens `url`. After login, the app consumes `/?call=<uuid>&from=<uuid>&video=0|1` once (clears the query with `history.replaceState`), fetches the caller, and seeds the normal incoming ring overlay; Accept/Decline use the existing call endpoints, a duplicate WS `call.ring` for the same id is ignored, 404/409 shows “This call has ended.”, and a seeded-only call falls back to “Missed call.” after ~35 s. No microphone/camera is requested before Accept. Real-device push delivery (iOS 16.4+ installed PWA / Android / desktop Chrome) remains unverified; see [reports/web-push.md](reports/web-push.md).
 
 ## 5. REST endpoint catalogue (Phases 1–7 implemented; Phase 8 is deployment only)
 
