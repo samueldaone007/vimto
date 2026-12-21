@@ -439,6 +439,89 @@ calls. The frontend uses the installed `livekit-client` 2.26.3 APIs; no backend 
   hiding). Integrated active-LiveKit in-call popover rendering and real hardware routing remain
   for a real-device check.
 
+## Sounds — Cordial Tones
+
+In-app sounds are synthesized live with the Web Audio API (**no audio files, no new dependencies,
+no web storage**). The engine lives in `src/lib/sounds.ts`; settings are module-level in memory and
+reset to defaults on every reload. Tauri builds, hosted web, and dev share the same engine.
+
+- **Motif (“Cordial Tones” Option A):** a warm marimba/glass pluck built from layered sine
+  fundamental (0.65) + soft triangle octave (0.12) + quiet sine 4th partial (0.05, faster decay),
+  ~3.3 kHz lowpass (Q 0.4), 8 ms attack → exponential decay (~0.25–0.44 s), subtle alternating
+  ±0.12 stereo pan. Master level is `volume × 0.55` (default volume `0.6` → 0.33), ramped smoothly
+  on volume/enable changes. The signature **Vi-m-to** motif is E5 → G5 → B5.
+- **Events & categories:**
+  - `messages` (default **on**): `message.received` (G5 → C6, 0 / 0.09 s), `message.mention`
+    (E5 → G5 → B5, 0 / 0.08 / 0.16 s, slightly louder), `friend.request` (G5 → B5, 0.11 s gap),
+    `friend.accepted` (E5 → G5 → B5, 0 / 0.13 / 0.26 s). `message.received` and
+    `message.mention` share a 1200 ms coalesce budget; friend events 300 ms.
+  - `calls` (default **on**): `call.connected` (C5 → E5 → G5, 0 / 0.07 / 0.14 s), `call.ended`
+    (B5 → G5, 0 / 0.14 s), `call.missed` (soft low E4 → G4 → E4, 0 / 0.13 / 0.26 s).
+  - `voice` (default **on**): `voice.join` (G5 → B5), `voice.leave` (B5 → G5), participant
+    join/leave (soft single C6 / G5 at 0.4× gain) share an 800 ms coalesce budget.
+  - `ui` (default **off**): `ui.toggle` (very short quiet C6 tick, 40 ms coalesce) for successful
+    mute/deafen/camera toggles. No sound plays on failed toggles.
+- **Looping call tones:** incoming calls loop the E5 → G5 → B5 phrase (0 / 0.14 / 0.28 s) every
+  **2.0 s** at 0.55× loop gain; outgoing calls loop a distinct low E4 → B4 pulse every **2.6 s**
+  with a 1200 Hz lowpass at 0.3× gain. A lookahead scheduler ticks every 250 ms (0.55 s lookahead)
+  using AudioContext time; starting a tone stops any previous tone; stopping clears the interval,
+  ramps the loop bus to 0 over ~70 ms and stops its oscillators. `startCallTone` no-ops while
+  locked or disabled.
+- **Profile → Sounds (`features/shell/SoundSettingsSection.tsx`):** heading + session/OS
+  notification helper copy, native **Sounds** switch (role=switch), **Sound volume** range 0–100%
+  (step 5, live percentage), **Categories** fieldset with labelled native checkboxes
+  (`Messages & friends`, `Calls`, `Voice room`, `Interface clicks` with “Mute, deafen and camera
+  toggles” helper; dependent controls are natively disabled and dimmed while master is off), and
+  **Test sound** (secondary button → `previewSound('message.mention')`; always enabled and bypasses
+  master/category/call suppression, respecting volume). Defaults: sounds on, volume 60%, messages/
+  calls/voice on, interface off.
+- **Unlock / lifecycle:** `installSoundUnlock()` is called once in `Workspace` (authenticated
+  shell) and registers passive `pointerdown`/`keydown`/`touchstart` listeners that lazily create a
+  single `AudioContext` and resume it on the first user gesture (never at module import; listeners
+  remove themselves once unlocked; missing/failing AudioContext stays a silent no-op).
+  Workspace unmount calls `setCallActive(false)` and `stopAllSounds()` (logout/session end).
+- **Suppression rules:** `CallsProvider` drives `setCallActive(true)` for call phases
+  `incoming | outgoing | connecting | active | reconnecting | error`, and `false` on
+  `idle | ended`/unmount. While true, `playSound` suppresses messages/voice/ui categories; calls
+  events and `previewSound` still play; a running call tone keeps ringing. Web Push notifications
+  for a closed app use the OS notification sound, not Cordial Tones.
+- **Trigger wiring:**
+  - **Messages (`Workspace`):** global realtime `message.created` only (never history, `ready`
+    snapshots, REST backfill/reconnect replays, tombstone/delete events or own messages). Content
+    matching `(^|[^a-z0-9_])@<own username>(?![a-z0-9_])` case-insensitively → `message.mention`,
+    otherwise `message.received`.
+  - **Friends (`useFriends`):** recipient-only `friend.request.created` (deduped per request id,
+    5 s) → `friend.request`; `friendship.created` where `requested_by === current user` (another
+    user accepted our outgoing request; deduped per friendship id) → `friend.accepted`; accepting
+    an incoming request yourself does not double-play via WS.
+  - **Calls (`CallsProvider`):** `incoming` starts/stops the incoming ringtone loop; `outgoing`
+    starts/stops the outgoing ringback loop (stops when accepted/cancelled/declined/timeout/ended
+    or unmounted). First transition to `active` per call id plays `call.connected` once (no replay
+    on reconnect/retry). End sounds are guarded once per call id: incoming timeout/cancel and
+    outgoing timeout or seeded 35 s fallback → `call.missed`; local decline/cancel/end, remote
+    declined, normal ended/disconnected/connection-lost → `call.ended`. Closing an ended dialog
+    does not replay a sound. Successful mute/camera toggles play `ui.toggle`.
+  - **Voice (`useVoice`):** successful join to `connected` → `voice.join`; explicit non-silent
+    user Leave from connected/reconnecting → `voice.leave` (silent leaves/forced teardown, errors,
+    unmount/logout and community/channel removal do not play); LiveKit `ParticipantConnected`/
+    `ParticipantDisconnected` for remote participants while connected and still current →
+    `voice.participant.join`/`leave` (never initial resync/stale rooms). Successful voice
+    mute/deafen toggles play `ui.toggle`.
+- **Verification status:** engine unit harness (rolldown bundle + mocked AudioContext/timers):
+  **53/53** (settings clamp/immutability/subscribers, every event pitch/timing/layer/envelope/
+  filter/pan, coalescing budgets, preview and call-active suppression, locked/unsupported no-ops,
+  incoming/outgoing loop scheduling/periods/replacement/ramp/stop/auto-stop/stopAllSounds,
+  malformed inputs). Headless Edge UI + integration harness (mocked API/WebSocket/AudioContext):
+  **28/28** (Profile Sounds defaults/controls/helpers, preview unlock/motif/volume ramp, master
+  off disables/dims deps + preview still works, slider 80% → master ramp 0.44, category toggles,
+  reload reset, first-gesture unlock idempotence, WS message received/mention/own/boundary, friend
+  request/accepted/no double own accept, incoming ring start/repeat/active message suppression/
+  Decline ramp+timer clear/call.ended, incoming timeout → call.missed, outgoing ringback + Cancel
+  → call.ended + outgoing timeout → call.missed, timers cleared). LiveKit/LiveKit-room voice
+  participant and `active` call-connected integration were not exercised headlessly; call.connected
+  mapping and `voice.participant.*` wiring are verified by unit tests/source path only. Audio
+  quality/naturalness needs real speakers/headphones.
+
 ## Communities workspace (Phase 2)
 
 - **API layer (`src/lib/communities-api.ts`):** typed DTOs (`Community`, `Channel`,
@@ -978,6 +1061,7 @@ apps/desktop/
 │  │  ├─ pwa.ts               # production SW registration + install prompt / iOS hint state (in-memory)
 │  │  ├─ push.ts              # Web Push client: config, subscribe/unsubscribe, auto-sync, logout detach, status store
 │  │  ├─ audioDevices.ts      # in-memory mic/speaker prefs, enumeration/devicechange, label permission, Room options + live switch registry
+│  │  ├─ sounds.ts            # Cordial Tones Web Audio engine: settings store, synthesized events, call-tone loops, unlock
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
 │  ├─ components/             # LogoMark, Wordmark, Brand, Icon, Button, IconButton, TextField,
 │  │                          # Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs, Toast, EmptyState,
@@ -998,7 +1082,7 @@ apps/desktop/
 │  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
 │  │                          # connecting, active voice/video, reconnecting, error, ended), CallAudioDevicesControl
 │  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor,
-│  │                          # CallNotificationsRow, AudioDevicesSection, HealthIndicator
+│  │                          # CallNotificationsRow, AudioDevicesSection, SoundSettingsSection, HealthIndicator
 │  ├─ styles/
 │  │  ├─ tokens.css           # Modern Cordial tokens from docs/design/DESIGN_TOKENS.md (Instrument Sans + JetBrains Mono @font-face)
 │  │  ├─ global.css           # reset, type utilities, focus ring, visually-hidden, motion/high-contrast

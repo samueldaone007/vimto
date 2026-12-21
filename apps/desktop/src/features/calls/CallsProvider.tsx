@@ -27,6 +27,7 @@ import {
 } from 'react';
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
+import { playSound, setCallActive, startCallTone } from '../../lib/sounds';
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
 import { ApiError } from '../../lib/api';
@@ -224,6 +225,10 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   /** Call seeded from a push-notification URL (?call=&from=&video=) until it ends. */
   const seededCallIdRef = useRef<string | null>(null);
   const seededTimeoutRef = useRef<number | null>(null);
+  /** Call id that already played call.connected (retries/reconnects do not replay). */
+  const connectedSoundCallRef = useRef<string | null>(null);
+  /** Last call id that played an ended/missed tone (prevents duplicate end sounds). */
+  const endedSoundCallRef = useRef<string | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const invokerFocusRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef(true);
@@ -282,6 +287,19 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     if (set.size > 200) {
       const first = set.values().next().value;
       if (first) set.delete(first);
+    }
+  }, []);
+
+  /** Play one call.ended/missed tone per call id (never double for one transition). */
+  const playCallEndSound = useCallback((kind: 'ended' | 'missed', callId?: string | null): void => {
+    try {
+      if (callId) {
+        if (endedSoundCallRef.current === callId) return;
+        endedSoundCallRef.current = callId;
+      }
+      playSound(kind === 'missed' ? 'call.missed' : 'call.ended');
+    } catch {
+      /* audio is best-effort */
     }
   }, []);
 
@@ -482,13 +500,14 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         const current = callRef.current;
         if (current) {
           rememberClosedCall(current.id);
+          playCallEndSound('ended', current.id);
           void apiEndCall(current.id).catch(() => undefined);
         }
         resetToIdle({ closeCallId: current?.id });
         if (mountedRef.current) pushToastRef.current('info', 'Call ended.');
       }, 0);
     },
-    [rememberClosedCall, resetToIdle],
+    [playCallEndSound, rememberClosedCall, resetToIdle],
   );
 
   const finishConnectionLost = useCallback(
@@ -497,6 +516,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       const current = callRef.current;
       if (current) {
         rememberClosedCall(current.id);
+        playCallEndSound('ended', current.id);
         void apiEndCall(current.id).catch(() => undefined);
       }
       opSeqRef.current += 1;
@@ -525,6 +545,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       commitPhase,
       detachRoomAudioControl,
       disposeRoom,
+      playCallEndSound,
       rememberClosedCall,
     ],
   );
@@ -870,6 +891,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       if (copy.stale) {
         const ended =
           seeded && err instanceof ApiError && (err.status === 404 || err.status === 409);
+        playCallEndSound('ended', current.id);
         resetToIdle({ closeCallId: current.id });
         pushToastRef.current(
           copy.tone === 'warning' ? 'info' : 'error',
@@ -879,7 +901,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         setActionError(copy.message);
       }
     }
-  }, [commitCall, commitError, commitPhase, connectCallMedia, resetToIdle]);
+  }, [commitCall, commitError, commitPhase, connectCallMedia, playCallEndSound, resetToIdle]);
 
   const decline = useCallback(async (): Promise<void> => {
     if (actionPendingRef.current) return;
@@ -887,6 +909,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     if (phaseRef.current !== 'incoming' || !current) return;
     const seeded = seededCallIdRef.current === current.id;
     actionPendingRef.current = true;
+    playCallEndSound('ended', current.id);
     resetToIdle({ closeCallId: current.id });
     try {
       await apiDeclineCall(current.id);
@@ -901,13 +924,14 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         /* best effort: the caller's ring timeout still resolves the call */
       }
     }
-  }, [resetToIdle]);
+  }, [playCallEndSound, resetToIdle]);
 
   const cancel = useCallback(async (): Promise<void> => {
     if (actionPendingRef.current) return;
     const current = callRef.current;
     if (phaseRef.current !== 'outgoing' || !current) return;
     actionPendingRef.current = true;
+    playCallEndSound('ended', current.id);
     resetToIdle({ closeCallId: current.id });
     try {
       await apiCancelCall(current.id);
@@ -916,7 +940,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         /* best effort: server ring timeout still ends the call */
       }
     }
-  }, [resetToIdle]);
+  }, [playCallEndSound, resetToIdle]);
 
   const endCall = useCallback((): void => {
     const currentPhase = phaseRef.current;
@@ -930,11 +954,12 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       return;
     }
     const current = callRef.current;
+    playCallEndSound('ended', current?.id);
     resetToIdle({ closeCallId: current?.id });
     if (current) {
       void apiEndCall(current.id).catch(() => undefined);
     }
-  }, [cancel, decline, resetToIdle]);
+  }, [cancel, decline, playCallEndSound, resetToIdle]);
 
   const dismissError = useCallback((): void => {
     if (phaseRef.current !== 'error') return;
@@ -975,6 +1000,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         await room.localParticipant.setMicrophoneEnabled(!nextMuted);
         if (roomRef.current !== room) return;
         commitMuted(nextMuted);
+        playSound('ui.toggle');
       } catch (err) {
         if (roomRef.current !== room || isSessionExpiredError(err)) return;
         pushToastRef.current('error', "Couldn't change your microphone. Try again.");
@@ -992,6 +1018,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         if (roomRef.current !== room) return;
         commitCameraOn(room.localParticipant.isCameraEnabled);
         refreshMediaState(room);
+        playSound('ui.toggle');
       } catch (err) {
         if (roomRef.current !== room || isSessionExpiredError(err)) return;
         pushToastRef.current(
@@ -1077,6 +1104,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         if (!current || current.id !== event.callId) return;
         if (directionRef.current === 'outgoing' && phaseRef.current === 'outgoing') {
           rememberClosedCall(event.callId);
+          playCallEndSound('ended', event.callId);
           resetToIdle({ closeCallId: event.callId });
           pushToastRef.current('info', 'Call declined.');
         }
@@ -1090,6 +1118,10 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         const peerName = peerRef.current?.displayName;
         rememberClosedCall(event.callId);
         if (currentPhase === 'incoming') {
+          playCallEndSound(
+            event.reason === 'cancelled' || event.reason === 'timeout' ? 'missed' : 'ended',
+            event.callId,
+          );
           resetToIdle({ closeCallId: event.callId });
           if (event.reason === 'cancelled' || event.reason === 'timeout') {
             pushToastRef.current('info', peerName ? `Missed call from ${peerName}.` : 'Missed call.');
@@ -1099,6 +1131,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
           return;
         }
         if (currentPhase === 'outgoing') {
+          playCallEndSound(event.reason === 'timeout' ? 'missed' : 'ended', event.callId);
           resetToIdle({ closeCallId: event.callId });
           if (event.reason === 'timeout') pushToastRef.current('info', 'No answer.');
           else if (event.reason === 'declined') pushToastRef.current('info', 'Call declined.');
@@ -1108,7 +1141,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
         // connecting / active / reconnecting / error / ended — the accepted call ended remotely.
         // A blocked-microphone error keeps its Try again / End call actions visible
         // until the user resolves it, even if the peer already hung up.
-        if (currentPhase === 'error' && errorRef.current?.retryable) return;
+        if (currentPhase === 'error' && errorRef.current?.retryable) {
+          playCallEndSound('ended', event.callId);
+          return;
+        }
+        playCallEndSound('ended', event.callId);
         resetToIdle({ closeCallId: event.callId });
         pushToastRef.current('info', 'Call ended.');
         break;
@@ -1124,6 +1161,55 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   useEffect(() => {
     return subscribe((event) => realtimeHandlerRef.current(event));
   }, [subscribe]);
+
+  // ---- Cordial Tones: call-active gating, ringtone/ringback loops, connected cue ----
+
+  useEffect(() => {
+    const active =
+      phase === 'incoming' ||
+      phase === 'outgoing' ||
+      phase === 'connecting' ||
+      phase === 'active' ||
+      phase === 'reconnecting' ||
+      phase === 'error';
+    setCallActive(active);
+  }, [phase]);
+
+  useEffect(() => {
+    return () => {
+      setCallActive(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    let stopLoop: (() => void) | null = null;
+    try {
+      if (phase === 'incoming') stopLoop = startCallTone('incoming');
+      else if (phase === 'outgoing') stopLoop = startCallTone('outgoing');
+    } catch {
+      stopLoop = null;
+    }
+    return () => {
+      if (!stopLoop) return;
+      try {
+        stopLoop();
+      } catch {
+        /* audio is best-effort */
+      }
+    };
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase === 'idle') {
+      connectedSoundCallRef.current = null;
+      return;
+    }
+    if (phase !== 'active') return;
+    const callId = callRef.current?.id ?? null;
+    if (!callId || connectedSoundCallRef.current === callId) return;
+    connectedSoundCallRef.current = callId;
+    playSound('call.connected');
+  }, [phase]);
 
   // ---- seeded incoming call from a push notification click ----
   // URL: /?call=<uuid>&from=<caller_id>&video=0|1. Runs once the authenticated
@@ -1195,6 +1281,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       seededTimeoutRef.current = null;
       if (callRef.current?.id !== callId || phaseRef.current !== 'incoming') return;
       rememberClosedCall(callId);
+      playCallEndSound('missed', callId);
       resetToIdle({ closeCallId: callId });
       pushToastRef.current('info', 'Missed call.');
     }, 35_000);
@@ -1209,7 +1296,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     }
     // The query is cleared above, so StrictMode's second effect run is a no-op.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user.id]);
+  }, [user.id, playCallEndSound]);
 
   // ---- outgoing ringing copy timer ----
 

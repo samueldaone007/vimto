@@ -29,6 +29,7 @@ import {
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
 import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
+import { playSound } from '../../lib/sounds';
 import { authedRequest } from '../auth/session';
 import {
   joinVoiceChannel,
@@ -341,10 +342,13 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     (options?: { silent?: boolean }): void => {
       const activeTarget = targetRef.current;
       if (statusRef.current === 'idle' && !activeTarget) return;
+      const shouldPlayLeave =
+        !options?.silent && (statusRef.current === 'connected' || statusRef.current === 'reconnecting');
       forceDisconnect({
         toast: activeTarget && statusRef.current !== 'error' ? `Left ${activeTarget.channelName}.` : undefined,
         silent: options?.silent,
       });
+      if (shouldPlayLeave) playSound('voice.leave');
     },
     [forceDisconnect],
   );
@@ -365,12 +369,19 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     (room: Room, seq: number): void => {
       const stillCurrent = (): boolean => roomRef.current === room && opSeqRef.current === seq;
 
-      room.on(RoomEvent.ParticipantConnected, () => {
-        if (stillCurrent()) syncRoomParticipants(room);
+      room.on(RoomEvent.ParticipantConnected, (participant) => {
+        if (!stillCurrent()) return;
+        if (participant.identity !== user.id && statusRef.current === 'connected') {
+          playSound('voice.participant.join');
+        }
+        syncRoomParticipants(room);
       });
       room.on(RoomEvent.ParticipantDisconnected, (participant) => {
         if (!stillCurrent()) return;
         detachAudioForIdentity(participant.identity);
+        if (participant.identity !== user.id && statusRef.current === 'connected') {
+          playSound('voice.participant.leave');
+        }
         syncRoomParticipants(room);
       });
       room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
@@ -451,6 +462,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       disposeRoom,
       resetMediaFlags,
       syncRoomParticipants,
+      user.id,
     ],
   );
 
@@ -608,6 +620,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         commitDeafened(false);
         commitStatus('connected');
         syncRoomParticipants(room);
+        playSound('voice.join');
         if (switching) pushToastRef.current('info', `Switched to ${channel.name}.`);
       } catch (err) {
         if (isStale() || isAbortLike(err)) return;
@@ -670,6 +683,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (roomRef.current !== room) return;
         commitMuted(nextMuted);
         syncRoomParticipants(room);
+        playSound('ui.toggle');
       } catch (err) {
         if (roomRef.current !== room) return;
         if (isSessionExpiredError(err)) return;
@@ -693,6 +707,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
           await room.localParticipant.setMicrophoneEnabled(false);
           if (roomRef.current !== room) return;
           syncRoomParticipants(room);
+          playSound('ui.toggle');
         } catch (err) {
           if (roomRef.current !== room) return;
           if (isSessionExpiredError(err)) return;
@@ -714,6 +729,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       if (!restoreMic) {
         commitMuted(true);
         syncRoomParticipants(room);
+        playSound('ui.toggle');
         return;
       }
       commitMuted(false);
@@ -722,6 +738,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         await room.localParticipant.setMicrophoneEnabled(true);
         if (roomRef.current !== room) return;
         syncRoomParticipants(room);
+        playSound('ui.toggle');
       } catch (err) {
         if (roomRef.current !== room) return;
         if (isSessionExpiredError(err)) return;

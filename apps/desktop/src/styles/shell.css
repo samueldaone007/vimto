@@ -257,3 +257,177 @@
     font-size: 16px;
   }
 }
+
+/* ---------- Sounds — Cordial Tones (Profile dialog) ---------- */
+
+.sound-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-low);
+}
+
+.sound-settings__head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sound-settings__title {
+  margin: 0;
+  font: var(--type-label);
+  color: var(--color-on-surface);
+}
+
+.sound-settings__note {
+  margin: 0;
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.sound-settings__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sound-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--layout-touch-min);
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.sound-toggle__label,
+.sound-settings__label {
+  font: var(--type-label);
+  color: var(--color-on-surface);
+}
+
+.sound-toggle input[type='checkbox'],
+.sound-check input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  flex: none;
+  cursor: pointer;
+}
+
+.sound-toggle input[type='checkbox']:focus-visible,
+.sound-check input[type='checkbox']:focus-visible,
+.sound-settings__range:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.sound-settings__volume {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sound-settings__volume--disabled {
+  opacity: 0.62;
+}
+
+.sound-settings__volume-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.sound-settings__percent {
+  font: var(--type-mono);
+  color: var(--color-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-settings__range {
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.sound-settings__range:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.sound-settings__categories {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sound-settings__categories--disabled {
+  opacity: 0.62;
+}
+
+.sound-settings__legend {
+  padding: 0;
+  margin: 0 0 2px;
+  font: var(--type-label);
+  color: var(--color-on-surface);
+}
+
+.sound-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: var(--layout-touch-min);
+  padding: 6px 2px;
+  cursor: pointer;
+}
+
+.sound-check input[type='checkbox'] {
+  margin-top: 2px;
+}
+
+.sound-check__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sound-check__label {
+  font: var(--type-body);
+  color: var(--color-on-surface);
+}
+
+.sound-check__helper {
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.sound-settings__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sound-settings__test-note {
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+@media (pointer: coarse) {
+  .sound-settings__range {
+    min-height: var(--layout-touch-min);
+  }
+}

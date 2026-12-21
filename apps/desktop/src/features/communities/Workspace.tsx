@@ -14,7 +14,9 @@ import { ErrorState } from '../../components/ErrorState';
 import { ContentSkeleton } from '../../components/Skeleton';
 import { ToastRegion } from '../../components/Toast';
 import { refreshCallPushStatus, syncCallPushSubscription } from '../../lib/push';
+import { installSoundUnlock, playSound, setCallActive, stopAllSounds } from '../../lib/sounds';
 import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useRealtime } from '../realtime/RealtimeProvider';
 import { describeActionError, describeLoadFailure, isSessionExpiredError } from '../auth/error-copy';
 import { ProfileDialog } from '../shell/ProfileDialog';
 import { ChannelContentArea } from './ChannelContent';
@@ -46,6 +48,7 @@ export function CommunitiesWorkspace({
   onUpdateProfile,
 }: CommunitiesWorkspaceProps) {
   const isDesktop = useMediaQuery('(min-width: 1024px)');
+  const { subscribe: subscribeRealtime } = useRealtime();
   const workspace = useWorkspace(user.id, { autoSelectFirstCommunity: isDesktop });
   const friends = useFriends(user.id, workspace.pushToast);
   const [view, setView] = useState<'community' | 'friends'>('community');
@@ -67,6 +70,31 @@ export function CommunitiesWorkspace({
     void syncCallPushSubscription();
     void refreshCallPushStatus();
   }, [user.id]);
+
+  // Cordial Tones: unlock Web Audio on the first user gesture after sign-in and
+  // silence any running one-shots/tones when the workspace unmounts (logout).
+  useEffect(() => {
+    const removeUnlock = installSoundUnlock();
+    return () => {
+      removeUnlock();
+      setCallActive(false);
+      stopAllSounds();
+    };
+  }, []);
+
+  // Incoming chat messages: live WS message.created only (never own messages,
+  // history, ready snapshots or reconnect replays); @username uses mention tone.
+  useEffect(() => {
+    const escapedUsername = user.username.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mentionPattern = new RegExp(`(^|[^a-z0-9_])@${escapedUsername}(?![a-z0-9_])`, 'i');
+    return subscribeRealtime((event) => {
+      if (event.type !== 'message.created') return;
+      const message = event.message;
+      if (!message || message.author_id === user.id) return;
+      if (typeof message.content !== 'string') return;
+      playSound(mentionPattern.test(message.content) ? 'message.mention' : 'message.received');
+    });
+  }, [subscribeRealtime, user.id, user.username]);
 
   // If the community managed by an open settings dialog disappears (deleted or
   // the user was removed elsewhere), close the dialog cleanly.

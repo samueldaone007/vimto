@@ -23,6 +23,7 @@ import {
 } from '../../lib/friends-api';
 import type { ToastTone } from '../../components/Toast';
 import { isAbortError, isSessionExpiredError } from '../auth/error-copy';
+import { playSound } from '../../lib/sounds';
 import { useRealtime } from '../realtime/RealtimeProvider';
 
 export type FriendsTab = 'friends' | 'online' | 'requests' | 'blocked';
@@ -200,10 +201,11 @@ export function useFriends(userId: string, pushToast: (tone: ToastTone, message:
   // Dedupe repeated request events for a few seconds (re-opened declined rows
   // reuse the same request id, so a long-lived id set would hide a later toast).
   const seenRequestEventsRef = useRef<Map<string, number>>(new Map());
+  const seenFriendshipEventsRef = useRef<Map<string, number>>(new Map());
   useEffect(() => {
     return subscribe((event) => {
       if (event.type === 'friend.request.created') {
-        if (event.toUserId !== userId) return;
+        if (event.toUserId !== userId || event.fromUserId === userId) return;
         const now = Date.now();
         const seenAt = seenRequestEventsRef.current.get(event.id);
         if (seenAt !== undefined && now - seenAt < 5000) return;
@@ -213,6 +215,7 @@ export function useFriends(userId: string, pushToast: (tone: ToastTone, message:
             if (now - seenAt > 60_000) seenRequestEventsRef.current.delete(id);
           }
         }
+        playSound('friend.request');
         void (async () => {
           const list = await loadRequestsRef.current(true);
           if (!list) return;
@@ -224,6 +227,25 @@ export function useFriends(userId: string, pushToast: (tone: ToastTone, message:
           }
         })();
       } else if (event.type === 'friendship.created' || event.type === 'friendship.removed') {
+        if (event.type === 'friendship.created') {
+          const friendship = event.friendship;
+          const isOurRequestAccepted =
+            friendship.requested_by === userId &&
+            (friendship.user_a === userId || friendship.user_b === userId);
+          if (isOurRequestAccepted) {
+            const now = Date.now();
+            const seenAt = seenFriendshipEventsRef.current.get(friendship.id);
+            if (seenAt === undefined || now - seenAt >= 5000) {
+              seenFriendshipEventsRef.current.set(friendship.id, now);
+              if (seenFriendshipEventsRef.current.size > 200) {
+                for (const [id, at] of seenFriendshipEventsRef.current) {
+                  if (now - at > 60_000) seenFriendshipEventsRef.current.delete(id);
+                }
+              }
+              playSound('friend.accepted');
+            }
+          }
+        }
         // Local actions already gave feedback; refresh silently so both sides
         // (and multiple connections) reconcile without duplicate toasts.
         void Promise.all([
