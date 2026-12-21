@@ -16,6 +16,8 @@ import { AVATAR_URL_MAX, BIO_MAX, validateAvatarUrl, validateBio, validateDispla
 interface ProfileEditorProps {
   user: PublicUser;
   onSave: (patch: ProfilePatch) => Promise<PublicUser>;
+  /** Renders inside a dialog (no outer leaf styling or duplicate heading). */
+  embedded?: boolean;
 }
 
 interface ProfileErrors {
@@ -24,7 +26,7 @@ interface ProfileErrors {
   avatarUrl?: string | undefined;
 }
 
-export function ProfileEditor({ user, onSave }: ProfileEditorProps) {
+export function ProfileEditor({ user, onSave, embedded = false }: ProfileEditorProps) {
   const [displayName, setDisplayName] = useState(user.display_name);
   const [bio, setBio] = useState(user.bio ?? '');
   const [avatarUrl, setAvatarUrl] = useState(user.avatar_url ?? '');
@@ -140,20 +142,8 @@ export function ProfileEditor({ user, onSave }: ProfileEditorProps) {
     }
   }
 
-  return (
-    <section className="leaf profile-leaf" aria-labelledby="profile-title">
-      <header className="leaf__head">
-        <p className="profile-leaf__overline type-overline">Profile · 01</p>
-        <h2 id="profile-title" className="profile-leaf__title">
-          Profile
-        </h2>
-        <p className="profile-leaf__hint">
-          Signed in as <span className="profile-leaf__handle">@{user.username}</span>. Usernames can’t be changed in
-          this release.
-        </p>
-      </header>
-
-      <form className="form" onSubmit={handleSubmit} noValidate aria-busy={saving || undefined}>
+  const form = (
+    <form className="form" onSubmit={handleSubmit} noValidate aria-busy={saving || undefined}>
         {saved ? (
           <Alert tone="success" icon="check" role="status" className="alert--band">
             <p>Profile updated.</p>
@@ -235,6 +225,33 @@ export function ProfileEditor({ user, onSave }: ProfileEditorProps) {
           </Button>
         </div>
       </form>
+  );
+
+  if (embedded) {
+    return (
+      <div className="profile-editor">
+        <p className="profile-leaf__hint">
+          Signed in as <span className="profile-leaf__handle">@{user.username}</span>. Usernames can’t be changed in
+          this release.
+        </p>
+        {form}
+      </div>
+    );
+  }
+
+  return (
+    <section className="leaf profile-leaf" aria-labelledby="profile-title">
+      <header className="leaf__head">
+        <p className="profile-leaf__overline type-overline">Profile · 01</p>
+        <h2 id="profile-title" className="profile-leaf__title">
+          Profile
+        </h2>
+        <p className="profile-leaf__hint">
+          Signed in as <span className="profile-leaf__handle">@{user.username}</span>. Usernames can’t be changed in
+          this release.
+        </p>
+      </header>
+      {form}
     </section>
   );
 }

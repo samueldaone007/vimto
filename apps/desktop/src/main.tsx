@@ -6,6 +6,7 @@ import './styles/global.css';
 import './styles/components.css';
 import './styles/auth.css';
 import './styles/shell.css';
+import './styles/workspace.css';
 
 // Cordial Press is dark-first (no data-theme attribute). Mirror the OS light
 // preference onto data-theme="light" so the light token layer is reachable.

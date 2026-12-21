@@ -45,7 +45,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function parsePublicUser(value: unknown): PublicUser | null {
+export function parsePublicUser(value: unknown): PublicUser | null {
   if (!isRecord(value)) return null;
   const { id, username, display_name, avatar_url, bio, created_at } = value;
   // IDs are UUID strings per PROTOCOL.md §1; accept a numeric id defensively and coerce to string.

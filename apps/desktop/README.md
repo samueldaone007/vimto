@@ -9,11 +9,14 @@ Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapp
 - The frontend only talks to the backend through HTTP/WS APIs (`VITE_API_URL`); it never depends on
   backend internals.
 
-> **Phase 1 (Auth & users) status:** Login, invite-only Register, session restore, a placeholder
-> authenticated shell, a compact Profile editor, Sign out, and a small secondary backend health
-> line are implemented and restyled to Cordial Press. All Phase 1 behavior, copy and API shapes
-> are unchanged. Real communities, channels, messaging and voice arrive in later phases; the
-> signed-in screen says so honestly and shows no fake data.
+> **Phase 2 (Communities, channels, members & roles) status:** the signed-in home is now the
+> Cordial Press communities workspace — a three-pane desktop shell (numbered community spine,
+> channel index, content) from 1024 px and a single-pane compact stack below that. Owners and
+> admins can create/edit/rotate invites, manage members/roles, transfer ownership, leave, delete
+> communities and manage channels; members get the channel index and honest placeholders. The
+> Phase 1 Profile editor, direct Sign out, browser memory-only note and health colophon are kept.
+> Messaging arrives in Phase 4 and voice channels in Phase 6; no fake messages, composer, or
+> voice controls are shown.
 
 ## Auth flows
 
@@ -116,6 +119,65 @@ raw casts.
 - No `localStorage`, `sessionStorage`, cookies, files or logs contain tokens. Only token hashes
   exist server-side.
 
+## Communities workspace (Phase 2)
+
+- **API layer (`src/lib/communities-api.ts`):** typed DTOs (`Community`, `Channel`,
+  `CommunityMember`, `Role`, `ChannelKind`) with runtime guards for every Phase 2 endpoint
+  (communities CRUD, join by invite code, invite rotation, members/roles, channels CRUD). All
+  requests go through the existing `authedRequest` wrapper (single-flight refresh on 401, one
+  retry, expiry sign-out). Error copy lives in `src/features/auth/error-copy.ts` (invalid invite
+  404, already a member 409, 404/403 load states, role/ownership messages, owner-cannot-leave,
+  and the shared `Retry-After` countdown copy).
+- **State (`src/features/communities/useWorkspace.ts`):** communities list, selected community
+  and channel, and channels of the selected community live in memory only; the last-selected
+  community is remembered per signed-in user in module memory and cleared when the workspace
+  unmounts. Every list/channel fetch uses a generation counter + `AbortController`, so switching
+  communities quickly cannot let a stale response win. A 404 while loading channels drops the
+  stale community and shows a fallback notice; role/channel/community mutations refresh from the
+  server.
+- **Navigation model:** state-based, no router. Desktop (≥1024 px) is the Cordial Press
+  three-pane shell: 72 px spine of numbered community plates (`01`, `02`…) with roving tabindex,
+  a 240 px channel index (community masthead, `Text channels` / `Voice channels` ledger rows
+  `01 # general`, `02 ~ lounge`, Add channel for owner/admin), and a content pane with the channel
+  masthead (`CHANNEL 01 · TEXT`, `# general`, topic). Compact (<1024 px / Android) is a
+  single-pane stack — Communities list → Channel list → Channel content — behind a slim top bar
+  with Back and an account menu; creating/joining a community opens its first text channel.
+- **Flows and permissions:** create/join community dialogs, community settings (General profile
+  PATCH-only-changed with explicit `null` clears, Invites code stamp box with Copy/Rotate, Members
+  search + role actions, Channels create/edit/delete), typed Destructive confirms, and
+  accessible dialogs/sheets/dropdowns (focus trap, Escape, `aria-modal`, focus return, scroll lock,
+  inert background, live-region toasts). Owner/admin-only management entry points are hidden from
+  members; server 403/404/409 messages are surfaced calmly and inline.
+- **Honest placeholders:** text channels print "Messages arrive in Phase 4"; voice channels print
+  "Voice channels arrive in a later phase" with no Join/mic controls. Empty states use the
+  Cordial Seal + Fraunces heading + Create/Join actions; loading uses flat skeletons; offline /
+  server errors offer Retry.
+- **Kept from Phase 1:** the Profile editor (now in a dialog, same PATCH-only-changed and
+  `null`-clear semantics), direct Sign out (no confirmation), the browser memory-only note and
+  the server health colophon (desktop sidebar/empty state, compact footer, profile dialog).
+
+### API contract — Phase 2
+
+| Method | Path | Auth | Body → Response |
+| --- | --- | --- | --- |
+| POST | `/v1/communities` | Bearer | `{ name, description?, icon_url? }` → `201 { community }` (server also creates `general` text + `lounge` voice) |
+| GET | `/v1/communities` | Bearer | → `200 { communities }` (invite code only for owner/admin) |
+| GET | `/v1/communities/{id}` | Bearer | → `200 { community }` / `404` |
+| PATCH | `/v1/communities/{id}` | Bearer (owner/admin) | `{ name?, description?: string\|null, icon_url?: string\|null }` → `200 { community }` |
+| DELETE | `/v1/communities/{id}` | Bearer (owner) | → `204` |
+| POST | `/v1/communities/join` | Bearer | `{ invite_code }` → `200 { community }` (404 invalid, 409 already a member, 429 rate limit 10/5 min/IP) |
+| POST | `/v1/communities/{id}/invite/rotate` | Bearer (owner/admin) | → `200 { community }` |
+| GET | `/v1/communities/{id}/members` | Bearer (member) | → `200 { members }` |
+| PATCH | `/v1/communities/{id}/members/{user_id}` | Bearer (owner/admin) | `{ role }` → `200 { member }` (`owner` assignment = transfer) |
+| DELETE | `/v1/communities/{id}/members/{user_id}` | Bearer | → `204` (self = leave; owner/admin kick per rules) |
+| GET | `/v1/communities/{id}/channels` | Bearer (member) | → `200 { channels }` |
+| POST | `/v1/communities/{id}/channels` | Bearer (owner/admin) | `{ name, kind, topic?, position? }` → `201 { channel }` |
+| PATCH | `/v1/channels/{id}` | Bearer (owner/admin) | `{ name?, topic?: string\|null, position? }` → `200 { channel }` |
+| DELETE | `/v1/channels/{id}` | Bearer (owner/admin) | → `204` |
+
+Limits mirrored client-side: community name 1–64, description ≤512, icon URL ≤512 `http(s)`;
+channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic ≤256, position 0–1000.
+
 ## Prerequisites
 
 | Tool | Notes |
@@ -203,18 +265,26 @@ apps/desktop/
 │  ├─ lib/
 │  │  ├─ api.ts               # apiRequest<T>, ApiError (status/code/retryAfterSecs/kind), getHealth()
 │  │  ├─ auth-api.ts          # typed auth/user endpoints + runtime response guards
+│  │  ├─ communities-api.ts   # typed Phase 2 communities/members/channels endpoints + guards
+│  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
-│  ├─ components/             # CordialMotifs (Drop/Measure/Seal), Wordmark, Brand, Icon, Button (stamp),
-│  │                          # TextField/TextareaField (ruled/boxed/code), Alert, Avatar
+│  ├─ components/             # CordialMotifs, Wordmark, Brand, Icon (+ Lucide-style set), Button, IconButton,
+│  │                          # TextField/TextareaField, Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs,
+│  │                          # Toast, EmptyState, ErrorState, Skeleton, CommunityPlate, ChannelRow,
+│  │                          # CopyField, RoleBadge, MemberRow
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh), LoginForm, RegisterForm,
 │  │                          # AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen, validation, error-copy
-│  ├─ features/shell/         # AuthenticatedShell (masthead + leaves + colophon), ProfileEditor, HealthIndicator
+│  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, CommunityRail, ChannelSidebar,
+│  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
+│  │                          # CommunitySettingsDialog (General/Invites/Members/Channels), validation
+│  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor, HealthIndicator
 │  ├─ styles/
 │  │  ├─ tokens.css           # Cordial Press tokens generated from docs/design/DESIGN_TOKENS.md (both @font-face)
 │  │  ├─ global.css           # reset, type-role utilities, focus ring, visually-hidden, motion/high-contrast
 │  │  ├─ components.css       # motifs, wordmark, stamp buttons, fields, alerts, avatars, stamp badges
 │  │  ├─ auth.css             # poster + invitation slip, splash, restore-failed slip
-│  │  └─ shell.css            # masthead, membership/profile leaves, colophon health line
+│  │  ├─ shell.css            # Phase 1 leaf/masthead/colophon styles kept for shared leaf/profile editor
+│  │  └─ workspace.css        # Phase 2 workspace, compact stack, dialogs/sheets, menus, settings, toasts
 │  └─ assets/fonts/
 │     ├─ fraunces-latin-full-normal.woff2   # Fraunces variable (Latin, 121,016 bytes)
 │     ├─ OFL.txt                            # SIL OFL 1.1 for Fraunces
