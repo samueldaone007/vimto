@@ -27,6 +27,7 @@ import type { FriendsController } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
 import { useVoiceContext } from '../voice/VoiceProvider';
 import { CompactVoiceBar } from '../voice/VoiceBar';
+import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
 
 export interface CompactWorkspaceProps {
   workspace: WorkspaceController;
@@ -177,12 +178,7 @@ export function CompactWorkspace({
         />
       </header>
 
-      {!sessionPersisted ? (
-        <p className="session-note compact-memory">
-          <Icon name="info" size={16} />
-          <span>This session is kept in memory only and ends when you reload the app.</span>
-        </p>
-      ) : null}
+      <SessionPersistenceNote persisted={sessionPersisted} className="compact-memory" />
 
       <main
         id="ws-main"

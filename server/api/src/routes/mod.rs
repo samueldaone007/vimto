@@ -153,6 +153,7 @@ fn build_cors_layer(origins: &[HeaderValue]) -> CorsLayer {
             Method::OPTIONS,
         ])
         .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT])
+        .allow_credentials(true)
         .expose_headers([header::RETRY_AFTER])
 }
 

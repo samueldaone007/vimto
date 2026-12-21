@@ -49,6 +49,9 @@ pub const LIVEKIT_API_SECRET_ENV: &str = "LIVEKIT_API_SECRET";
 pub const VOICE_TOKEN_TTL_SECS_ENV: &str = "VIMTO_VOICE_TOKEN_TTL_SECS";
 /// Environment variable overriding the 1:1 call ring timeout (seconds).
 pub const CALL_RING_TIMEOUT_SECS_ENV: &str = "VIMTO_CALL_RING_TIMEOUT_SECS";
+/// Environment variable enabling HttpOnly web session refresh cookies
+/// (`true`/`1` enabled; `false`/`0`/unset/blank disabled; default disabled).
+pub const WEB_SESSION_COOKIES_ENV: &str = "VIMTO_WEB_SESSION_COOKIES";
 
 /// Default bind address (loopback only).
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -208,6 +211,9 @@ pub enum ConfigError {
         "VIMTO_CALL_RING_TIMEOUT_SECS must be an integer between {MIN_CALL_RING_TIMEOUT_SECS} and {MAX_CALL_RING_TIMEOUT_SECS}, got {0:?}"
     )]
     InvalidCallRingTimeout(String),
+    /// `VIMTO_WEB_SESSION_COOKIES` is not one of true/false/1/0 (or blank).
+    #[error("VIMTO_WEB_SESSION_COOKIES must be one of true, false, 1, or 0, got {0:?}")]
+    InvalidWebSessionCookies(String),
 }
 
 /// Validated server configuration.
@@ -256,6 +262,8 @@ pub struct Config {
     /// 1:1 call ring timeout before unanswered calls end (default 30 s,
     /// test-overridable sub-second).
     pub call_ring_timeout: Duration,
+    /// Whether web sessions use an HttpOnly refresh cookie (default false).
+    pub web_session_cookies: bool,
     /// Rate-limit rules for the auth routes.
     pub rate_limits: RateLimits,
 }
@@ -282,6 +290,7 @@ impl fmt::Debug for Config {
             .field("livekit_api_secret", &"[redacted]")
             .field("voice_token_ttl_secs", &self.voice_token_ttl_secs)
             .field("call_ring_timeout", &self.call_ring_timeout)
+            .field("web_session_cookies", &self.web_session_cookies)
             .field("rate_limits", &self.rate_limits)
             .finish()
     }
@@ -413,6 +422,9 @@ impl Config {
         )
         .map_err(ConfigError::InvalidCallRingTimeout)?;
 
+        let web_session_cookies = parse_bool_flag(lookup(WEB_SESSION_COOKIES_ENV), false)
+            .map_err(ConfigError::InvalidWebSessionCookies)?;
+
         Ok(Self {
             host,
             port,
@@ -433,6 +445,7 @@ impl Config {
             livekit_api_secret,
             voice_token_ttl_secs,
             call_ring_timeout: Duration::from_secs(call_ring_timeout_secs),
+            web_session_cookies,
             rate_limits: RateLimits::default(),
         })
     }
@@ -484,6 +497,24 @@ fn parse_bounded_u64(
     };
     match raw.trim().parse::<u64>() {
         Ok(parsed) if (min..=max).contains(&parsed) => Ok(parsed),
+        _ => Err(raw),
+    }
+}
+
+/// Parse an optional boolean flag: unset/blank/`false`/`0` -> `default`
+/// (disabled), `true`/`1` -> enabled (case-insensitive after trim). Returns
+/// the raw value in the error for anything else.
+fn parse_bool_flag(value: Option<String>, default: bool) -> Result<bool, String> {
+    let Some(raw) = value else {
+        return Ok(default);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(default);
+    }
+    match trimmed.to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
         _ => Err(raw),
     }
 }
@@ -602,6 +633,7 @@ mod tests {
         assert_eq!(config.livekit_api_secret, TEST_LIVEKIT_API_SECRET);
         assert_eq!(config.voice_token_ttl_secs, 600);
         assert_eq!(config.call_ring_timeout, Duration::from_secs(30));
+        assert!(!config.web_session_cookies);
         assert_eq!(config.rate_limits, RateLimits::default());
         assert_eq!(
             config.socket_addr(),
@@ -914,6 +946,64 @@ mod tests {
             assert!(
                 error.to_string().contains("between 5 and 120"),
                 "clear bounds message expected, got {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn web_session_cookies_flag_parses_and_rejects_invalid() {
+        // Unset -> disabled.
+        let unset = Config::from_lookup(lookup_from(&[(
+            "DATABASE_URL",
+            "postgres://localhost/vimto",
+        )]))
+        .expect("default config");
+        assert!(!unset.web_session_cookies);
+
+        for disabled in [None, Some(""), Some("   "), Some("false"), Some("0")] {
+            let config = match disabled {
+                None => Config::from_lookup(lookup_from(&[(
+                    "DATABASE_URL",
+                    "postgres://localhost/vimto",
+                )]))
+                .expect("unset valid"),
+                Some(value) => Config::from_lookup(lookup_from(&[
+                    ("DATABASE_URL", "postgres://localhost/vimto"),
+                    (WEB_SESSION_COOKIES_ENV, value),
+                ]))
+                .unwrap_or_else(|error| panic!("{value:?} should be valid: {error}")),
+            };
+            assert!(
+                !config.web_session_cookies,
+                "{disabled:?} should disable cookies"
+            );
+        }
+        for disabled in ["false", "FALSE", " False ", "0"] {
+            let config = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (WEB_SESSION_COOKIES_ENV, disabled),
+            ]))
+            .expect("valid false flag");
+            assert!(!config.web_session_cookies, "{disabled:?} should disable");
+        }
+        for enabled in ["true", "TRUE", " True ", "1"] {
+            let config = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (WEB_SESSION_COOKIES_ENV, enabled),
+            ]))
+            .expect("valid true flag");
+            assert!(config.web_session_cookies, "{enabled:?} should enable");
+        }
+        for bad in ["yes", "no", "on", "off", "2", "truthy", "falsely"] {
+            let error = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (WEB_SESSION_COOKIES_ENV, bad),
+            ]))
+            .expect_err("invalid web session cookie flag");
+            assert_eq!(error, ConfigError::InvalidWebSessionCookies(bad.to_owned()));
+            assert!(
+                error.to_string().contains("true, false, 1, or 0"),
+                "clear error message expected, got {error}"
             );
         }
     }

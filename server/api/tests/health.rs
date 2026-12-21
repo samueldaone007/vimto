@@ -132,6 +132,12 @@ async fn cors_preflight_allows_default_local_origin() {
         response.headers().get(header::ACCESS_CONTROL_ALLOW_ORIGIN),
         Some(&HeaderValue::from_static(origin))
     );
+    assert_eq!(
+        response
+            .headers()
+            .get(header::ACCESS_CONTROL_ALLOW_CREDENTIALS),
+        Some(&HeaderValue::from_static("true"))
+    );
 }
 
 #[tokio::test]

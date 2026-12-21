@@ -2,17 +2,23 @@
 //
 // Security rules (docs/adr/0004-auth-tokens-and-ws-tickets.md):
 // - The access token exists ONLY in this module's memory and in React state.
-// - The refresh token is mirrored here for the current page session and persisted
-//   only through OS secure storage (lib/secure-store.ts), never web storage.
+// - Refresh token transport is selected by `usesWebCookieSessions()`:
+//   * Tauri + plain-browser dev: the refresh token is mirrored here and
+//     persisted only through OS secure storage (lib/secure-store.ts), never web
+//     storage. Browser dev keeps it in memory only.
+//   * Hosted web cookie mode: NO refresh token is kept in JS; `POST
+//     /v1/auth/refresh` sends `{}` with credentials: 'include' and the server's
+//     HttpOnly cookie performs rotation.
 // - Refresh tokens rotate on every use and reuse revokes the whole family, so
 //   concurrent 401s MUST share one refresh request. `refreshAccessToken()`
 //   coalesces callers onto a single in-flight promise.
-// - Transient failures (offline/timeout/5xx/429) keep the tokens so the user can
-//   retry; only a rejected refresh (400/401/403) clears the session.
+// - Transient failures (offline/timeout/5xx/429) keep the tokens/cookie so the
+//   user can retry; only a rejected refresh (400/401/403) clears the session.
 
 import { ApiError, apiRequest, type ApiRequestOptions } from '../../lib/api';
 import { refresh as requestTokenRefresh, type AuthSession } from '../../lib/auth-api';
 import { clearRefreshToken, isTauriRuntime, storeRefreshToken } from '../../lib/secure-store';
+import { usesWebCookieSessions } from '../../lib/session-mode';
 
 let accessToken: string | null = null;
 let refreshToken: string | null = null;
@@ -30,7 +36,8 @@ export function setSessionExpiredListener(listener: (() => void) | null): void {
 export function applySessionTokens(session: Pick<AuthSession, 'access_token' | 'refresh_token'>): void {
   sessionGeneration += 1;
   accessToken = session.access_token;
-  refreshToken = session.refresh_token;
+  // Hosted web cookie mode never retains the refresh token in JS.
+  refreshToken = usesWebCookieSessions() ? null : session.refresh_token;
 }
 
 /** Clear in-memory tokens (access + refresh). Does not touch secure storage. */
@@ -66,9 +73,11 @@ function isRejectedRefresh(error: ApiError): boolean {
  */
 function expireSession(): never {
   clearSessionTokens();
-  void clearRefreshToken().catch((error: unknown) => {
-    console.warn('[vimto] Could not clear the saved session from secure storage.', error);
-  });
+  if (!usesWebCookieSessions()) {
+    void clearRefreshToken().catch((error: unknown) => {
+      console.warn('[vimto] Could not clear the saved session from secure storage.', error);
+    });
+  }
   sessionExpiredListener?.();
   throw sessionExpiredError();
 }
@@ -79,6 +88,9 @@ function expireSession(): never {
  * Returns whether the token was persisted.
  */
 export async function persistRefreshToken(token: string): Promise<boolean> {
+  // Cookie mode: the server keeps the refresh token in an HttpOnly cookie; no
+  // keyring/secure-store call is made.
+  if (usesWebCookieSessions()) return true;
   try {
     await storeRefreshToken(token);
     // Browser dev keeps the token in memory only, so the session is not persistent there.
@@ -91,6 +103,7 @@ export async function persistRefreshToken(token: string): Promise<boolean> {
 
 /** Best-effort removal of the persisted refresh token. */
 export async function discardPersistedRefreshToken(): Promise<void> {
+  if (usesWebCookieSessions()) return;
   try {
     await clearRefreshToken();
   } catch (error) {
@@ -116,13 +129,16 @@ export function refreshAccessToken(): Promise<string> {
 }
 
 async function runRefresh(): Promise<string> {
+  const cookieMode = usesWebCookieSessions();
   const presented = refreshToken;
-  if (!presented) expireSession();
+  if (!cookieMode && !presented) expireSession();
 
   const startedAt = sessionGeneration;
   let session: AuthSession;
   try {
-    session = await requestTokenRefresh(presented);
+    // Cookie mode: `{}` body + credentials include (HttpOnly cookie); native
+    // mode: the stored refresh token in the JSON body.
+    session = await requestTokenRefresh(cookieMode ? undefined : presented);
   } catch (error) {
     if (sessionGeneration !== startedAt) {
       // The user signed out or switched accounts while the refresh was in flight.
@@ -131,7 +147,7 @@ async function runRefresh(): Promise<string> {
     if (error instanceof ApiError && isRejectedRefresh(error)) {
       expireSession();
     }
-    // Transient failure: keep the refresh token so the user can retry.
+    // Transient failure: keep the refresh token/cookie so the user can retry.
     throw error;
   }
 
@@ -140,8 +156,10 @@ async function runRefresh(): Promise<string> {
   }
 
   applySessionTokens(session);
-  // Rotation: always replace the stored token with the newly issued one.
-  await persistRefreshToken(session.refresh_token);
+  if (!cookieMode && session.refresh_token) {
+    // Rotation: always replace the stored token with the newly issued one.
+    await persistRefreshToken(session.refresh_token);
+  }
   return session.access_token;
 }
 

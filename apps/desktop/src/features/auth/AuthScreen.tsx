@@ -12,6 +12,7 @@ import { CordialDrop } from '../../components/CordialMotifs';
 import { Icon } from '../../components/Icon';
 import { Wordmark } from '../../components/Wordmark';
 import { isTauriRuntime } from '../../lib/secure-store';
+import { usesWebCookieSessions } from '../../lib/session-mode';
 import type { LoginInput, RegisterInput } from '../../lib/auth-api';
 import type { AuthNotice, RegisterResult } from './AuthProvider';
 import { LoginForm } from './LoginForm';
@@ -64,7 +65,9 @@ export function AuthScreen({
 }: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [loginPrefill, setLoginPrefill] = useState(suggestedUsername ?? '');
-  const browserPreview = !isTauriRuntime();
+  // Hosted web cookie builds keep the session across reloads, so the browser
+  // preview note only applies to memory-only browser dev builds.
+  const browserPreview = !isTauriRuntime() && !usesWebCookieSessions();
 
   // A provider-supplied username (e.g. after an account-created fallback) wins.
   useEffect(() => {

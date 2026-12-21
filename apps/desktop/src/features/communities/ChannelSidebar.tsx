@@ -22,6 +22,7 @@ import { CreateChannelDialog } from './ChannelDialogs';
 import type { WorkspaceController } from './useWorkspace';
 import { useVoiceContext } from '../voice/VoiceProvider';
 import { DesktopVoiceBar } from '../voice/VoiceBar';
+import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
 
 export interface ChannelSidebarProps {
   workspace: WorkspaceController;
@@ -247,12 +248,7 @@ export function ChannelSidebar({
         ) : null}
       </nav>
 
-      {!sessionPersisted ? (
-        <p className="session-note ws-sidebar__memory">
-          <Icon name="info" size={16} />
-          <span>This session is kept in memory only and ends when you reload the app.</span>
-        </p>
-      ) : null}
+      <SessionPersistenceNote persisted={sessionPersisted} className="ws-sidebar__memory" />
 
       <DesktopVoiceBar onNavigate={onNavigateToVoice ?? (() => undefined)} />
 

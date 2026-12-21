@@ -51,9 +51,14 @@ impl fmt::Debug for LoginRequest {
 }
 
 /// Request body for `POST /v1/auth/refresh`.
+///
+/// `refresh_token` is optional at the deserialization layer so cookie-based
+/// web sessions can send `{}` and native clients can still provide the token
+/// in the JSON body (body token wins when both are present).
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct RefreshRequest {
-    pub refresh_token: String,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
 }
 
 impl fmt::Debug for RefreshRequest {
@@ -65,9 +70,13 @@ impl fmt::Debug for RefreshRequest {
 }
 
 /// Request body for `POST /v1/auth/logout`.
+///
+/// `refresh_token` is optional at the deserialization layer so cookie-based
+/// web sessions can send `{}`; body tokens still take precedence.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct LogoutRequest {
-    pub refresh_token: String,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
 }
 
 impl fmt::Debug for LogoutRequest {
@@ -174,6 +183,10 @@ mod tests {
             "refresh_token": "secret-refresh-token"
         }))
         .expect("valid");
+        assert_eq!(
+            refresh.refresh_token.as_deref(),
+            Some("secret-refresh-token")
+        );
         let debug = format!("{refresh:?}");
         assert!(!debug.contains("secret-refresh-token"));
         assert!(debug.contains("[redacted]"));
@@ -182,9 +195,23 @@ mod tests {
             "refresh_token": "secret-logout-token"
         }))
         .expect("valid");
+        assert_eq!(logout.refresh_token.as_deref(), Some("secret-logout-token"));
         let debug = format!("{logout:?}");
         assert!(!debug.contains("secret-logout-token"));
         assert!(debug.contains("[redacted]"));
+
+        // `refresh_token` is optional so cookie-only web sessions can send `{}`.
+        let refresh_empty: RefreshRequest =
+            serde_json::from_value(json!({})).expect("missing refresh_token allowed");
+        assert_eq!(refresh_empty.refresh_token, None);
+        let logout_empty: LogoutRequest =
+            serde_json::from_value(json!({})).expect("missing refresh_token allowed");
+        assert_eq!(logout_empty.refresh_token, None);
+        let refresh_null: RefreshRequest = serde_json::from_value(json!({
+            "refresh_token": null
+        }))
+        .expect("null refresh_token allowed");
+        assert_eq!(refresh_null.refresh_token, None);
     }
 
     #[test]

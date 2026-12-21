@@ -33,6 +33,7 @@ import {
   type RegisterInput,
 } from '../../lib/auth-api';
 import { loadRefreshToken } from '../../lib/secure-store';
+import { usesWebCookieSessions } from '../../lib/session-mode';
 import {
   applySessionTokens,
   authedRequest,
@@ -101,6 +102,37 @@ async function revokeServerSession(refreshToken: string, accessToken: string): P
   }
 }
 
+/**
+ * Hosted-web cookie-mode best-effort revoke: `POST /v1/auth/logout` with `{}`
+ * and credentials include (server clears the HttpOnly cookie). If the access
+ * token is missing or expired (401), rotate once through the cookie refresh
+ * endpoint and retry the revoke. Never touches module session state and never
+ * throws; local state is already cleared before this runs.
+ */
+async function revokeCookieServerSession(accessToken: string | null): Promise<void> {
+  let token = accessToken;
+  if (!token) {
+    try {
+      const rotated = await requestRefresh();
+      token = rotated.access_token;
+    } catch {
+      return;
+    }
+  }
+  try {
+    await requestLogout(null, token);
+    return;
+  } catch (error) {
+    if (!(error instanceof ApiError) || error.status !== 401) return;
+  }
+  try {
+    const rotated = await requestRefresh();
+    await requestLogout(null, rotated.access_token);
+  } catch {
+    /* best-effort: the local session is already cleared */
+  }
+}
+
 function isRejectedRefresh(error: unknown): boolean {
   return (
     error instanceof ApiError &&
@@ -111,6 +143,8 @@ function isRejectedRefresh(error: unknown): boolean {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: 'restoring' });
   const restoreInFlight = useRef<Promise<void> | null>(null);
+  /** True once this JS lifetime has held an authenticated session (quiet-start rule). */
+  const hadSessionRef = useRef(false);
 
   // A rejected refresh discovered by authedFetch flips the UI back to Login.
   useEffect(() => {
@@ -122,6 +156,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const runRestore = useCallback(async (): Promise<void> => {
     setState({ status: 'restoring' });
+
+    if (usesWebCookieSessions()) {
+      // Hosted web cookie mode: the HttpOnly cookie is the refresh credential.
+      // Always try `{}` refresh; on first visit a 401 is a quiet logged-out start.
+      try {
+        const session = await requestRefresh();
+        applySessionTokens(session);
+        hadSessionRef.current = true;
+        setState({ status: 'authenticated', user: session.user, sessionPersisted: true });
+      } catch (error) {
+        if (isRejectedRefresh(error)) {
+          clearSessionTokens();
+          const notice = hadSessionRef.current ? SESSION_EXPIRED_NOTICE : null;
+          hadSessionRef.current = false;
+          setState({ status: 'unauthenticated', notice, suggestedUsername: null });
+          return;
+        }
+        // Transient (offline, timeout, 5xx, 429): keep the cookie and offer Retry.
+        const connectivity = !(error instanceof ApiError) || error.isConnectivityError;
+        setState({
+          status: 'restore-failed',
+          kind: connectivity ? 'connectivity' : 'server',
+          detail: error instanceof ApiError ? error.message : 'Unknown error',
+        });
+      }
+      return;
+    }
 
     let stored: string | null;
     try {
@@ -141,7 +202,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const session = await requestRefresh(stored);
       applySessionTokens(session);
-      const persisted = await persistRefreshToken(session.refresh_token);
+      const persisted = session.refresh_token ? await persistRefreshToken(session.refresh_token) : false;
+      hadSessionRef.current = true;
       setState({ status: 'authenticated', user: session.user, sessionPersisted: persisted });
     } catch (error) {
       if (isRejectedRefresh(error)) {
@@ -173,12 +235,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [retryRestore]);
 
   const login = useCallback(async (input: LoginInput): Promise<void> => {
+    const cookieMode = usesWebCookieSessions();
     const session = await requestLogin({
       username: input.username.trim().toLowerCase(),
       password: input.password,
     });
     applySessionTokens(session);
-    const persisted = await persistRefreshToken(session.refresh_token);
+    // Cookie mode: the server set the HttpOnly cookie with this response; never
+    // pass or persist the response's refresh_token in JS (sessionPersisted = true
+    // because the session persists via cookie, not web storage/keyring).
+    const persisted = cookieMode
+      ? true
+      : session.refresh_token
+        ? await persistRefreshToken(session.refresh_token)
+        : false;
+    hadSessionRef.current = true;
     setState({ status: 'authenticated', user: session.user, sessionPersisted: persisted });
   }, []);
 
@@ -215,12 +286,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async (): Promise<void> => {
     const access = getAccessToken();
     const refresh = getRefreshToken();
+    const cookieMode = usesWebCookieSessions();
     clearSessionTokens();
+    hadSessionRef.current = false;
     setState({
       status: 'unauthenticated',
       notice: { tone: 'info', message: 'Signed out.' },
       suggestedUsername: null,
     });
+    if (cookieMode) {
+      // Server clears the HttpOnly cookie; local state is already gone so a
+      // network failure can never leave the user signed in locally.
+      void revokeCookieServerSession(access);
+      return;
+    }
     // Clear local secure storage first; the server revoke is best-effort and must
     // never block signing out (e.g. offline).
     await discardPersistedRefreshToken();
@@ -239,7 +318,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const useDifferentAccount = useCallback(async (): Promise<void> => {
     // Deliberate escape hatch from the restore-failed screen: drop the saved
     // session on this device without touching any other session.
+    const access = getAccessToken();
+    const cookieMode = usesWebCookieSessions();
     clearSessionTokens();
+    hadSessionRef.current = false;
+    if (cookieMode) {
+      // Best-effort cookie logout; local state is cleared even if offline.
+      void revokeCookieServerSession(access);
+      setState({ status: 'unauthenticated', notice: null, suggestedUsername: null });
+      return;
+    }
     await discardPersistedRefreshToken();
     setState({ status: 'unauthenticated', notice: null, suggestedUsername: null });
   }, []);

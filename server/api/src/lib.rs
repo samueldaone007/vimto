@@ -6,6 +6,7 @@
 //! never need to bind a port.
 
 pub mod config;
+pub mod cookies;
 pub mod error;
 pub mod extract;
 pub mod rate_limit;
@@ -93,6 +94,10 @@ pub struct AppState {
     pub calls: Arc<CallRegistry>,
     /// Ring timeout applied to newly created calls.
     pub call_ring_timeout: Duration,
+    /// Whether web sessions use HttpOnly refresh cookies.
+    pub web_session_cookies: bool,
+    /// Refresh-token lifetime in seconds (cookie `Max-Age`).
+    pub refresh_token_ttl_secs: u64,
 }
 
 impl std::fmt::Debug for AppState {
@@ -111,6 +116,8 @@ impl std::fmt::Debug for AppState {
             .field("media_admin", &self.media_admin)
             .field("calls", &self.calls)
             .field("call_ring_timeout", &self.call_ring_timeout)
+            .field("web_session_cookies", &self.web_session_cookies)
+            .field("refresh_token_ttl_secs", &self.refresh_token_ttl_secs)
             .finish_non_exhaustive()
     }
 }
@@ -190,6 +197,8 @@ impl AppState {
             media_admin,
             calls,
             call_ring_timeout: config.call_ring_timeout,
+            web_session_cookies: config.web_session_cookies,
+            refresh_token_ttl_secs: config.refresh_token_ttl_days.saturating_mul(86_400),
         }
     }
 }

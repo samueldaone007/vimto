@@ -3,9 +3,9 @@
 
 import type { ProfilePatch, PublicUser } from '../../lib/auth-api';
 import { Dialog } from '../../components/Dialog';
-import { Icon } from '../../components/Icon';
 import { HealthIndicator } from './HealthIndicator';
 import { ProfileEditor } from './ProfileEditor';
+import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
 
 export interface ProfileDialogProps {
   open: boolean;
@@ -21,12 +21,7 @@ export function ProfileDialog({ open, user, sessionPersisted, onClose, onSave }:
       <div className="profile-dialog">
         <ProfileEditor embedded user={user} onSave={onSave} />
         <div className="profile-dialog__meta">
-          {!sessionPersisted ? (
-            <p className="session-note profile-dialog__memory">
-              <Icon name="info" size={16} />
-              <span>This session is kept in memory only and ends when you reload the app.</span>
-            </p>
-          ) : null}
+          <SessionPersistenceNote persisted={sessionPersisted} className="profile-dialog__memory" />
           <div className="profile-dialog__colophon">
             <HealthIndicator />
             <span className="profile-dialog__folio type-overline" aria-hidden="true">

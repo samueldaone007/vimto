@@ -8,6 +8,9 @@ Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapp
   targets `es2021` so it stays WebView-friendly.
 - The frontend only talks to the backend through HTTP/WS APIs (`VITE_API_URL`); it never depends on
   backend internals.
+- **Hosted web mode:** build with `VITE_WEB_COOKIE_SESSIONS=true` to keep browser sessions in the
+  server's HttpOnly refresh cookie across reloads (see **Hosted web mode** below). Tauri ignores
+  the flag and keeps the OS keyring + body-token flow.
 
 > **Phase 5 (Friends, requests, blocks & search) status:** the shell now includes a Friends
 > destination (utility plate on the desktop spine + top entry on the compact Communities root)
@@ -76,7 +79,8 @@ restoring ──(no stored token / rejected token / signed out)──▶ unauthe
   calls a **single-flight** refresh (`refreshAccessToken()`) shared by all concurrent callers and
   retries once. If the refresh is rejected, memory + secure storage are cleared and the app returns
   to Login with the expiry notice; transient refresh failures keep the session and surface the
-  transport error.
+  transport error. Hosted web cookie mode swaps the refresh transport (`{}` + HttpOnly cookie)
+  without changing these single-flight/expiry rules; see **Hosted web mode**.
 - **Logout:** clears memory and secure storage immediately, returns to Login with the notice
   "Signed out.", then revokes the server session in the background (`POST /v1/auth/logout` with
   bearer access token and refresh token, best-effort). If the short-lived access token has already
@@ -133,14 +137,88 @@ raw casts.
   promise queue so a rotated write can never land after a logout clear and concurrent keyring
   access is avoided. App-defined commands need no extra capability entry;
   `capabilities/default.json` keeps `core:default`.
-- **Refresh token (plain-browser dev, no Tauri):** there is no OS keychain in a browser tab, so
-  `src/lib/secure-store.ts` keeps the token in a module-level variable only. It is lost on reload
-  (dev-only fallback; browser web storage is never used for tokens). The UI states this honestly:
-  the auth screen shows a small margin note below the paste-up, and the signed-in shell shows the
-  quiet notice band "This session is kept in memory only and ends when you reload the app."
-  whenever the session is not persisted.
-- No `localStorage`, `sessionStorage`, cookies, files or logs contain tokens. Only token hashes
-  exist server-side.
+- **Refresh token (plain-browser dev, no Tauri, flag off):** there is no OS keychain in a browser
+  tab, so `src/lib/secure-store.ts` keeps the token in a module-level variable only. It is lost on
+  reload (dev-only fallback; browser web storage is never used for tokens). The UI states this
+  honestly: the auth screen shows a small margin note below the paste-up, and the signed-in shell
+  shows the quiet notice band "This session is kept in memory only and ends when you reload the
+  app." whenever the session is not persisted.
+- **Refresh token (hosted web cookie mode):** with `VITE_WEB_COOKIE_SESSIONS=true` outside Tauri,
+  no refresh token is kept in JS at all — the server sets an HttpOnly `vimto_refresh` cookie and
+  every API fetch sends `credentials: 'include'`. See **Hosted web mode** below.
+- No `localStorage`, `sessionStorage`, JS-readable cookies, files or logs contain tokens. Only
+  token hashes exist server-side; in hosted web cookie mode the refresh token lives only in the
+  server-set HttpOnly cookie.
+
+## Hosted web mode
+
+For the hosted HTTPS web app (`https://vimto.duckdns.org`), sessions survive reloads without any
+JavaScript-accessible refresh token. Mode selection is centralized in `src/lib/session-mode.ts`
+(`usesWebCookieSessions()` = build flag `'true'` **and** not Tauri). The flag is read at build time
+by Vite (`VITE_WEB_COOKIE_SESSIONS`), and Tauri runtime state overrides it at runtime.
+
+**Build the hosted web bundle** (from the repo root, or run the equivalent in `apps/desktop/`):
+
+```powershell
+$env:VITE_API_URL='https://api.vimto.duckdns.org'
+$env:VITE_WEB_COOKIE_SESSIONS='true'
+pnpm --dir apps/desktop build
+```
+
+```bash
+VITE_API_URL=https://api.vimto.duckdns.org VITE_WEB_COOKIE_SESSIONS=true pnpm --dir apps/desktop build
+```
+
+Serve the resulting `apps/desktop/dist/` behind the web origin. The backend must be started with
+`VIMTO_WEB_SESSION_COOKIES=true` (production) and its CORS allowlist must include the web origin
+with `Access-Control-Allow-Credentials: true`. The backend then:
+
+- `POST /v1/auth/login` returns the normal JSON bundle **and** sets
+  `Set-Cookie: vimto_refresh=…; HttpOnly; Secure; SameSite=Lax; Path=/v1/auth; Max-Age=<refresh TTL>`.
+- `POST /v1/auth/refresh` accepts `{}` (no `refresh_token` field) with the cookie + `Origin`, returns
+  the normal rotated bundle and a rotated `Set-Cookie`; a bad/reused cookie gets `401` plus a
+  clearing cookie.
+- `POST /v1/auth/logout` accepts `{}` with the cookie + `Origin`, returns `204` and clears the cookie.
+
+**What the hosted web client does in cookie mode:**
+
+- Every API fetch sends `credentials: 'include'` (`src/lib/api.ts`), including login, refresh,
+  logout, ws-ticket and authed API calls.
+- It ignores `refresh_token` in login/refresh JSON responses (`parseAuthSession` returns `null`)
+  and never stores it in a JS variable, web storage or OS storage; no keyring/secure-store call is
+  made. Only the short-lived access token stays in memory.
+- Startup restore calls `POST /v1/auth/refresh` with `{}` and credentials include. `200` →
+  authenticated; `401` on a first visit is a quiet unauthenticated start (no "expired" notice).
+  Transient network/5xx/429 failures show the existing Retry screen (`Restore failed`) without
+  clearing the cookie; **Sign in with another account** clears local state and best-effort logs out
+  with the cookie (`{}` refresh/logout).
+- Any authed `401` triggers one single-flight cookie refresh (`{}` + credentials include) shared by
+  concurrent callers, then retries once with the new Bearer access token; a rejected refresh clears
+  local state and returns to Login with the expiry notice (no loop).
+- Logout clears local state immediately, then best-effort `POST /v1/auth/logout` with `{}` and
+  credentials include (server clears the cookie). If the access token is expired during revoke, it
+  refreshes once through the cookie and retries the logout; a network failure never leaves the UI
+  signed in.
+- Register keeps its auto-login flow; the login call sets the cookie and the response token is
+  ignored as above.
+- UI copy: the AuthScreen browser-preview note is absent in cookie mode, and the shell/profile
+  notice reads "This session is kept by a secure HttpOnly cookie in this browser." (never
+  "memory only"). The Restore-failed copy says the saved session is still "in this browser".
+
+**Tauri is unaffected:** `isTauriRuntime()` always disables cookie mode even when the flag was baked
+into the bundle. Windows Credential Manager (`store/load/clear_refresh_token`), body-token
+refresh/logout and the memory-only dev fallback behave exactly as before. With the flag unset/false,
+plain browser dev also keeps the existing memory-only preview behavior and browser-preview note.
+
+**Verification status:** both `pnpm build` variants pass (flag off and flag on with the hosted API
+URL). A mocked-backend CDP run against the flag-on build verified startup `{}` restore (quiet 401),
+login `credentials: 'include'` with no JS refresh token, reload restore, three concurrent 401s
+sharing one cookie refresh + retries, expired-access logout → refresh → retry `{}` logout, transient
+restore Retry keeping the cookie, another-account best-effort cookie logout, the HttpOnly note, and
+Tauri-mode regression (keyring invokes + body-token refresh/logout) inside the same flag-on bundle
+(22/22). The flag-off build was verified separately for legacy memory-only behavior (4/4). **Live
+end-to-end cookie verification against a rebuilt cookie-enabled API is pending** until the backend
+cookie changes are deployed/running; the local `:8080` dev binary does not yet carry them.
 
 ## Communities workspace (Phase 2)
 
@@ -176,8 +254,9 @@ raw casts.
   Empty states use the Cordial Seal + Fraunces heading + Create/Join actions; loading uses flat
   skeletons; offline / server errors offer Retry.
 - **Kept from Phase 1:** the Profile editor (now in a dialog, same PATCH-only-changed and
-  `null`-clear semantics), direct Sign out (no confirmation), the browser memory-only note and
-  the server health colophon (desktop sidebar/empty state, compact footer, profile dialog).
+  `null`-clear semantics), direct Sign out (no confirmation), the session persistence note
+  (memory-only band in dev, or the HttpOnly-cookie note in hosted web mode) and the server health
+  colophon (desktop sidebar/empty state, compact footer, profile dialog).
 
 ### API contract — Phase 2
 
@@ -629,6 +708,7 @@ Copy `.env.example` to `.env` (gitignored) and adjust as needed:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `VITE_API_URL` | `http://127.0.0.1:8080` | Base URL of the Vimto backend HTTP API. Trailing slashes are stripped; read at build/dev-server start (Vite `import.meta.env`, `envPrefix: ['VITE_', 'TAURI_ENV_*']`). |
+| `VITE_WEB_COOKIE_SESSIONS` | unset (off) | Hosted web builds only: string `true` enables HttpOnly cookie sessions (`credentials: 'include'`, `{}` refresh/logout, no JS refresh token). Ignored inside Tauri. Read at build/dev-server start. |
 
 The colophon health line calls `GET {VITE_API_URL}/healthz` with a 5 s timeout; auth requests
 default to a 15 s timeout (logout uses 4 s). Changing `.env` requires restarting `pnpm dev` /
@@ -660,14 +740,15 @@ apps/desktop/
 ├─ pnpm-lock.yaml             # committed lockfile
 ├─ vite.config.ts             # React plugin, port 1420, envPrefix VITE_/TAURI_ENV_*, target es2021
 ├─ tsconfig.json              # strict + noUncheckedIndexedAccess, verbatimModuleSyntax, bundler resolution
-├─ .env.example               # VITE_API_URL=http://127.0.0.1:8080
+├─ .env.example               # VITE_API_URL=http://127.0.0.1:8080 (+ commented VITE_WEB_COOKIE_SESSIONS=true)
 ├─ src/
 │  ├─ main.tsx                # createRoot + StrictMode, theme hook, CSS imports
 │  ├─ App.tsx                 # AuthProvider + state-based AuthGate (restoring/restore-failed/auth/shell)
-│  ├─ vite-env.d.ts           # typed ImportMetaEnv (VITE_API_URL?)
+│  ├─ vite-env.d.ts           # typed ImportMetaEnv (VITE_API_URL?, VITE_WEB_COOKIE_SESSIONS?)
 │  ├─ lib/
 │  │  ├─ api.ts               # apiRequest<T>, ApiError (status/code/retryAfterSecs/kind), getHealth()
-│  │  ├─ auth-api.ts          # typed auth/user endpoints + runtime response guards
+│  │  ├─ auth-api.ts          # typed auth/user endpoints + runtime response guards (cookie-aware refresh/logout)
+│  │  ├─ session-mode.ts      # usesWebCookieSessions(): flag true && not Tauri runtime
 │  │  ├─ communities-api.ts   # typed Phase 2 communities/members/channels endpoints + guards
 │  │  ├─ messages-api.ts      # typed Phase 4 messages/read-state endpoints + guards
 │  │  ├─ friends-api.ts       # typed Phase 5 friends/requests/blocks/search endpoints + guards
@@ -681,8 +762,9 @@ apps/desktop/
 │  │                          # ErrorState, Skeleton, CommunityPlate, ChannelRow, CopyField, RoleBadge,
 │  │                          # MemberRow, MessageRow, ConnectionStatus, ConnectionBanner, UnreadDropMarker,
 │  │                          # PresenceIndicator
-│  ├─ features/auth/          # AuthProvider, session (single-flight refresh), LoginForm, RegisterForm,
-│  │                          # AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen, validation, error-copy
+│  ├─ features/auth/          # AuthProvider, session (single-flight refresh; cookie/native modes), LoginForm,
+│  │                          # RegisterForm, AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen,
+│  │                          # SessionPersistenceNote, validation, error-copy
 │  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, voiceStates)
 │  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, CommunityRail, ChannelSidebar,
 │  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
@@ -826,10 +908,19 @@ softer than a dedicated simplified small-size drawing).
   `.env`). The server must allow the webview/dev origin in `VIMTO_CORS_ORIGINS`.
 - **429 never shows a countdown**: the `Retry-After` header is not readable cross-origin; add
   `Retry-After` to the backend's `Access-Control-Expose-Headers`.
-- **Session does not survive a reload in `pnpm dev`**: expected — a plain browser tab has no OS
-  keychain, so the refresh token is memory-only (the auth screen shows the browser-preview note
-  and the shell shows the memory-only band). Use `pnpm tauri dev` (Windows Credential Manager) to
-  exercise persistence.
+- **Session does not survive a reload in `pnpm dev`**: expected for memory-only browser dev — a
+  plain browser tab has no OS keychain, so the refresh token is memory-only (the auth screen shows
+  the browser-preview note and the shell shows the memory-only band). Use `pnpm tauri dev` (Windows
+  Credential Manager) to exercise native persistence, or build with `VITE_WEB_COOKIE_SESSIONS=true`
+  and a cookie-enabled backend for the hosted web cookie mode (see **Hosted web mode**).
+- **Hosted cookie mode still logs out on reload**: confirm the build had
+  `VITE_WEB_COOKIE_SESSIONS=true` at build time, the page and API are same-site/HTTPS so the
+  `Secure; SameSite=Lax` `vimto_refresh` cookie is stored for `Path=/v1/auth`, the API returns
+  `Access-Control-Allow-Credentials: true` with the exact web origin, and `VIMTO_WEB_SESSION_COOKIES=true`
+  is set on the server. A 401 startup refresh is intentionally silent on first visit.
+- **Sign out works but cookie remains on a network failure**: expected best-effort revoke — local
+  state is cleared immediately; the HttpOnly cookie is cleared by the server on the next successful
+  logout/refresh rejection (or when you press Sign in with another account while online).
 - **"This session is kept in memory only" appears in Tauri**: the keyring write failed (check
   Windows Credential Manager access); the user stays signed in for the current run.
 - **Colophon says "Server: unreachable"**: the auth screens still work; sign-in reports the

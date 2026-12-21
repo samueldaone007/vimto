@@ -8,6 +8,8 @@
 // kind 'network' | 'timeout' so callers can tell them apart from HTTP errors.
 // Caller-initiated aborts (AbortSignal) are re-thrown untouched.
 
+import { usesWebCookieSessions } from './session-mode';
+
 export const API_BASE_URL = (import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8080').replace(/\/+$/, '');
 
 export interface HealthResponse {
@@ -179,6 +181,10 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
+        // Hosted web cookie mode sends the HttpOnly refresh cookie on every API
+        // call (login/refresh/logout + authed routes). Other modes keep the fetch
+        // default (same-origin) and use the body/Authorization token flow.
+        credentials: usesWebCookieSessions() ? 'include' : 'same-origin',
       });
     } catch (error) {
       if (signal?.aborted) {

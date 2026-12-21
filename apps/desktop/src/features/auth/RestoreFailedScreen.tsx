@@ -10,6 +10,7 @@ import { Brand } from '../../components/Brand';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { isOffline } from './error-copy';
+import { usesWebCookieSessions } from '../../lib/session-mode';
 
 interface RestoreFailedScreenProps {
   kind: 'connectivity' | 'server';
@@ -37,9 +38,10 @@ export function RestoreFailedScreen({ kind, onRetry, onUseDifferentAccount }: Re
     : connectivity
       ? "Can't reach Vimto right now"
       : 'Vimto is having trouble right now';
+  const savedLocation = usesWebCookieSessions() ? 'in this browser' : 'on this device';
   const body = connectivity
-    ? 'Your saved session is still on this device. Reconnect and try again.'
-    : 'Your saved session is still on this device. Try again in a moment.';
+    ? `Your saved session is still ${savedLocation}. Reconnect and try again.`
+    : `Your saved session is still ${savedLocation}. Try again in a moment.`;
   const icon = offline || connectivity ? 'wifi-off' : 'triangle-alert';
 
   async function handleDifferentAccount(): Promise<void> {

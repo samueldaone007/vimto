@@ -10,7 +10,6 @@ import type { Community } from '../../lib/communities-api';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
-import { Icon } from '../../components/Icon';
 import { ContentSkeleton, ChannelListSkeleton, SkeletonLine } from '../../components/Skeleton';
 import { ToastRegion } from '../../components/Toast';
 import { useMediaQuery } from '../../lib/useMediaQuery';
@@ -30,6 +29,7 @@ import { useFriends } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
 import { VoiceProvider } from '../voice/VoiceProvider';
 import { CallsProvider } from '../calls/CallsProvider';
+import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
 
 export interface CommunitiesWorkspaceProps {
   user: PublicUser;
@@ -276,12 +276,7 @@ export function CommunitiesWorkspace({
         </>
       ) : (
         <main id="ws-main" className="ws-main-wide" tabIndex={-1} data-dialog-fallback>
-          {!sessionPersisted ? (
-            <p className="session-note ws-wide-memory">
-              <Icon name="info" size={16} />
-              <span>This session is kept in memory only and ends when you reload the app.</span>
-            </p>
-          ) : null}
+          <SessionPersistenceNote persisted={sessionPersisted} className="ws-wide-memory" />
           <div className="ws-wide-body">
             {workspace.notice ? <NoticeBand notice={workspace.notice} onDismiss={workspace.dismissNotice} /> : null}
             {workspace.communitiesStatus === 'error' ? (
