@@ -23,7 +23,7 @@ use crate::routes::auth::consume_rate_limit;
 use crate::routes::users::to_public_user;
 
 /// Map domain social errors onto HTTP application errors.
-fn map_error(error: SocialError) -> AppError {
+pub(crate) fn map_error(error: SocialError) -> AppError {
     match error {
         SocialError::InvalidInput(message) => AppError::BadRequest(message),
         SocialError::Forbidden(message) => AppError::Forbidden(message),

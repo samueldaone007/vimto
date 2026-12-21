@@ -20,6 +20,7 @@ import {
   type RealtimeClientEvent,
   type RealtimeStatus,
 } from '../../lib/realtime';
+import type { VoiceParticipant } from '../../lib/voice';
 
 export interface RealtimeContextValue {
   status: RealtimeStatus;
@@ -30,6 +31,11 @@ export interface RealtimeContextValue {
   onlineUserIds: ReadonlySet<string>;
   /** Incremented on every `ready` snapshot (initial connect and reconnects). */
   readyGeneration: number;
+  /**
+   * Voice channel roster from server state (`ready.voice_states` +
+   * `voice.state.updated`), keyed by channel id. Empty channels are omitted.
+   */
+  voiceStates: Readonly<Record<string, VoiceParticipant[]>>;
   subscribe: (listener: (event: RealtimeClientEvent) => void) => () => void;
   sendTyping: (channelId: string) => void;
   reconnectNow: () => void;
@@ -48,6 +54,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   );
   const [onlineUserIds, setOnlineUserIds] = useState<ReadonlySet<string>>(() => new Set<string>());
   const [readyGeneration, setReadyGeneration] = useState(0);
+  const [voiceStates, setVoiceStates] = useState<Readonly<Record<string, VoiceParticipant[]>>>({});
 
   const clientRef = useRef<RealtimeClient | null>(null);
   const listenersRef = useRef(new Set<(event: RealtimeClientEvent) => void>());
@@ -84,12 +91,37 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       setAttempt(0);
       setOnlineUserIds(new Set<string>());
       setReadyGeneration(0);
+      setVoiceStates({});
       return;
     }
     setStatus('connecting');
     setAttempt(0);
     setOnlineUserIds(new Set<string>());
     setReadyGeneration(0);
+    setVoiceStates({});
+
+    const channelCommunity = new Map<string, string>();
+    const pruneCommunity = (communityId: string): void => {
+      const removedChannels = new Set<string>();
+      for (const [channelId, owner] of channelCommunity) {
+        if (owner === communityId) {
+          channelCommunity.delete(channelId);
+          removedChannels.add(channelId);
+        }
+      }
+      if (removedChannels.size === 0) return;
+      setVoiceStates((previous) => {
+        let changed = false;
+        const next = { ...previous };
+        for (const channelId of removedChannels) {
+          if (channelId in next) {
+            delete next[channelId];
+            changed = true;
+          }
+        }
+        return changed ? next : previous;
+      });
+    };
 
     const client = new RealtimeClient({
       onState: (nextStatus, nextAttempt) => {
@@ -99,6 +131,15 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       onEvent: (event) => {
         if (event.type === 'ready') {
           setOnlineUserIds(new Set(event.snapshot.onlineUserIds));
+          channelCommunity.clear();
+          const map: Record<string, VoiceParticipant[]> = {};
+          for (const entry of event.snapshot.voiceStates) {
+            if (entry.participants.length > 0) map[entry.channel_id] = entry.participants;
+          }
+          for (const entry of event.snapshot.communities) {
+            for (const channel of entry.channels) channelCommunity.set(channel.id, entry.community.id);
+          }
+          setVoiceStates(map);
           setReadyGeneration((generation) => generation + 1);
         } else if (event.type === 'presence.updated') {
           setOnlineUserIds((previous) => {
@@ -107,6 +148,27 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             else next.delete(event.userId);
             return next;
           });
+        } else if (event.type === 'voice.state.updated') {
+          setVoiceStates((previous) => {
+            const next = { ...previous };
+            if (event.participants.length === 0) delete next[event.channelId];
+            else next[event.channelId] = event.participants;
+            return next;
+          });
+        } else if (event.type === 'channel.created' || event.type === 'channel.updated') {
+          channelCommunity.set(event.channel.id, event.channel.community_id);
+        } else if (event.type === 'channel.deleted') {
+          channelCommunity.delete(event.id);
+          setVoiceStates((previous) => {
+            if (!(event.id in previous)) return previous;
+            const next = { ...previous };
+            delete next[event.id];
+            return next;
+          });
+        } else if (event.type === 'community.deleted') {
+          pruneCommunity(event.communityId);
+        } else if (event.type === 'community.member.removed' && event.userId === userId) {
+          pruneCommunity(event.communityId);
         }
         for (const listener of Array.from(listenersRef.current)) {
           try {
@@ -154,11 +216,12 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       browserOnline,
       onlineUserIds,
       readyGeneration,
+      voiceStates,
       subscribe,
       sendTyping,
       reconnectNow,
     }),
-    [status, attempt, browserOnline, onlineUserIds, readyGeneration, subscribe, sendTyping, reconnectNow],
+    [status, attempt, browserOnline, onlineUserIds, readyGeneration, voiceStates, subscribe, sendTyping, reconnectNow],
   );
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;

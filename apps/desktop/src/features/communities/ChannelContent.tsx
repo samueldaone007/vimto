@@ -1,6 +1,6 @@
-// Channel content pane — honest Phase 2 placeholders.
-// Text channels print "Messages arrive in Phase 4"; voice channels print
-// "Voice channels arrive in a later phase" with no fake join/mic controls.
+// Channel content pane — header + text channel view (message ledger) or voice
+// channel pane (ON AIR strip, explicit Join voice / Switch here, connected
+// Mute/Deafen/Leave controls).
 // Owner/admin see a Channel options menu (Edit channel / Delete channel) that
 // reuses the ChannelDialogs and ConfirmDialog.
 
@@ -16,6 +16,7 @@ import { Menu } from '../../components/Menu';
 import { ContentSkeleton } from '../../components/Skeleton';
 import { describeActionError, describeLoadFailure, isSessionExpiredError } from '../auth/error-copy';
 import { TextChannelView } from '../chat/TextChannelView';
+import { VoiceChannelView } from '../voice/VoiceChannelView';
 import { EditChannelDialog } from './ChannelDialogs';
 import type { WorkspaceController, WorkspaceNotice } from './useWorkspace';
 
@@ -160,14 +161,7 @@ export function ChannelContent({ workspace, community, channel, index, compact =
           }}
         />
       ) : (
-        <div className="channel-view__body">
-          <EmptyState
-            folio="Phase 6 · Voice"
-            title="Voice channels arrive in a later phase"
-            body={`~${channel.name} isn't connected yet. Joining, microphones, and calls arrive in a later phase.`}
-            headingLevel={2}
-          />
-        </div>
+        <VoiceChannelView community={community} channel={channel} compact={compact} />
       )}
 
       <EditChannelDialog

@@ -111,6 +111,8 @@ export function useWorkspace(
 
   const [selectedChannelId, setSelectedChannelIdState] = useState<string | null>(null);
   const selectedChannelIdRef = useRef<string | null>(null);
+  /** Channel to open once a newly selected community's channels load (voice bar navigation). */
+  const pendingChannelRef = useRef<string | null>(null);
 
   const [notice, setNotice] = useState<WorkspaceNotice | null>(null);
   const noticeIdRef = useRef(1);
@@ -435,8 +437,12 @@ export function useWorkspace(
       setChannelsError(null);
 
       const prevChannel = selectedChannelIdRef.current;
+      const pendingChannel = pendingChannelRef.current;
+      pendingChannelRef.current = null;
       let nextChannel: string | null;
-      if (prevChannel && readyChannels.some((channel) => channel.id === prevChannel)) {
+      if (pendingChannel && readyChannels.some((channel) => channel.id === pendingChannel)) {
+        nextChannel = pendingChannel;
+      } else if (prevChannel && readyChannels.some((channel) => channel.id === prevChannel)) {
         nextChannel = prevChannel;
       } else if (prevChannel) {
         nextChannel = readyChannels.find((channel) => channel.kind === 'text')?.id ?? null;
@@ -504,7 +510,13 @@ export function useWorkspace(
       return;
     }
     memoryLastSelection = { userId, communityId: selectedCommunityId };
-    void fetchChannels(selectedCommunityId, { clear: true, autoSelectFirstText: autoSelectFirstRef.current });
+    const pendingChannel = pendingChannelRef.current;
+    pendingChannelRef.current = null;
+    void fetchChannels(selectedCommunityId, {
+      clear: true,
+      autoSelectFirstText: autoSelectFirstRef.current,
+      selectAfter: pendingChannel ?? undefined,
+    });
   }, [selectedCommunityId, userId, fetchChannels]);
 
   useEffect(() => {
@@ -538,6 +550,29 @@ export function useWorkspace(
     selectedChannelIdRef.current = channelId;
     setSelectedChannelIdState(channelId);
   }, []);
+
+  /**
+   * Navigate to a channel that may belong to another community (voice bar
+   * navigation): selects the community, then opens the requested channel once
+   * its channels are loaded. Same-community channels open immediately.
+   */
+  const openChannelInCommunity = useCallback(
+    (communityId: string, channelId: string): void => {
+      if (selectedCommunityIdRef.current === communityId) {
+        if (channelsRef.current.some((channel) => channel.id === channelId)) {
+          selectedChannelIdRef.current = channelId;
+          setSelectedChannelIdState(channelId);
+          return;
+        }
+        pendingChannelRef.current = null;
+        void fetchChannels(communityId, { selectAfter: channelId, silent: true });
+        return;
+      }
+      pendingChannelRef.current = channelId;
+      selectCommunity(communityId);
+    },
+    [fetchChannels, selectCommunity],
+  );
 
   const retryCommunities = useCallback((): void => {
     void loadCommunities('initial');
@@ -828,6 +863,7 @@ export function useWorkspace(
     storeCommunity: replaceCommunity,
     selectCommunity,
     selectChannel,
+    openChannelInCommunity,
     retryCommunities,
     refreshCommunities,
     retryChannels,

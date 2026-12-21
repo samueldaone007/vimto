@@ -19,6 +19,13 @@ import { parsePublicUser } from './auth-api';
 import { isChannelKind, isRole, parseChannel, parseCommunity, type Channel, type Community, type Role } from './communities-api';
 import { parseChannelRead, parseMessage, type ChannelRead, type Message } from './messages-api';
 import { parseFriendship, type Friendship } from './friends-api';
+import {
+  parseVoiceParticipantList,
+  parseVoiceStateEntry,
+  type VoiceParticipant,
+  type VoiceStateEntry,
+} from './voice';
+import { parseCallEndReason, type CallEndReasonWire } from './calls-api';
 import { authedRequest } from '../features/auth/session';
 
 export type RealtimeStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting';
@@ -33,6 +40,8 @@ export interface ReadySnapshot {
   communities: ReadyCommunity[];
   onlineUserIds: string[];
   readState: ChannelRead[];
+  /** Non-empty voice channels only; ordered channel_id ASC by the server. */
+  voiceStates: VoiceStateEntry[];
 }
 
 export type RealtimeClientEvent =
@@ -52,7 +61,12 @@ export type RealtimeClientEvent =
   | { type: 'typing.started'; channelId: string; userId: string }
   | { type: 'friend.request.created'; id: string; fromUserId: string; toUserId: string; createdAt: string }
   | { type: 'friendship.created'; friendship: Friendship }
-  | { type: 'friendship.removed'; userA: string; userB: string };
+  | { type: 'friendship.removed'; userA: string; userB: string }
+  | { type: 'voice.state.updated'; channelId: string; participants: VoiceParticipant[] }
+  | { type: 'call.ring'; callId: string; callerId: string; calleeId: string; video: boolean }
+  | { type: 'call.accepted'; callId: string }
+  | { type: 'call.declined'; callId: string }
+  | { type: 'call.ended'; callId: string; reason: CallEndReasonWire };
 
 export interface RealtimeClientOptions {
   onState: (status: RealtimeStatus, attempt: number) => void;
@@ -112,7 +126,17 @@ function parseReady(payload: Record<string, unknown>): ReadySnapshot | null {
     if (!read) return null;
     readState.push(read);
   }
-  return { userId: user.id, communities, onlineUserIds, readState };
+  // `voice_states` was added in Phase 6: tolerate older snapshots without it,
+  // and tolerate malformed entries by skipping them.
+  const voiceStates: VoiceStateEntry[] = [];
+  if (payload.voice_states !== undefined) {
+    if (!Array.isArray(payload.voice_states)) return null;
+    for (const rawState of payload.voice_states as unknown[]) {
+      const parsed = parseVoiceStateEntry(rawState);
+      if (parsed) voiceStates.push(parsed);
+    }
+  }
+  return { userId: user.id, communities, onlineUserIds, readState, voiceStates };
 }
 
 export function parseServerFrame(text: string): RealtimeClientEvent | null {
@@ -217,6 +241,41 @@ export function parseServerFrame(text: string): RealtimeClientEvent | null {
       const { user_a, user_b } = payload;
       if (typeof user_a !== 'string' || typeof user_b !== 'string') return null;
       return { type: 'friendship.removed', userA: user_a, userB: user_b };
+    }
+    case 'voice.state.updated': {
+      const { channel_id, participants } = payload;
+      if (typeof channel_id !== 'string' || channel_id.length === 0) return null;
+      const parsed = parseVoiceParticipantList(participants);
+      if (!parsed) return null;
+      return { type: 'voice.state.updated', channelId: channel_id, participants: parsed };
+    }
+    case 'call.ring': {
+      const { call_id, caller_id, callee_id, video } = payload;
+      if (
+        typeof call_id !== 'string' ||
+        call_id.length === 0 ||
+        typeof caller_id !== 'string' ||
+        typeof callee_id !== 'string' ||
+        typeof video !== 'boolean'
+      ) {
+        return null;
+      }
+      return { type: 'call.ring', callId: call_id, callerId: caller_id, calleeId: callee_id, video };
+    }
+    case 'call.accepted':
+    case 'call.declined': {
+      const { call_id } = payload;
+      if (typeof call_id !== 'string' || call_id.length === 0) return null;
+      return raw.type === 'call.accepted'
+        ? { type: 'call.accepted', callId: call_id }
+        : { type: 'call.declined', callId: call_id };
+    }
+    case 'call.ended': {
+      const { call_id, reason } = payload;
+      if (typeof call_id !== 'string' || call_id.length === 0) return null;
+      const parsedReason = parseCallEndReason(reason);
+      if (!parsedReason) return null;
+      return { type: 'call.ended', callId: call_id, reason: parsedReason };
     }
     default:
       // Unknown/future event types are ignored.

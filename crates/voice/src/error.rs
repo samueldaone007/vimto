@@ -26,3 +26,23 @@ pub enum WebhookAuthError {
     #[error("expired webhook token")]
     Expired,
 }
+
+/// Errors from 1:1 call registry transitions.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum CallError {
+    /// Unknown call id, or the actor is neither caller nor callee.
+    #[error("Call not found")]
+    NotFound,
+    /// The actor is a participant but has the wrong role for the operation.
+    #[error("{0}")]
+    Forbidden(String),
+    /// The call exists but its state does not allow the operation.
+    #[error("{0}")]
+    Conflict(String),
+    /// The caller is already in an active (ringing or accepted) call.
+    #[error("You are already in a call")]
+    CallerBusy,
+    /// The callee is already in an active (ringing or accepted) call.
+    #[error("User is busy")]
+    CalleeBusy,
+}

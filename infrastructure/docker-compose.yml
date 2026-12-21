@@ -28,6 +28,10 @@ services:
     container_name: vimto-dev-livekit
     restart: unless-stopped
     command: ["--config", "/etc/livekit/livekit.yaml"]
+    # Lets the container resolve host.docker.internal on Linux Docker Engine too;
+    # harmless on Docker Desktop, which already maps it to the host.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./livekit/livekit.dev.yaml:/etc/livekit/livekit.yaml:ro
     ports:

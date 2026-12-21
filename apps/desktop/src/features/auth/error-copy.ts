@@ -740,3 +740,412 @@ export function describeFriendsLoadFailure(error: unknown, subject: FriendsLoadS
     body: 'Something went wrong on our side. Try again.',
   };
 }
+
+// ==========================================================================
+// Phase 6 — voice channel join and LiveKit failures
+// ==========================================================================
+
+export interface VoiceFailure {
+  kind: 'api' | 'permission' | 'mic' | 'connect' | 'disconnected';
+  tone: 'danger' | 'warning';
+  icon: 'wifi-off' | 'triangle-alert' | 'clock' | 'mic-off';
+  title: string;
+  message: string;
+  canRetry: boolean;
+  cooldownSecs: number | null;
+  channelGone: boolean;
+}
+
+function voiceConnectivityFailure(): VoiceFailure {
+  const offline = isOffline();
+  return {
+    kind: 'api',
+    tone: 'danger',
+    icon: offline ? 'wifi-off' : 'triangle-alert',
+    title: offline ? "You're offline" : "Can't reach Vimto right now",
+    message: offline ? 'Reconnect to join voice.' : 'Check your connection and try again.',
+    canRetry: true,
+    cooldownSecs: null,
+    channelGone: false,
+  };
+}
+
+/** `POST /v1/channels/{id}/voice/join` failures (404/400/403/429/transport). */
+export function describeVoiceJoinError(error: unknown): VoiceFailure {
+  if (!(error instanceof ApiError)) {
+    return {
+      kind: 'api',
+      tone: 'danger',
+      icon: 'triangle-alert',
+      title: "Couldn't join voice.",
+      message: 'Something went wrong on our side. Try again.',
+      canRetry: true,
+      cooldownSecs: null,
+      channelGone: false,
+    };
+  }
+  if (error.isConnectivityError) return voiceConnectivityFailure();
+  switch (error.status) {
+    case 429:
+      return {
+        kind: 'api',
+        tone: 'warning',
+        icon: 'clock',
+        title: 'Too many join attempts.',
+        message: rateLimitMessage(error.retryAfterSecs),
+        canRetry: true,
+        cooldownSecs: error.retryAfterSecs !== null && error.retryAfterSecs > 0 ? error.retryAfterSecs : null,
+        channelGone: false,
+      };
+    case 404:
+      return {
+        kind: 'api',
+        tone: 'danger',
+        icon: 'triangle-alert',
+        title: 'This voice channel is no longer available.',
+        message: 'It may have been deleted, or your membership was removed.',
+        canRetry: false,
+        cooldownSecs: null,
+        channelGone: true,
+      };
+    case 403:
+      return {
+        kind: 'api',
+        tone: 'danger',
+        icon: 'triangle-alert',
+        title: "You don't have permission to join voice.",
+        message: error.message || 'Ask a community owner or admin for access.',
+        canRetry: false,
+        cooldownSecs: null,
+        channelGone: false,
+      };
+    case 400:
+      return {
+        kind: 'api',
+        tone: 'danger',
+        icon: 'triangle-alert',
+        title: "Can't join this channel.",
+        message: error.message || "This isn't a voice channel.",
+        canRetry: false,
+        cooldownSecs: null,
+        channelGone: false,
+      };
+    default:
+      return {
+        kind: 'api',
+        tone: 'danger',
+        icon: 'triangle-alert',
+        title: "Couldn't join voice.",
+        message: 'Something went wrong on our side. Try again.',
+        canRetry: true,
+        cooldownSecs: null,
+        channelGone: false,
+      };
+  }
+}
+
+/** LiveKit `Room.connect` failures (network, rejected token, ICE). */
+export function describeVoiceConnectError(error: unknown): VoiceFailure {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isVoicePermissionError(error)) {
+    return describeVoiceMicError(error);
+  }
+  return {
+    kind: 'connect',
+    tone: 'danger',
+    icon: offline ? 'wifi-off' : 'triangle-alert',
+    title: offline ? "You're offline" : "Couldn't connect to voice.",
+    message: offline ? 'Reconnect to join voice.' : 'Check your connection and try again.',
+    canRetry: true,
+    cooldownSecs: null,
+    channelGone: false,
+  };
+}
+
+/** Microphone permission / device errors raised by `setMicrophoneEnabled`. */
+export function describeVoiceMicError(error: unknown): VoiceFailure {
+  if (isVoicePermissionError(error)) {
+    return {
+      kind: 'permission',
+      tone: 'danger',
+      icon: 'mic-off',
+      title: 'Microphone access is blocked.',
+      message: 'Allow microphone access in your browser or system settings, then try again.',
+      canRetry: true,
+      cooldownSecs: null,
+      channelGone: false,
+    };
+  }
+  return {
+    kind: 'mic',
+    tone: 'danger',
+    icon: 'mic-off',
+    title: "Couldn't start your microphone.",
+    message: 'Check that a microphone is connected and allowed, then try again.',
+    canRetry: true,
+    cooldownSecs: null,
+    channelGone: false,
+  };
+}
+
+/** LiveKit gave up reconnecting (or the room ended unexpectedly). */
+export function describeVoiceDisconnectedError(): VoiceFailure {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (offline) {
+    return {
+      kind: 'disconnected',
+      tone: 'danger',
+      icon: 'wifi-off',
+      title: 'Voice disconnected.',
+      message: "You're offline. Voice disconnected — check your connection and try again.",
+      canRetry: true,
+      cooldownSecs: null,
+      channelGone: false,
+    };
+  }
+  return {
+    kind: 'disconnected',
+    tone: 'danger',
+    icon: 'triangle-alert',
+    title: 'Voice disconnected.',
+    message: 'Voice disconnected. Check your connection and try again.',
+    canRetry: true,
+    cooldownSecs: null,
+    channelGone: false,
+  };
+}
+
+/** True for getUserMedia permission/denial failures across browsers. */
+export function isVoicePermissionError(error: unknown): boolean {
+  const name =
+    typeof error === 'object' && error !== null && 'name' in error ? String((error as { name?: unknown }).name ?? '') : '';
+  if (/notallowed|permissiondenied|permission|securityerror/i.test(name)) return true;
+  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  return /permission|denied|not allowed|dismissed/i.test(message);
+}
+
+// ==========================================================================
+// Phase 7 — 1:1 call signalling and media failures
+// ==========================================================================
+
+export interface CallErrorCopy {
+  tone: 'danger' | 'warning';
+  icon: 'wifi-off' | 'triangle-alert' | 'clock';
+  message: string;
+  cooldownSecs: number | null;
+  /** True when the call/request is gone (404/409) and local state should reset. */
+  stale: boolean;
+}
+
+/** `POST /v1/calls` failures (400 self, 403 non-friend/block, 404, 409 busy, 429). */
+export function describeStartCallError(
+  error: unknown,
+  peer?: { username?: string | null; display_name?: string | null },
+): CallErrorCopy {
+  if (!(error instanceof ApiError)) {
+    return {
+      tone: 'danger',
+      icon: 'triangle-alert',
+      message: "Couldn't start the call. Try again.",
+      cooldownSecs: null,
+      stale: false,
+    };
+  }
+  if (error.isConnectivityError) {
+    return {
+      tone: 'danger',
+      icon: isOffline() ? 'wifi-off' : 'triangle-alert',
+      message: isOffline()
+        ? "You're offline. Reconnect to start a call."
+        : "Can't reach Vimto right now. Try again in a moment.",
+      cooldownSecs: null,
+      stale: false,
+    };
+  }
+  const raw = (error.message || '').toLowerCase();
+  switch (error.status) {
+    case 429:
+      return {
+        tone: 'warning',
+        icon: 'clock',
+        message: rateLimitMessage(error.retryAfterSecs),
+        cooldownSecs: error.retryAfterSecs !== null && error.retryAfterSecs > 0 ? error.retryAfterSecs : null,
+        stale: false,
+      };
+    case 400:
+      if (raw.includes('yourself')) {
+        return { tone: 'danger', icon: 'triangle-alert', message: "You can't call yourself.", cooldownSecs: null, stale: false };
+      }
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || "Couldn't start the call. Try again.",
+        cooldownSecs: null,
+        stale: false,
+      };
+    case 403:
+      return { tone: 'danger', icon: 'triangle-alert', message: 'You can only call friends.', cooldownSecs: null, stale: false };
+    case 404:
+      return { tone: 'danger', icon: 'triangle-alert', message: 'That user no longer exists.', cooldownSecs: null, stale: true };
+    case 409: {
+      if (raw.includes('already in a call')) {
+        return { tone: 'warning', icon: 'triangle-alert', message: "You're already in a call.", cooldownSecs: null, stale: false };
+      }
+      if (raw.includes('busy')) {
+        const who = peer?.username ? `@${peer.username}` : peer?.display_name || 'That user';
+        return {
+          tone: 'warning',
+          icon: 'triangle-alert',
+          message: `${who} is on another call.`,
+          cooldownSecs: null,
+          stale: false,
+        };
+      }
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || "Couldn't start the call. Try again.",
+        cooldownSecs: null,
+        stale: false,
+      };
+    }
+    default:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: "Couldn't start the call. Try again.",
+        cooldownSecs: null,
+        stale: false,
+      };
+  }
+}
+
+export type CallActionKind = 'accept' | 'decline' | 'cancel' | 'end';
+
+/** accept / decline / cancel / end failures with the frozen server messages. */
+export function describeCallActionError(error: unknown, action: CallActionKind): CallErrorCopy {
+  const fallback =
+    action === 'accept'
+      ? "Couldn't accept the call. Try again."
+      : action === 'decline'
+        ? "Couldn't decline the call. Try again."
+        : action === 'cancel'
+          ? "Couldn't cancel the call. Try again."
+          : "Couldn't end the call. Try again.";
+  if (!(error instanceof ApiError)) {
+    return { tone: 'danger', icon: 'triangle-alert', message: fallback, cooldownSecs: null, stale: false };
+  }
+  if (error.isConnectivityError) {
+    return {
+      tone: 'danger',
+      icon: isOffline() ? 'wifi-off' : 'triangle-alert',
+      message: isOffline()
+        ? "You're offline. Reconnect to continue."
+        : "Can't reach Vimto right now. Try again in a moment.",
+      cooldownSecs: null,
+      stale: false,
+    };
+  }
+  switch (error.status) {
+    case 429:
+      return {
+        tone: 'warning',
+        icon: 'clock',
+        message: rateLimitMessage(error.retryAfterSecs),
+        cooldownSecs: error.retryAfterSecs !== null && error.retryAfterSecs > 0 ? error.retryAfterSecs : null,
+        stale: false,
+      };
+    case 403: {
+      const raw = (error.message || '').toLowerCase();
+      if (raw.includes('only the callee') && action === 'accept') {
+        return { tone: 'danger', icon: 'triangle-alert', message: 'Only the callee can accept this call.', cooldownSecs: null, stale: true };
+      }
+      if (raw.includes('only the callee') && action === 'decline') {
+        return { tone: 'danger', icon: 'triangle-alert', message: 'Only the callee can decline this call.', cooldownSecs: null, stale: true };
+      }
+      if (raw.includes('only the caller') && action === 'cancel') {
+        return { tone: 'danger', icon: 'triangle-alert', message: 'Only the caller can cancel this call.', cooldownSecs: null, stale: true };
+      }
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || fallback,
+        cooldownSecs: null,
+        stale: false,
+      };
+    }
+    case 404:
+      return { tone: 'danger', icon: 'triangle-alert', message: 'Call not found.', cooldownSecs: null, stale: true };
+    case 409: {
+      const raw = (error.message || '').toLowerCase();
+      if (raw.includes('no longer ringing')) {
+        return { tone: 'warning', icon: 'triangle-alert', message: 'This call is no longer ringing.', cooldownSecs: null, stale: true };
+      }
+      if (raw.includes('not been accepted')) {
+        return { tone: 'warning', icon: 'triangle-alert', message: 'This call has not been accepted yet.', cooldownSecs: null, stale: true };
+      }
+      return {
+        tone: 'warning',
+        icon: 'triangle-alert',
+        message: error.message || fallback,
+        cooldownSecs: null,
+        stale: true,
+      };
+    }
+    case 400:
+      return {
+        tone: 'danger',
+        icon: 'triangle-alert',
+        message: error.message || fallback,
+        cooldownSecs: null,
+        stale: false,
+      };
+    default:
+      return { tone: 'danger', icon: 'triangle-alert', message: fallback, cooldownSecs: null, stale: false };
+  }
+}
+
+export interface CallMediaFailure {
+  kind: 'permission' | 'mic' | 'connect';
+  tone: 'danger';
+  icon: 'wifi-off' | 'triangle-alert' | 'mic-off';
+  title: string;
+  message: string;
+  /** Mic failures can be retried without ending the accepted call. */
+  retryable: boolean;
+}
+
+/** Microphone denied/unavailable while joining call media. */
+export function describeCallMicError(error: unknown): CallMediaFailure {
+  if (isVoicePermissionError(error)) {
+    return {
+      kind: 'permission',
+      tone: 'danger',
+      icon: 'mic-off',
+      title: 'Microphone access is blocked.',
+      message: 'Allow microphone access in your browser or system settings, then try again.',
+      retryable: true,
+    };
+  }
+  return {
+    kind: 'mic',
+    tone: 'danger',
+    icon: 'mic-off',
+    title: "Couldn't start your microphone.",
+    message: 'Check that a microphone is connected and allowed, then try again.',
+    retryable: true,
+  };
+}
+
+/** LiveKit room connection failure while connecting a call. */
+export function describeCallConnectError(error: unknown): CallMediaFailure {
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return {
+    kind: 'connect',
+    tone: 'danger',
+    icon: offline || (error instanceof ApiError && error.isConnectivityError) ? 'wifi-off' : 'triangle-alert',
+    title: offline ? "You're offline" : "Couldn't connect the call.",
+    message: offline ? 'Reconnect to try the call again.' : 'Check your connection and try again.',
+    retryable: false,
+  };
+}

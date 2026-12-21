@@ -35,7 +35,7 @@ Copy-Item .env.example .env
 # Edit .env. POSTGRES_PASSWORD must match the password in DATABASE_URL.
 ```
 
-The root `.env.example` should also carry these Phase 6 dev values (matching `infrastructure/livekit/livekit.dev.yaml`):
+The root `.env.example` carries these Phase 6 dev values (matching `infrastructure/livekit/livekit.dev.yaml`) and the API requires them since Phase 6:
 
 ```dotenv
 LIVEKIT_URL=ws://127.0.0.1:7880
@@ -95,11 +95,11 @@ Dev LiveKit config is `infrastructure/livekit/livekit.dev.yaml` (committed **dev
 - No TURN in dev (`turn.enabled` defaults to false).
 - Rooms: `empty_timeout: 60`, `departure_timeout: 20` seconds (an empty voice room closes after roughly 60 s; aligns with token/room TTL docs).
 - Healthcheck uses the image's `wget` against `http://127.0.0.1:7880/`, which returns `OK` when LiveKit is ready.
-- An optional `webhook` block is present but commented out in `livekit.dev.yaml`: uncomment it to send room events to `http://host.docker.internal:8080/internal/livekit/webhook` (Docker Desktop resolves `host.docker.internal` to the Windows host). It is off by default because the host-run API may not have the route enabled yet.
+- **Webhook enabled by default** so server-side voice participants populate locally: `webhook.api_key: devkey` and `webhook.urls: ["http://host.docker.internal:8080/internal/livekit/webhook"]` in `livekit.dev.yaml`. LiveKit POSTs room/participant events to the host-run API at `/internal/livekit/webhook`, signed with the dev API secret. Docker Desktop (Windows/macOS) resolves `host.docker.internal` to the host automatically; the dev `livekit` service also declares `extra_hosts: ["host.docker.internal:host-gateway"]`, which is harmless on Docker Desktop and makes the same name resolve on Linux Docker Engine. To disable webhook delivery, remove or comment the `webhook:` block in `livekit.dev.yaml` and recreate LiveKit (`docker compose ... up -d --force-recreate livekit`); to target a different API, change `urls` (and `api_key` if using another key pair).
 
 ### Development database and migrations
 
-The dev database is not empty. When the API starts (`cargo run -p vimto-api`), it applies its embedded SQLx migrations automatically. Migrations live in `migrations/`; nothing in `infrastructure/` defines the schema. Four migrations exist as of Phase 4: `20261221000001_create_auth_tables.sql`, `20261221000002_refresh_tokens_expires_at_idx.sql`, `20261221000003_create_communities_tables.sql`, and `20261221000004_create_messages_tables.sql`. The DB-backed integration tests apply the same migrations against `DATABASE_URL`. Use `down -v` only when you deliberately want to wipe local data.
+The dev database is not empty. When the API starts (`cargo run -p vimto-api`), it applies its embedded SQLx migrations automatically. Migrations live in `migrations/`; nothing in `infrastructure/` defines the schema. Five migrations exist as of Phase 5: `20261221000001_create_auth_tables.sql`, `20261221000002_refresh_tokens_expires_at_idx.sql`, `20261221000003_create_communities_tables.sql`, `20261221000004_create_messages_tables.sql`, and `20261221000005_create_friendship_tables.sql` (Phase 6 added none — voice state is in memory). The DB-backed integration tests apply the same migrations against `DATABASE_URL`. Use `down -v` only when you deliberately want to wipe local data.
 
 ---
 
@@ -179,6 +179,8 @@ These steps are **not automated** in this repository.
    # VIMTO_REFRESH_TOKEN_TTL_DAYS=30
    # VIMTO_WS_TICKET_TTL_SECS=60
    # VIMTO_PRESENCE_GRACE_SECS=30
+   # VIMTO_VOICE_TOKEN_TTL_SECS=600
+   # VIMTO_CALL_RING_TIMEOUT_SECS=30
    # RUST_LOG=vimto_api=info,tower_http=info
    ```
 
@@ -371,7 +373,7 @@ Owned by the lead/docs teammate; listed here for coordination.
 - **Production-only root `.env` additions (do not bake into dev `.env.example` values):**
   - Required by prod Compose/Caddy: `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`
   - Required by prod API/LiveKit (already named above): `VIMTO_JWT_SECRET`, `VIMTO_REGISTRATION_CODE`, `VIMTO_CORS_ORIGINS` (explicit in production), `LIVEKIT_URL=wss://livekit.<domain>`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
-  - Optional prod: `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_REMOTE`, `RUST_LOG`, TTL overrides (`VIMTO_ACCESS_TOKEN_TTL_SECS`, `VIMTO_REFRESH_TOKEN_TTL_DAYS`, `VIMTO_WS_TICKET_TTL_SECS`, `VIMTO_PRESENCE_GRACE_SECS`)
+  - Optional prod: `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_REMOTE`, `RUST_LOG`, TTL overrides (`VIMTO_ACCESS_TOKEN_TTL_SECS`, `VIMTO_REFRESH_TOKEN_TTL_DAYS`, `VIMTO_WS_TICKET_TTL_SECS`, `VIMTO_PRESENCE_GRACE_SECS`, `VIMTO_VOICE_TOKEN_TTL_SECS`, `VIMTO_CALL_RING_TIMEOUT_SECS`). All optional API vars are passed through with documented defaults in `docker-compose.prod.yml` (900, 30, 60, 30, 600, 30; `RUST_LOG` defaults to `vimto_api=info,tower_http=info`).
   - Script-only: `COMPOSE_FILE`, `ENV_FILE`, `RESTORE_DB`, `RESTORE_CREATE_DB`
 - `VIMTO_HOST=0.0.0.0` and `VIMTO_PORT=8080` are set by `docker-compose.prod.yml` for the API container.
 - `POSTGRES_PASSWORD` in prod must match the password in `DATABASE_URL`, whose host must be `postgres` inside Compose. Dev uses `127.0.0.1`.
@@ -398,9 +400,9 @@ Owned by the lead/docs teammate; listed here for coordination.
 
 These checks were run on the Windows dev host (Docker 29.7.2 / Compose v5.5.0) without deploying to a VPS:
 
-- `docker compose --env-file .env.example -f infrastructure/docker-compose.yml config` — **passed**; dev project `vimto-dev` renders Postgres + LiveKit (`v1.14.1`) with expected ports, mounts, healthchecks.
-- `docker compose --env-file <temporary placeholder env> -f infrastructure/docker-compose.prod.yml config` — **passed** (`--quiet` exit 0); rendered `vimto` project with all five services, internal-only API/Postgres, published Caddy/LiveKit ports, volumes, healthchecks, logging options, and `LIVEKIT_KEYS` as a quoted `"key: secret"` string. The temporary env file lived outside the repository and was deleted. Running prod `config` with the current `.env.example` alone is expected to fail fast because it does not yet contain production-only `LIVEKIT_*`, `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`, `VIMTO_JWT_SECRET`, or `VIMTO_REGISTRATION_CODE`.
-- **Dev LiveKit container test:** `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --no-deps livekit` pulled `livekit/livekit-server:v1.14.1`, started, logged `starting LiveKit server` / `rtc.portTCP: 7881` / `rtc.portICERange: [50000, 50100]`, served `OK` on `http://127.0.0.1:7880/`, and reported Docker health `healthy`. Only the dev LiveKit container was touched; dev Postgres and host API/Vite processes were left running. LiveKit was removed after testing.
+- `docker compose --env-file .env.example -f infrastructure/docker-compose.yml config --quiet` — **passed** (exit 0); dev project `vimto-dev` renders Postgres + LiveKit (`v1.14.1`) with expected ports, mounts, healthchecks, `extra_hosts` (`host.docker.internal:host-gateway`), and the enabled dev webhook config from `livekit.dev.yaml`.
+- `docker compose --env-file <temporary placeholder env> -f infrastructure/docker-compose.prod.yml config --format json` — **passed** (exit 0); rendered `vimto` project with all five services, internal-only API/Postgres, published Caddy/LiveKit ports, volumes, healthchecks, logging options, `LIVEKIT_KEYS` as a quoted `"key: secret"` string, and all optional API tuning pass-throughs. With optional vars unset, the API renders defaults `900`, `30`, `60`, `30`, `600`, `30` for the six TTL/timeout variables and `RUST_LOG=vimto_api=info,tower_http=info`; explicit overrides pass through. The temporary env file lived outside the repository and was deleted. Running prod `config` with the current `.env.example` alone is expected to fail fast because it does not yet contain production-only `LIVEKIT_*`, `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`, `VIMTO_JWT_SECRET`, or `VIMTO_REGISTRATION_CODE`.
+- **Dev LiveKit container test (webhook enabled):** recreated only `vimto-dev-livekit` with `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --force-recreate livekit`. LiveKit `v1.14.1` started, logged `starting LiveKit server` / `rtc.portTCP: 7881` / `rtc.portICERange: [50000, 50100]` with no config errors or webhook warnings, served `200 OK` at `http://127.0.0.1:7880/`, and reported Docker health `healthy`. From inside the container, `http://host.docker.internal:8080/healthz` reached the host-run API and returned its healthy JSON. Dev Postgres, API, and Vite were left running. Actual webhook event delivery (LiveKit → API `/internal/livekit/webhook`) was not triggered or verified.
 - **Production LiveKit template schema check:** started a temporary disposable `livekit/livekit-server:v1.14.1` container with the prod `livekit.yaml` copied to a temp file with the documented webhook `api_key`/URL placeholders replaced and a test `LIVEKIT_KEYS`. Logs reached `Starting TURN server ... turn.portUDP: 3478` and `starting LiveKit server` (`portHttp: 7880`, `rtc.portTCP: 7881`, range `[50000, 50100]`), then the container was force-removed. With the unedited placeholder webhook key, LiveKit logs `api_key is required to use webhooks`; edit the placeholder as documented.
 - **Caddyfile:** `caddy fmt` and `caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile` using `caddy:2.11.9-alpine` with placeholder env values — **valid configuration**, no formatting warnings.
 - **Shell scripts:** `sh -n scripts/backup-postgres.sh` and `sh -n scripts/restore-postgres.sh` inside `postgres:17-alpine`, plus Git Bash `bash -n` — **passed**.

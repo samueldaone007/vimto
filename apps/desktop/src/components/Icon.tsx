@@ -45,7 +45,16 @@ export type IconName =
   | 'user-plus'
   | 'user-check'
   | 'user-x'
-  | 'ban';
+  | 'ban'
+  | 'mic'
+  | 'mic-off'
+  | 'headphones'
+  | 'headphone-off'
+  | 'phone-off'
+  | 'phone'
+  | 'video'
+  | 'video-off'
+  | 'chevron-up';
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   // Lucide "Check"
@@ -332,6 +341,64 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M4.929 4.929 19.07 19.071" />
     </>
   ),
+  // Lucide "Mic"
+  mic: (
+    <>
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <path d="M12 19v3" />
+    </>
+  ),
+  // Lucide "MicOff"
+  'mic-off': (
+    <>
+      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <path d="M12 19v3" />
+      <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "Headphones"
+  headphones: (
+    <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+  ),
+  // Lucide "HeadphoneOff"
+  'headphone-off': (
+    <>
+      <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 9-9" />
+      <path d="M21 14v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
+      <path d="M21 14v-2a9 9 0 0 0-9-9" />
+      <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "PhoneOff"
+  'phone-off': (
+    <>
+      <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" />
+      <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "Phone"
+  phone: (
+    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+  ),
+  // Lucide "Video"
+  video: (
+    <>
+      <path d="m22 8-6 4 6 4V8Z" />
+      <rect width="14" height="12" x="2" y="6" rx="2" ry="2" />
+    </>
+  ),
+  // Lucide "VideoOff"
+  'video-off': (
+    <>
+      <path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196" />
+      <path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
+      <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "ChevronUp"
+  'chevron-up': <path d="m18 15-6-6-6 6" />,
   // Lucide "Search"
   search: (
     <>

@@ -141,6 +141,20 @@ export function AddFriendSearch({
     };
   }, [query, runSearch]);
 
+  // Drop optimistic "sent" markers once the server requests list no longer
+  // contains them (accepted, declined, removed friend, or blocked).
+  useEffect(() => {
+    setSentIds((current) => {
+      if (current.size === 0) return current;
+      const outgoingIds = new Set(requests.outgoing.map((request) => request.to.id));
+      const next = new Set<string>();
+      for (const id of current) {
+        if (outgoingIds.has(id)) next.add(id);
+      }
+      return next.size === current.size ? current : next;
+    });
+  }, [requests.outgoing]);
+
   useEffect(() => {
     return () => {
       abortRef.current?.abort();

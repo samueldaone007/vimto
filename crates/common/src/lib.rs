@@ -4,6 +4,7 @@
 //! `snake_case` JSON DTOs shared by `server/api` and domain crates.
 
 pub mod auth;
+pub mod call;
 pub mod community;
 pub mod friends;
 pub mod message;
@@ -18,6 +19,7 @@ pub use auth::{
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, TokenResponse, UserResponse,
     WsTicketResponse,
 };
+pub use call::{Call, CallEndReason, CallMedia, CallResponse, CallState, StartCallRequest};
 pub use community::{
     Channel, ChannelKind, ChannelListResponse, ChannelResponse, Community, CommunityListResponse,
     CommunityMember, CommunityMemberListResponse, CommunityMemberResponse, CommunityResponse,
@@ -33,6 +35,7 @@ pub use message::{
     MessageListResponse, MessageResponse, SendMessageRequest,
 };
 pub use protocol::{
+    CallAcceptedPayload, CallDeclinedPayload, CallEndedPayload, CallRingPayload,
     ChannelCreatedPayload, ChannelDeletedPayload, ChannelUpdatedPayload, CommunityDeletedPayload,
     CommunityMemberJoinedPayload, CommunityMemberRemovedPayload, CommunityMemberUpdatedPayload,
     CommunityUpdatedPayload, FriendRequestCreatedPayload, FriendshipCreatedPayload,

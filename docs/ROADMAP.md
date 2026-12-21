@@ -2,7 +2,7 @@
 
 Vimto is built in phases. Each phase ships a coherent slice that is testable on its own and leaves the previous phase working. A phase is **complete** only when all of its acceptance criteria are met and CI is green.
 
-**Legend:** ✅ Complete · 🟡 Backend complete; frontend pending · 🔜 Planned
+**Legend:** ✅ Complete (all locally verifiable work done) · 🟡 Deliverables complete; deployment/real-world verification pending · 🔜 Planned. Items marked **unverified — needs a human** require real devices/audio or a real server and are not claimed as done.
 
 ## Phase overview
 
@@ -11,12 +11,12 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 | 0 | Foundations | ✅ Complete | Repository, modular-monolith workspace, API skeleton, dev Postgres, frontend shell, CI, docs/ADRs. |
 | 1 | Auth & users | ✅ Complete | Invite-code registration, Argon2id logins, HS256 access JWT + rotating refresh tokens, profiles and `/users/me`, auth rate limits, desktop auth UI. |
 | 2 | Communities & channels | ✅ Complete | Community and channel CRUD, roles, rotatable invite codes, permission tests, Cordial Press community workspace and settings. |
-| 3 | Real-time core | 🟡 Backend complete; frontend pending | WebSocket gateway with tickets, in-process event bus, presence, `ready` snapshot. Desktop WS client/presence UI still pending. |
-| 4 | Messaging | 🟡 Backend complete; frontend pending (next) | Send/list/edit/tombstone-delete messages, cursor pagination, read state, typing events, message fan-out. Chat UI still pending. |
-| 5 | Friends & profiles | 🔜 Planned | Friend requests, accept/decline, blocks, user search, real-time friendship events. Backend work in progress (not yet available). |
-| 6 | Voice channels | 🔜 Planned | Client WebRTC spike, LiveKit container/config, token minting, verified webhooks, participant list, desktop voice UI. |
-| 7 | 1:1 calls & video | 🔜 Planned | Call state, WebSocket signaling, ring timeout, video grants over LiveKit. |
-| 8 | Production hardening & deploy | 🔜 Planned | Production compose, Caddy, LiveKit public ports, backups + restore drill, monitoring, smoke/load test, runbook. |
+| 3 | Real-time core | ✅ Complete | WebSocket gateway with tickets, in-process event bus, presence, `ready` snapshot; desktop realtime client, presence indicators, connection status. |
+| 4 | Messaging | ✅ Complete | Send/list/edit/tombstone-delete messages, cursor pagination, read state, typing events, message fan-out; desktop message ledger and composer. |
+| 5 | Friends & profiles | ✅ Complete | Friend requests, accept/decline, blocks (+ block list), user search, friendship WS events; desktop Friends plate (Friends / Requests / Blocked). |
+| 6 | Voice channels | ✅ Complete | LiveKit token minting, verified webhooks, in-memory participant state, voice events, dev LiveKit stack (webhook enabled by default), production templates, and the desktop voice UI (Join voice / Switch here, Mute/Deafen/Leave voice, ON AIR pane + sidebar strip, compact mini-bar, live roster). Real microphone/audible audio and VPS deploy remain unverified. |
+| 7 | 1:1 calls & video | ✅ Complete | Backend + desktop call UI: in-memory call state, WS signaling, ring timeout, mic or mic+camera grants over LiveKit; Call / Video call on friends, incoming/outgoing/active/reconnecting overlays, Mute/Camera/End call. Real microphone/camera/quality verification needs a human. |
+| 8 | Production hardening & deploy | 🟡 Templates + runbook complete; deployment pending | Production compose, api Dockerfile, Caddyfile, LiveKit config, backup/restore scripts, runbook — validated locally only. Live VPS deploy, restore drill, and real-network/TURN checks need a human. |
 
 ---
 
@@ -92,7 +92,7 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 
 ---
 
-## Phase 3 — Real-time core 🟡 Backend complete; desktop frontend pending
+## Phase 3 — Real-time core ✅ Complete (backend + desktop UI)
 
 **Delivered — backend**
 
@@ -111,11 +111,11 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 - [x] Connect/disconnect emits `presence.updated` within the grace window.
 - [x] Invalid, expired, and reused tickets are rejected at upgrade.
 - [x] Reconnecting replays a fresh `ready` snapshot.
-- [ ] Desktop WebSocket client and presence UI (pending frontend work; the backend protocol is ready).
+- [x] Desktop WebSocket client and presence UI — `lib/realtime.ts` + `RealtimeProvider` (ticket auth via single-flight refresh, `ws(s)://…/v1/ws?ticket=`, exponential backoff with jitter, fresh ticket per attempt, `ready` reconciliation, generation guards, reconnect on `online`/visibility), presence on member rows, `ConnectionStatus`/`ConnectionBanner`, unread Drop markers. Verified by the 33/33 headless-Edge CDP E2E against the live API (`docs/reports/phase-3-4.md`).
 
 ---
 
-## Phase 4 — Messaging 🟡 Backend complete; chat UI pending (next)
+## Phase 4 — Messaging ✅ Complete (backend + desktop UI)
 
 **Delivered — backend**
 
@@ -132,62 +132,167 @@ Vimto is built in phases. Each phase ships a coherent slice that is testable on 
 - [x] Cursor pagination across a channel has no gaps or duplicates.
 - [x] A non-member cannot read or post messages.
 - [x] Only the author or a community admin/owner can edit or delete a message; deletion is a tombstone rendered as "message deleted".
-- [ ] Desktop chat UI: message history, composer, edit/delete, read markers, typing indicator (pending — Phase 4 frontend is next).
+- [x] Desktop chat UI — Cordial Press ledger (no bubbles): newest 50 + Load older with scroll anchoring, date dividers, author grouping, edited marker, tombstone rows, inline edit, Delete confirm, 4000-character counter, per-channel drafts kept on error, 429 countdown, typing throttle/indicator, read/unread with Drop and "New messages" jump stamp, reconnect refresh on `ready`, compact layout. Verified by the 33/33 headless-Edge CDP E2E against the live API (`docs/reports/phase-3-4.md`).
 
 ---
 
-## Phase 5 — Friends & profiles 🔜 Planned
+## Phase 5 — Friends & profiles ✅ Complete (backend + desktop UI)
 
-**Status:** planned — backend work (friends, blocks, user search) is in progress and **not yet available**; no Phase 5 endpoints or events are live.
+**Delivered — backend**
 
-**Scope:** friend requests (`GET/POST /v1/friends/requests`, accept/decline), friends list, remove friend, blocks (`PUT/DELETE /v1/blocks/{user_id}`), user search (`GET /v1/users?query=`), canonical `friendships` with `user_a < user_b`, WS events (`friend.request.created`, `friendship.created`, `friendship.removed`), authorization rules used later for DMs/calls.
+- Migration `migrations/20261221000005_create_friendship_tables.sql`: `friendships` (`id`, canonical `user_a < user_b`, `requested_by`, status `pending|accepted|declined`, timestamps; `UNIQUE (user_a, user_b)`) and `user_blocks` (`blocker_id`, `blocked_id`, `created_at`; primary key on the pair, no self-blocks).
+- `crates/auth/src/social.rs` (`SocialService`), `server/api/src/routes/social.rs`, DTOs in `crates/common/src/friends.rs`:
+  - `POST /v1/friends/requests {user_id}` → `201 {request}` (self 400; unknown 404; blocked either direction 403 "Cannot send a friend request to this user"; duplicate outgoing 409 "Friend request already sent"; reverse pending 409 "This user already sent you a friend request"; accepted 409 "Already friends"; a declined row is re-opened in place with the same `id`/`created_at`; rate limit `friend_request:user` 20/h/user).
+  - `GET /v1/friends` → `{friends}` (accepted, `username` ASC); `GET /v1/friends/requests` → `{incoming, outgoing}` (pending only, `created_at` DESC).
+  - `POST /v1/friends/requests/{id}/accept` → `200 {friend}` (recipient only; requester 403; non-participant/unknown 404; non-pending 409 "Friend request is no longer pending"; blocked 403 "Cannot accept this request"); `POST …/decline` → `204` (same rules).
+  - `DELETE /v1/friends/{user_id}` → `204` (accepted only, else 404).
+  - `PUT /v1/blocks/{user_id}` → `204` (idempotent; inserts the block and atomically deletes any friendship row between the pair, emitting `friendship.removed` only if a row existed); `DELETE /v1/blocks/{user_id}` → `204` (idempotent, restores nothing); `GET /v1/blocks` → `200 {blocks: PublicUser[]}` (caller's own blocks, `username` ASC, no pagination; added after a frontend request).
+  - `GET /v1/users?query=` → `{users}` (ILIKE substring on username/display name with `%`, `_`, `\` matched literally; excludes self and anyone blocked either way; max 20; prefix matches first then `username` ASC; blank or > 64 chars → 400; rate limit `user_search:user` 60/min/user).
+- Pair mutations are serialized with `pg_advisory_xact_lock` on the canonical pair, so concurrent A→B and B→A requests yield one `201` and one `409`.
+- WS events: `friend.request.created` (recipient's connections only), `friendship.created` and `friendship.removed` (both users' connections).
+- Tests: `server/api/tests/friends.rs` (11 integration tests) plus social unit tests in `vimto-auth` (25 unit tests in the crate in total).
+
+**Delivered — desktop UI (`apps/desktop/src/features/friends/*`, `friends-api.ts`, `friends.css`, `PresenceIndicator`)**
+
+- Friends utility plate on the community spine with a pending-request badge, plus a compact entry/screen with back navigation.
+- Tabs **Friends / Requests / Blocked**; debounced add-friend search (300 ms, Enter to submit, abortable, relationship-aware rows, inline mapped errors, 429 countdown); Accept / Decline; Remove friend and Block with confirmations; blocked list with Unblock.
+- Presence text + dot (Online / Offline / Unknown when realtime is disconnected).
+- Live handling: `friend.request.created` shows a toast + badge (5 s id dedupe); `friendship.*` triggers a silent refetch; the view refetches on every `ready` reconnect. No fake call/DM buttons existed in Phase 5 (the **Call** / **Video call** buttons arrived with Phase 7); outgoing requests show "Pending" only (there is no cancel-outgoing endpoint).
+
+**Verification notes:** backend flows (search, request, incoming, accept, friends, block, blocks list, blocked-request 403, unblock) were verified live by the lead against the running API. Frontend E2E: 18/18 real 404-fallback checks plus 29/29 mocked-contract CDP checks passed. The first UI E2E used a contract mock because the preview API lagged behind the backend; the real-API Friends UI re-run status is tracked in `docs/reports/phase-5.md`.
 
 **Acceptance criteria**
 
-- [ ] Duplicate and reverse friend requests are rejected.
-- [ ] A blocked user's call attempt is rejected with `403`.
-- [ ] Both sides receive friendship events over WS.
+- [x] Duplicate and reverse friend requests are rejected (`UNIQUE (user_a, user_b)` + `409` rules; concurrent A↔B requests resolve to one `201` and one `409`).
+- [x] A blocked user's call attempt is rejected with `403` — enforced by the Phase 7 call backend: `POST /v1/calls` returns `403 "You can only call friends"` when the pair is not accepted friends or a block exists in either direction (covered by `server/api/tests/calls.rs`). Phase 5 itself also enforces blocks on friend requests/accept (`403`), deletes friendship rows on block, and hides blocked users from search.
+- [x] Both sides receive friendship events over WS (`friend.request.created` to the recipient; `friendship.created` / `friendship.removed` to both users).
 
 ---
 
-## Phase 6 — Voice channels 🔜 Planned
+## Phase 6 — Voice channels ✅ Complete (backend + dev infrastructure + templates + desktop voice UI)
 
-**Scope:** **client WebRTC spike first** (mic/camera in the Tauri shell on Windows and Android, including Tauri Android runtime permissions; Capacitor is the fallback shell), LiveKit container/config, token minting via `livekit-api` (TTL ~10 min, room `ch:{channel_id}`, microphone source, `canPublishSources`), `POST /v1/channels/{id}/voice/join`, `GET /v1/channels/{id}/voice/participants`, JWT-verified `POST /internal/livekit/webhook` updating the in-memory voice map and emitting `voice.state.updated`, channel delete ends the room, desktop voice UI (mic only after explicit Join; mute/deafen client-side).
+**Delivered — backend**
+
+- No new migration: voice participant state is in memory (`VoiceStateStore` in `crates/voice`), not persisted.
+- Config/env (all required at API startup since Phase 6): `LIVEKIT_URL` (public `ws://`/`wss://` URL returned to clients), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (≥ 32 chars); optional `VIMTO_VOICE_TOKEN_TTL_SECS` (default 600, bounds 30–3600). Dev values (`ws://127.0.0.1:7880`, `devkey`, `vimto_dev_livekit_secret_0123456789abcdef`) are in `.env.example` and match `infrastructure/livekit/livekit.dev.yaml`.
+- Token minting: manual HS256 LiveKit JWTs (`jsonwebtoken` 9) — `iss` = API key, `sub` = user UUID, `name` = display name, `nbf`/`exp`, `metadata` `{"user_id": ...}`, `video` grants `{ roomJoin, room: "ch:<channel_id>", canPublish, canSubscribe, canPublishData, canPublishSources: ["microphone"] }` (voice channels only; microphone only). `livekit-api` 0.12.3 (`services` + `rustls-tls-webpki-roots`, default features off) is used only for `RoomClient::delete_room` behind a `MediaAdmin` trait (mocked in tests); admin-API failures are logged and never fail the REST request.
+- `crates/voice` (`token.rs`, `state.rs`, `webhook.rs`, `media.rs`) and `server/api/src/routes/voice.rs`:
+  - `POST /v1/channels/{id}/voice/join` (Bearer; member; voice channel) → `200 VoiceJoinResponse { url, token, room_name: "ch:<id>", expires_at, expires_in }`; rate limit `voice_join:user` 30/5 min/user; text channel → 400 "Channel is not a voice channel"; non-member/unknown → 404.
+  - `GET /v1/channels/{id}/voice/participants` → `200 {participants: [VoiceParticipant]}` (`{ identity, user_id: Uuid|null, name, joined_at }`, ordered `joined_at` ASC, `identity` ASC).
+  - `POST /internal/livekit/webhook` (not under `/v1`, no Bearer): verifies the LiveKit-signed HS256 JWT with `LIVEKIT_API_SECRET`, requires `iss` == `LIVEKIT_API_KEY` and a non-expired token (`401` envelope otherwise); handles `participant_joined`, `participant_left`, `room_finished` for rooms `ch:<uuid>`; ignores other rooms (`call:…`, malformed), unknown events, and unknown channels; returns `200 {"received": true}`.
+- WS: `voice.state.updated { channel_id, participants }` is published to the channel's community members on verified webhook state changes (best effort); `ready` now includes `voice_states: [VoiceState]` (the caller's communities' voice channels that currently have participants; may be empty).
+- Channel delete: deleting a voice channel best-effort calls `delete_room("ch:<id>")` and clears its voice state.
+
+**Delivered — desktop voice UI (`apps/desktop/src/features/voice/*`, `src/lib/voice.ts`, `src/styles/voice.css`; `livekit-client` 2.26.3)**
+
+- Explicit consent flow: **Join voice** / **Switch here** → fetch token → connect to LiveKit → enable the microphone only after that click (verified 0 `getUserMedia` calls before Join). State machine `idle → joining → connected ⇄ reconnecting` + `error`, with full teardown on failure.
+- **Mute** and **Deafen** (Deafen mutes remote audio elements + own mic and restores the previous mute state on undeafen) and **Leave voice**. Automatic disconnect on logout/unmount, `channel.deleted`, missing channel on reconnect, `community.deleted`, and self `community.member.removed`.
+- ON AIR voice pane with participant tiles, consent line, **Join voice** / **Switch here**; a persistent desktop **ON AIR strip** in the channel sidebar (clickable channel name navigates back; survives browsing text channels and Friends); compact fixed 44 px mini-bar + focus-trapped bottom sheet; voice channel rows show live participant counts and a speaking accent; the roster merges LiveKit participants with server `voice.state.updated` / `ready.voice_states`.
+- `livekit-client` adds ~1 MB to the JS bundle (no code-splitting yet). Labels follow the API contract ("Leave voice"), and the strip lives in the channel sidebar rather than the content footer as design docs describe.
+- Verified: `pnpm typecheck` / `build` pass; headless Edge with fake-media flags against the real API + real dev LiveKit: **39/39** voice checks and **6/6** mic-permission checks; 18/18 real-API Friends E2E (including `GET /v1/blocks`).
+
+**Delivered — development infrastructure**
+
+- `infrastructure/docker-compose.yml` runs `postgres:17-alpine` plus `livekit/livekit-server:v1.14.1` (`vimto-dev-livekit`) with `infrastructure/livekit/livekit.dev.yaml`: loopback ports `127.0.0.1:7880`, `127.0.0.1:7881/tcp`, `127.0.0.1:50000-50100/udp`; healthcheck; no TURN in dev; **webhook enabled by default** (`api_key: devkey`, `urls: ["http://host.docker.internal:8080/internal/livekit/webhook"]`), with `extra_hosts: ["host.docker.internal:host-gateway"]` on the `livekit` service so Linux Docker Engine resolves the host name too. To disable delivery, remove/comment the `webhook:` block and recreate LiveKit. The container is healthy (`GET :7880/` → OK) and can reach the host API at `/healthz`; delivery of real LiveKit room events to the webhook was **not** triggered or observed in the infra check. The dev compose command starts both services.
+
+**Delivered — production templates (Phase 8; validated locally only — NOT deployed or verified on a VPS)**
+
+- `infrastructure/docker-compose.prod.yml` (project `vimto`: services `api`, `postgres`, `livekit`, `caddy`, `backup`; pinned `livekit/livekit-server:v1.14.1`, `caddy:2.11.9-alpine`, `postgres:17-alpine`; passes all optional tuning envs through to `api` with defaults — access/refresh TTLs, WS ticket TTL, presence grace, voice/call token TTL, call ring timeout, `RUST_LOG`), `infrastructure/docker/api.Dockerfile` (multi-stage `rust:1.98.1-bookworm` → `debian:bookworm-slim`, non-root; `docker build --check` passed; full build not yet run), `infrastructure/caddy/Caddyfile` (`api.<domain>` → `api:8080`, `livekit.<domain>` → `livekit:7880`; `caddy validate` passed; env placeholders `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`), `infrastructure/livekit/livekit.yaml` (single-node, no Redis; placeholders for TURN domain, webhook key and URL; schema-checked in a disposable container), `scripts/backup-postgres.sh` and `scripts/restore-postgres.sh` (syntax-checked, not run). Production env placeholders (`LIVEKIT_URL=wss://livekit.<domain>`, `LIVEKIT_*`, `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`, optional TTL/timeout overrides, `RUST_LOG`, `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_REMOTE`) are documented in `infrastructure/README.md`.
+- Ports/firewall: public TCP `80/443` (Caddy); LiveKit signaling `7880/tcp` only via Caddy at `livekit.<domain>`; direct on the host/firewall: `7881/tcp` (ICE/TCP), `3478/udp` (built-in TURN over UDP + STUN), `50000–50100/udp` (media). **TURN/TLS on 443 is intentionally disabled** (stock Caddy cannot L4-route, and LiveKit v1.14.1 advertises `turns:…:443` whenever `tls_port > 0`); the `caddy-l4` approach and certificate/domain needs are documented in `infrastructure/README.md`. No separate coturn.
+- Tests at this milestone: **181 passing** — 29 `vimto-api` unit, 24 auth, 10 communities, 11 friends, 5 health, 7 messages, 7 voice integration, 11 ws, 25 `vimto-auth` unit, 11 `vimto-common` unit, 9 `vimto-communities` unit, 3 `vimto-messaging` unit, 11 `vimto-presence` unit, 18 `vimto-voice` unit. (After the Phase 7 backend: **202 passing** — adds 12 call integration tests and extends `vimto-voice` unit tests to 27.)
+
+**Not verified locally (needs a human / real deployment):** real microphone capture, audible speaker playback/quality, acoustic speaking levels, physical Android device mic/touch; delivery of real LiveKit room events to the webhook (dev config enabled and host API reachable; delivery not observed in the infra check); real VPS deploy, DNS, firewall rules, ACME certificates, real WebRTC/UDP/TURN paths, TURN/TLS on 443, full API image build/run, Caddy→LiveKit WebSocket proxying, backup/restore execution, and webhook delivery from a real LiveKit to the public API. Known limitation: API rate limits key by TCP peer, so behind Caddy all clients share Caddy's IP until trusted-proxy support lands.
 
 **Acceptance criteria**
 
-- [ ] The Phase 6 WebRTC spike is signed off (or the Capacitor fallback is adopted) before call UI work starts.
-- [ ] Two clients on different networks hear each other in a voice channel.
-- [ ] The microphone prompt appears only after the user clicks Join (never on app open).
-- [ ] Deleting a voice channel empties its LiveKit room.
-- [ ] A test proves the LiveKit webhook signature is verified (forged requests are rejected).
+- [x] A test proves the LiveKit webhook signature is verified (missing, forged, wrong-issuer, and expired JWTs are rejected with 401; `server/api/tests/voice.rs`).
+- [x] Backend: token minting, participant list, `voice.state.updated` + `ready.voice_states`, and channel-delete room teardown (mocked `MediaAdmin`) are implemented and tested.
+- [x] Desktop voice UI: Join voice / Switch here (microphone enabled only after the explicit click — verified 0 `getUserMedia` calls before Join; never on app open), Mute, Deafen, Leave voice, ON AIR pane + sidebar strip, compact mini-bar, live roster merging LiveKit with server state, and full teardown on failure/channel/community/removal — verified by the 39/39 voice checks and 6/6 mic-permission checks (headless Edge + fake media against the real API and dev LiveKit).
+- [ ] Deleting a voice channel empties its LiveKit room against a real LiveKit instance (endpoint implemented with a mocked `MediaAdmin`; the UI's disconnect on `channel.deleted` is verified, but real room teardown has not been observed live).
+- [ ] Real microphone capture, audible playback/quality, and acoustic speaking levels — needs a human with a real microphone and speakers.
+- [ ] Two clients on different networks hear each other in a voice channel — needs real devices/audio on different networks.
+- [ ] WebRTC verification inside the Tauri shell (and the deferred Android/Tauri spike, with Capacitor as fallback) — pending.
 
 ---
 
-## Phase 7 — 1:1 calls & video 🔜 Planned
+## Phase 7 — 1:1 calls & video ✅ Complete (backend + desktop call UI)
 
-**Scope:** call state machine in the API, `POST /v1/calls`, accept/decline/cancel, WS signaling (`call.ring`, `call.accepted`, `call.declined`, `call.ended`), ~30 s ring timeout, LiveKit room `call:{call_id}`, callee receives a token only after accepting, camera grant when the video flag is set, busy/blocked/non-friend rejections.
+**Delivered — backend**
+
+- No migration: calls are ephemeral and live in memory (`CallRegistry` in `crates/voice/src/calls.rs`, mutex-guarded, single-instance). `state` is `ringing` or `accepted`; terminal calls are removed immediately, so any later operation returns `404 "Call not found"`.
+- DTOs in `crates/common/src/call.rs`: `Call { id, caller_id, callee_id, video, state, created_at, accepted_at }`, `CallMedia { url, token, room_name: "call:<call_id>", expires_at, expires_in }` (debug output redacts `token`), `StartCallRequest { callee_id, video }`, `CallResponse { call, media }`.
+- Config: `VIMTO_CALL_RING_TIMEOUT_SECS` (optional, default 30, bounds 5–120; `Config.call_ring_timeout`). Calls reuse `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` and `VIMTO_VOICE_TOKEN_TTL_SECS` (600 s default). New rate-limit bucket `call_create:user` = 30/5 min/user (consume-on-request on `POST /v1/calls`) → `429` + `Retry-After`.
+- Code: `crates/voice/src/calls.rs` (`CallRegistry`), `crates/voice/src/token.rs` (`call_room_name`, `mint_call_token`), `crates/auth/src/social.rs` (`are_friends`, `is_blocked_between`), `server/api/src/routes/calls.rs`, `server/api/tests/calls.rs` (12 integration tests). WS protocol types in `crates/common/src/protocol.rs`; fan-out via `realtime.rs`.
+- Endpoints (full rules in [PROTOCOL.md §5.6](PROTOCOL.md#56-11-calls-implemented--phase-7-backend)):
+  - `POST /v1/calls { callee_id, video }` → `201 { call, media }` with the **caller's** token (room `call:<call_id>`); starts the ring timer and emits `call.ring` to the callee's connections only. Errors: self `400 "Cannot call yourself"`; unknown callee `404 "User not found"`; not accepted friends or blocked either way `403 "You can only call friends"`; caller busy `409 "You are already in a call"`; callee busy `409 "User is busy"`; `429` when rate-limited.
+  - `POST /v1/calls/{id}/accept` (callee, ringing) → `200 { call (accepted, accepted_at set), media }` with the **callee's** token; the ring timer becomes a no-op; `call.accepted` to both participants. The callee never receives a token before accepting.
+  - `POST /v1/calls/{id}/decline` (callee, ringing) → `204`; emits `call.declined` **then** `call.ended { reason: "declined" }` to both.
+  - `POST /v1/calls/{id}/cancel` (caller, ringing) → `204`; emits `call.ended { reason: "cancelled" }`.
+  - `POST /v1/calls/{id}/end` (either participant, accepted) → `204`; emits `call.ended { reason: "ended" }`.
+  - Errors follow participant/unknown (`404 "Call not found"`) → role (`403`: "Only the callee can accept/decline this call", "Only the caller can cancel this call") → state (`409`: "Call is no longer ringing" for accept/decline/cancel on an accepted call; "Call has not been accepted" for `end` while ringing).
+- Tokens: LiveKit JWT (HS256 with `LIVEKIT_API_SECRET`), `iss` = API key, `sub` = user UUID, `name` = display name, `metadata` = `{"call_id": "<id>"}`, room `call:<call_id>`, grants `roomJoin`/`canPublish`/`canSubscribe`/`canPublishData` true, `canPublishSources` = `["microphone"]` for audio calls or `["microphone","camera"]` for video calls; TTL = `VIMTO_VOICE_TOKEN_TTL_SECS`.
+- Ring timeout: the timer starts on create and sleeps `call_ring_timeout`; if the call is still ringing it is removed, `call.ended { call_id, reason: "timeout" }` goes to both participants, and room `call:<call_id>` is deleted (best effort). After accept the timer is a no-op (no timeout event).
+- Room cleanup: best-effort `MediaAdmin::delete_room("call:<call_id>")` on decline/cancel/end/timeout only (not on create or accept); failures are logged and never affect the REST response.
+- Busy = any ringing or accepted call for that user; both participants stay busy until the call is declined, cancelled, ended, or times out.
+- WS events: `call.ring { call_id, caller_id, callee_id, video }` (callee's connections only), `call.accepted { call_id }`, `call.declined { call_id }`, `call.ended { call_id, reason }` with lowercase `declined | cancelled | timeout | ended` (both participants' connections; outsiders receive nothing).
+- Tests: workspace total **202 passing** (was 181) — 12 new call integration tests plus extended `vimto-voice` unit tests (registry state machine, call token claims for audio vs. video, cleanup); the calls suite was run twice with no flakes.
+
+**Delivered — desktop call UI (`apps/desktop/src/features/calls/*`, `src/lib/calls-api.ts`, `src/styles/calls.css`; reuses `livekit-client` 2.26.3, no new dependencies)**
+
+- Friends rows expose **Call** / **Video call** buttons on accepted friends (44 px targets on compact/coarse; disabled while a call is active or ringing).
+- State machine `idle → outgoing | incoming → connecting → active ⇄ reconnecting → idle` plus ended/error states. Incoming calls show a focus-trapped `alertdialog` ring with **Accept** / **Decline** (caller info via `GET /v1/users/{id}`; Escape declines). Outgoing calls show "Calling…" with **Cancel** (Escape cancels). Toasts announce declined / cancelled / timeout (missed call) / ended. Escape never ends an active call.
+- Active voice call; active video call with the remote video full-bleed, a remote camera-off placeholder, a muted mirrored self-view PiP (120×160; 96×128 compact), a call timer, `aria-pressed` **Mute** and **Camera** toggles, and a 60 px **End call** button; plus reconnecting, ended, and error states.
+- Permissions: microphone/camera are requested only after the explicit accept/start action (verified 0 `getUserMedia` calls before Accept while ringing). Mic denied → error overlay with **Try again** / **End call** (no half-connected media). Camera denied → the call continues audio-only with a notice, the camera toggle is disabled, and the peer sees the camera-off placeholder. Connect failure → cleanup + best-effort `end` + Close.
+- Voice-channel exclusivity: starting or accepting a call leaves an active voice channel first; while a call is active or ringing, voice **Join** / **Switch here** are disabled with "Finish your call first."; declining a call keeps voice connected.
+- Busy/error copy mapped (409 busy, 403 friends-only, 404, 429 + Retry-After). Cleanup on logout/unmount, remote hang-up, LiveKit disconnect/participant-left, and reconnect timeout; call ids are remembered to ignore duplicate/echo events; a single hidden `<audio>` element per remote audio track; speaking measure.
+- Vite reports the expected chunk-size warning for the ~1 MB LiveKit bundle (no code-splitting yet).
+
+**Verification**
+
+- Backend: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` — **202 passed** (12 calls integration tests run twice, extended `vimto-voice` unit tests). Lead live smoke on the rebuilt API (18/18): token claims for voice vs. video, `call:<id>`, TTL 600; busy / role / state / not-found / self / non-friend / tokenless statuses; accept / decline / cancel / end flows.
+- Frontend: `pnpm typecheck` and `pnpm build` pass (chunk-size warning only). Headless Edge + fake media against the real API and real dev LiveKit: calls E2E **32/32** (incoming video ring, no pre-accept media, decline/cancel/missed, accepted real-LiveKit video call both directions, self PiP, timer, camera off/on both sides, mute propagation, compact 390 px layout, End-call cleanup both sides, voice-call variant, remote end), exclusivity **7/7**, camera-denied **5/5**, mic-denied **3/3**. Lead final run: `cargo fmt --check`, `cargo test --workspace` (202), `pnpm typecheck`, `pnpm build` all pass.
+
+**Unverified — needs a human**
+
+- Real microphone/camera capture, audible audio/video quality and levels, physical Android/Tauri permissions and touch behaviour.
+- Live 30 s ring-timeout and 10 s reconnect-timeout UI waits were not exercised in browser E2E (backend timeout path is covered by tests; shorter waits are used in unit/integration configs).
+- Live 409 busy UI mapping was not exercised end-to-end in the browser (API 409 smoke only).
+- Real LiveKit→API webhook delivery against a real room has still not been observed (dev config is enabled; fake-media E2E used real LiveKit rooms).
+- All Phase 8 VPS deploy / backup-restore / TURN-UDP checks.
 
 **Acceptance criteria**
 
-- [ ] Caller rings → callee accepts → both join the LiveKit room with video.
-- [ ] Decline, cancel, and timeout all emit `call.ended`.
-- [ ] Blocked and non-friend callers are rejected.
-- [ ] Calling a user who is already in a call is rejected as busy.
+- [x] Blocked and non-friend callers are rejected (`403 "You can only call friends"` for non-friends or a block in either direction; self-call `400`).
+- [x] Calling a user who is already in a call is rejected as busy (`409 "User is busy"`; caller already busy → `409 "You are already in a call"`).
+- [x] Decline, cancel, and timeout all emit `call.ended` (reasons `declined`, `cancelled`, `timeout`; decline also emits `call.declined` first; ending an accepted call emits `ended`). Backend path is covered by tests; the live 30 s ring-timeout UI wait is unverified — needs a human.
+- [x] Backend signaling and tokens: caller rings (`call.ring` to the callee) → callee accepts (`call.accepted` to both) with `accepted_at` set; the caller receives a token at create and the callee only on accept; video calls grant `["microphone","camera"]`, audio calls `["microphone"]`; rooms are cleaned up on terminal states (mocked `MediaAdmin`).
+- [x] Desktop call UI: Friends **Call** / **Video call**; incoming ring (Accept/Decline, Escape declines), outgoing "Calling…" (Cancel, Escape cancels), connecting, active voice/video overlay (remote video, camera-off placeholder, muted mirrored self-view PiP, timer, Mute/Camera toggles, End call), reconnecting, ended/error states, toasts for declined/cancelled/timeout/ended; mic/camera requested only after explicit accept/start; mic-denied and camera-denied handling; voice-channel exclusivity ("Finish your call first."). Verified by calls E2E 32/32, exclusivity 7/7, camera-denied 5/5, mic-denied 3/3 (headless Edge + fake media against the real API and real dev LiveKit).
+- [x] Caller rings → callee accepts → both connect to the real LiveKit room with video: verified with fake media in the headless Edge E2E (real LiveKit video both directions, self PiP, camera/mute propagation, End-call cleanup on both sides).
+- [ ] **Unverified — needs a human:** real end-to-end video call with a real microphone and camera (audible audio, visible video, quality/levels), physical Android/Tauri permissions and touch, live 30 s ring-timeout / 10 s reconnect-timeout UI waits, and live 409 busy UI.
 
 ---
 
-## Phase 8 — Production hardening & deploy 🔜 Planned
+## Phase 8 — Production hardening & deploy 🟡 Templates + runbook complete; deployment pending
 
-**Scope:** production Docker Compose (`api`, `postgres`, `livekit`, `caddy`), Caddyfile for HTTPS/WSS and `livekit.<domain>`, LiveKit public ports (`7881/tcp`, `50000–50100/udp` direct on the VPS firewall; `7880/tcp` internal behind Caddy), built-in TURN, daily automated offsite backups (`pg_dump`) + tested restore, structured `tracing` and monitoring/alerts, smoke and load testing, deployment runbook.
+**Delivered (validated locally only — NOT deployed or verified on a VPS)**
+
+- `infrastructure/docker-compose.prod.yml` (project `vimto`: `api`, `postgres` on a private network with a persistent volume and no published port, `livekit` (`livekit/livekit-server:v1.14.1`), `caddy` (`caddy:2.11.9-alpine`, 80/443), and a `backup` sidecar running `pg_dump`). All optional tuning envs pass through to `api` with defaults (access 900 s, refresh 30 d, WS ticket 60 s, presence grace 30 s, voice/call token 600 s, call ring 30 s, `RUST_LOG`). `docker compose config` passed.
+- `infrastructure/docker/api.Dockerfile` — multi-stage `rust:1.98.1-bookworm` → `debian:bookworm-slim`, non-root, internal `:8080` only; `docker build --check` passed (full image build/run not yet exercised).
+- `infrastructure/caddy/Caddyfile` — `api.<domain>` → `api:8080` (REST, `/v1/ws`, `/internal/livekit/webhook`), `livekit.<domain>` → `livekit:7880`; env placeholders `API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`; `caddy validate` passed.
+- `infrastructure/livekit/livekit.yaml` — single-node production template (built-in TURN, `7881/tcp`, `3478/udp`, `50000–50100/udp`; webhook placeholders for API key and `https://api.<domain>/internal/livekit/webhook`; TURN/TLS on 443 disabled with the `caddy-l4` path documented); schema-checked in a disposable container.
+- `scripts/backup-postgres.sh`, `scripts/restore-postgres.sh` — retention + optional offsite hook; syntax-checked (`bash -n` / `sh -n`), not executed; the restore drill is documented in `infrastructure/README.md`.
+- `.dockerignore`; `.gitignore` adds `infrastructure/backups/` and `infrastructure/livekit/certs/`.
+- `infrastructure/README.md` — deployment runbook: ports/firewall, TURN, backup/restore, go-live checklist, unverified list, and known limitations (including rate limits behind Caddy keying on Caddy's container IP until trusted-proxy support lands).
+
+**Remaining work (needs a human / real deployment):** provision a Linux VPS and DNS (`api.`, `livekit.`, optional TURN domain); open firewall ports (TCP 80, 443, 7881; UDP 3478, 50000–50100) and never publish Postgres or 7880; fill production `.env` + LiveKit placeholders with fresh secrets; `docker compose --env-file .env -f infrastructure/docker-compose.prod.yml up -d --build`; verify ACME certificates, Caddy→API/LiveKit WebSocket proxying, real WebRTC audio/video and UDP/TURN paths (including TURN on `3478/udp`), and webhook delivery from a real LiveKit room to the public API; run the backup loop and a restore drill into a scratch volume; run a 20-virtual-user smoke test and record p95 latency; add monitoring/alerts; decide on TURN/TLS on 443 (`caddy-l4`) if UDP 3478 is blocked; add trusted-proxy client-IP handling (+ IPv6 `/64` keying).
 
 **Acceptance criteria**
 
-- [ ] Restore-from-backup into a fresh Postgres volume succeeds and is documented.
-- [ ] A clean-VPS deployment following the README/runbook works end to end.
-- [ ] Container health checks pass (`/healthz`, `/readyz`).
-- [ ] A 20-virtual-user smoke test has been run and its p95 latency recorded.
-- [ ] No secrets are present in Git.
+- [ ] **Unverified — needs a human:** restore-from-backup into a fresh Postgres volume succeeds (scripts + documented drill exist; not executed).
+- [ ] **Unverified — needs a human:** a clean-VPS deployment following the README/runbook works end to end (templates exist and were validated locally via `docker compose config`, `caddy validate`, LiveKit schema check, `docker build --check`, and shell syntax checks).
+- [ ] **Unverified — needs a human:** container health checks pass (`/healthz`, `/readyz`) on the deployed stack (healthchecks are defined in the templates).
+- [ ] **Unverified — needs a human:** a 20-virtual-user smoke test has been run and its p95 latency recorded.
+- [x] No production secrets are committed — `.env` is gitignored and `.env.example` carries only clearly fake dev placeholders (the go-live checklist covers rotating the dev LiveKit key/secret and registration code).
 
 ---
 

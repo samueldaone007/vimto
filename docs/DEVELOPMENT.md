@@ -9,11 +9,11 @@ This guide covers local setup, environment variables, everyday commands, databas
 | Rust | stable ≥ 1.85 | Install via [rustup](https://rustup.rs/). Includes `cargo`, `rustfmt`, `clippy`. |
 | Node.js | 24 | Needed for the Vite/React frontend and pnpm. |
 | pnpm | 12 | Package manager for `apps/desktop`. |
-| Docker | Compose v2 | Runs the development Postgres container. |
+| Docker | Compose v2 | Runs the development stack: Postgres 17 and LiveKit (`livekit/livekit-server:v1.14.1`). |
 | SQLx CLI | latest 0.8-compatible | Optional. Only needed to create/run migrations (`sqlx-cli`). |
 | Tauri prerequisites | per OS | Required only for `tauri dev`; see the Tauri 2 documentation for Windows WebView2/build tools. |
 
-No Redis, no LiveKit, and no reverse proxy are needed for Phase 0 development — the dev environment is just the API, Postgres, and the frontend.
+No Redis and no reverse proxy are needed for development — the dev stack is the API, Postgres + LiveKit (from `infrastructure/docker-compose.yml`), and the frontend. The API requires LiveKit configuration since Phase 6, so the dev compose command starts both containers. The desktop voice and call UIs (`apps/desktop/src/features/voice/*`, `features/calls/*`, both on `livekit-client` 2.26.3) connect to the dev LiveKit service; real microphone/camera capture and audible audio-video quality still need a human with real devices.
 
 ## 2. First-time setup
 
@@ -64,10 +64,15 @@ The root `.env.example` is the current template (Phases 0–3). Copy it to `.env
 | `VIMTO_REFRESH_TOKEN_TTL_DAYS` | No | `30` | API | Refresh-token lifetime in days; must be an integer in **[1, 365]** (out-of-range fails startup). |
 | `VIMTO_WS_TICKET_TTL_SECS` | No | `60` | API | WebSocket ticket lifetime in seconds; must be an integer in **[5, 300]** (Phase 3). |
 | `VIMTO_PRESENCE_GRACE_SECS` | No | `30` | API | Grace window in seconds after a user's last WebSocket connection closes before `presence.updated offline` is published; must be an integer in **[1, 300]** (Phase 3). |
+| `LIVEKIT_URL` | **Yes** (Phase 6) | dev: `ws://127.0.0.1:7880` | API | Public LiveKit URL returned to clients by `voice/join`; must be a `ws://` or `wss://` URL with a host. Production: `wss://livekit.<domain>`. |
+| `LIVEKIT_API_KEY` | **Yes** (Phase 6) | dev: `devkey` | API + LiveKit | LiveKit API key — `iss` of minted voice tokens and the expected `iss` of webhook JWTs. Must be non-empty. The dev value matches `infrastructure/livekit/livekit.dev.yaml`; never reuse it in production. |
+| `LIVEKIT_API_SECRET` | **Yes** (Phase 6) | dev: `vimto_dev_livekit_secret_0123456789abcdef` | API + LiveKit | HMAC secret used to sign voice tokens and verify LiveKit webhooks; at least 32 characters (startup fails otherwise). The dev value is committed and dev-only — generate a real secret (`openssl rand -hex 32`) for production. |
+| `VIMTO_VOICE_TOKEN_TTL_SECS` | No | `600` | API | LiveKit token lifetime in seconds for voice channels **and** 1:1 calls; must be an integer in **[30, 3600]** (out-of-range fails startup). |
+| `VIMTO_CALL_RING_TIMEOUT_SECS` | No | `30` | API | Ring timeout in seconds for an unanswered 1:1 call: when it fires, the call is removed, `call.ended { reason: "timeout" }` is emitted, and the LiveKit room is deleted (best effort). Must be an integer in **[5, 120]** (out-of-range fails startup). |
 
-`DATABASE_URL`, `VIMTO_REGISTRATION_CODE`, and `VIMTO_JWT_SECRET` are always required, and `VIMTO_CORS_ORIGINS` is additionally required whenever `VIMTO_ENV=production` (in development it falls back to the dev origins above). Token/TTL values are range-checked (`[1, 3600]` s, `[1, 365]` days, `[5, 300]` s for WS tickets, `[1, 300]` s for presence grace). Configuration is validated fail-fast at startup, and `Debug` output for the config redacts the secrets (`[redacted]`).
+`DATABASE_URL`, `VIMTO_REGISTRATION_CODE`, `VIMTO_JWT_SECRET`, `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` are always required, and `VIMTO_CORS_ORIGINS` is additionally required whenever `VIMTO_ENV=production` (in development it falls back to the dev origins above). Token/TTL values are range-checked (`[1, 3600]` s, `[1, 365]` days, `[5, 300]` s for WS tickets, `[1, 300]` s for presence grace, `[30, 3600]` s for voice/call tokens, `[5, 120]` s for the call ring timeout). 1:1 calls reuse `LIVEKIT_URL`/`LIVEKIT_API_KEY`/`LIVEKIT_API_SECRET` and `VIMTO_VOICE_TOKEN_TTL_SECS`. Configuration is validated fail-fast at startup, and `Debug` output for the config redacts the secrets (`[redacted]`); `VoiceJoinResponse` and `CallMedia` redact their tokens.
 
-**Realtime internal defaults (not environment variables, not configurable without code):** server WebSocket Ping every 25 s; a socket with no inbound frame for 75 s is closed; event-bus capacity 1024 events per subscriber (a lagging subscriber is disconnected); at most 20 live WS tickets per user (oldest evicted); `typing.start` coalesced per `(user, channel)` to one broadcast per 3 s (test-overridable via `Config.typing_coalesce_window`).
+**Realtime internal defaults (not environment variables, not configurable without code):** server WebSocket Ping every 25 s; a socket with no inbound frame for 75 s is closed; event-bus capacity 1024 events per subscriber (a lagging subscriber is disconnected); at most 20 live WS tickets per user (oldest evicted); `typing.start` coalesced per `(user, channel)` to one broadcast per 3 s (test-overridable via `Config.typing_coalesce_window`). The call ring timeout defaults to 30 s and is env-configurable via `VIMTO_CALL_RING_TIMEOUT_SECS` (`Config.call_ring_timeout`).
 
 ### 3.2 Frontend variable
 
@@ -79,15 +84,16 @@ The `vimto-api` binary loads `.env` from the working directory when present (`do
 
 **Startup sequence:** `dotenvy` loads `.env` → `Config` fails fast on invalid/missing values → tracing initializes → `PgPool` connects → embedded SQLx migrations run automatically (failure exits nonzero) → router is built → TCP listener binds with `ConnectInfo<SocketAddr>` → serves with graceful shutdown.
 
-Future phases will also introduce LiveKit configuration (API key/secret, URL, webhook settings) for the API and LiveKit itself; those are documented when Phase 6/8 arrives.
+LiveKit settings (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) are required since Phase 6; `.env.example` carries the dev values that match `infrastructure/livekit/livekit.dev.yaml`. Production-only variables (`API_DOMAIN`, `LIVEKIT_DOMAIN`, `ACME_EMAIL`, `BACKUP_RETENTION_DAYS`, `BACKUP_INTERVAL_SECONDS`, `BACKUP_REMOTE`) and the production templates are documented in [`infrastructure/README.md`](../infrastructure/README.md).
 
 ## 4. Common commands
 
 | Task | Command |
 | --- | --- |
-| Start dev Postgres | `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d` |
-| Stop dev Postgres | `docker compose --env-file .env -f infrastructure/docker-compose.yml down` |
+| Start dev stack (Postgres + LiveKit) | `docker compose --env-file .env -f infrastructure/docker-compose.yml up -d` |
+| Stop dev stack | `docker compose --env-file .env -f infrastructure/docker-compose.yml down` |
 | Postgres logs | `docker compose --env-file .env -f infrastructure/docker-compose.yml logs -f postgres` |
+| LiveKit logs | `docker compose --env-file .env -f infrastructure/docker-compose.yml logs -f livekit` |
 | Run the API | `cargo run -p vimto-api` |
 | Check liveness | `curl http://127.0.0.1:8080/healthz` |
 | Check readiness | `curl http://127.0.0.1:8080/readyz` |
@@ -104,15 +110,22 @@ Future phases will also introduce LiveKit configuration (API key/secret, URL, we
 
 Frontend CI runs `pnpm install --frozen-lockfile`, `pnpm typecheck`, and `pnpm build` inside `apps/desktop`.
 
-After registering a local account, you can exercise the API with `curl` — e.g. `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/users/me`, `POST /v1/communities`, `POST /v1/channels/{id}/messages`; see [PROTOCOL.md §4](PROTOCOL.md#4-authentication-and-users-implemented-phases-1-and-3), §5, and §6 for request/response shapes. The desktop UI (`pnpm --dir apps/desktop dev` or `tauri dev`) covers registration with an invite code, sign-in, session restore, the community workspace (create/join, settings tabs, channels), and the profile dialog/sign-out. Text channels currently show a Phase 4 placeholder and voice channels a "later phase" placeholder — the WS client/presence UI and chat UI are pending.
+After registering a local account, you can exercise the API with `curl` — e.g. `POST /v1/auth/register`, `POST /v1/auth/login`, `GET /v1/users/me`, `POST /v1/communities`, `POST /v1/channels/{id}/messages`, `POST /v1/friends/requests`, `POST /v1/channels/{id}/voice/join`, `POST /v1/calls`; see [PROTOCOL.md](PROTOCOL.md) (§4 auth, §5 REST, §6 WebSocket) for request/response shapes. The desktop UI (`pnpm --dir apps/desktop dev` or `tauri dev`) covers invite-code auth and session restore, the community workspace, the message ledger (send/edit/delete, unread markers, typing), the Friends plate (Friends / Requests / Blocked, search, presence, **Call** / **Video call** buttons), profile dialog, sign-out, **voice channels** (Join voice / Switch here — the microphone is requested only after that click — Mute, Deafen, Leave voice, the ON AIR voice pane and sidebar strip, compact mini-bar), and **1:1 calls** (incoming Accept/Decline ring, outgoing "Calling…" with Cancel, active voice/video overlay with remote video, camera-off placeholder, muted mirrored self-view PiP, timer, Mute/Camera toggles, End call; reconnecting/ended/error states; toasts for declined/cancelled/timeout/ended). Starting or accepting a call leaves an active voice channel first and disables voice Join/Switch with "Finish your call first." while a call is active or ringing.
+
+**Local voice testing.** `POST /v1/channels/{id}/voice/join` returns the dev LiveKit URL (`ws://127.0.0.1:7880`) and a signed token; in the app, open a voice channel and click **Join voice** / **Switch here** — the microphone is requested only after that click, and real audio needs a microphone and speakers (not yet verified by a human). The dev LiveKit config **enables the webhook by default** (`webhook.api_key: devkey`, `urls: ["http://host.docker.internal:8080/internal/livekit/webhook"]` in `infrastructure/livekit/livekit.dev.yaml`), so room events reach the host-run API and populate the in-memory participant list and `voice.state.updated`; the dev `livekit` service declares `extra_hosts: ["host.docker.internal:host-gateway"]` so the same name resolves on Linux Docker Engine as well as Docker Desktop. To disable webhook delivery, remove or comment the `webhook:` block in `livekit.dev.yaml` and recreate LiveKit (`docker compose --env-file .env -f infrastructure/docker-compose.yml up -d --force-recreate livekit`). Note: delivery of real LiveKit room events to the webhook was not observed in the infra check (container healthy, host API reachable from the container), and the automated voice/call UI checks used fake media flags.
+
+**Local call testing.** Open **Friends**, find an accepted friend, and click **Call** or **Video call** (or use `POST /v1/calls` directly); the callee sees an incoming ring with Accept / Decline. Microphone and camera are requested only after starting or accepting a call — never while merely ringing. Mic denial shows an error overlay (Try again / End call); camera denial continues audio-only with a notice. The automated calls E2E (32/32 + 7/7 exclusivity + 5/5 camera-denied + 3/3 mic-denied) ran in headless Edge with fake-media flags against the real API and real dev LiveKit; real microphone/camera capture and audible audio-video quality still need a human. The `livekit-client` bundle (~1 MB) triggers Vite's chunk-size warning; that is expected until code-splitting is added.
+
+`infrastructure/README.md` documents the dev LiveKit setup and the production templates (`docker compose -f infrastructure/docker-compose.prod.yml` — not deployed).
 
 ## 5. Database migrations
 
-Migrations live in the root `migrations/` directory. They are **embedded in the API binary** via `sqlx::migrate!("../../migrations")` and **applied automatically at API startup** after the pool connects; if a migration fails, the API exits nonzero. Four migrations exist after Phases 1–4:
+Migrations live in the root `migrations/` directory. They are **embedded in the API binary** via `sqlx::migrate!("../../migrations")` and **applied automatically at API startup** after the pool connects; if a migration fails, the API exits nonzero. Five migrations exist after Phase 5 (Phase 6 added none — voice state is in memory):
 - `migrations/20261221000001_create_auth_tables.sql` — `citext` extension plus `users` and `refresh_tokens`.
 - `migrations/20261221000002_refresh_tokens_expires_at_idx.sql` — index `refresh_tokens_expires_at_idx` on `refresh_tokens(expires_at)`, reserved for a future expiry/revocation pruning job (pruning is deferred; there are no background workers).
 - `migrations/20261221000003_create_communities_tables.sql` — `communities`, `community_members` (partial unique index: one owner per community), `channels`.
 - `migrations/20261221000004_create_messages_tables.sql` — `messages` (index `(channel_id, id DESC)`) and `channel_reads`.
+- `migrations/20261221000005_create_friendship_tables.sql` — `friendships` (canonical pair, `UNIQUE (user_a, user_b)`) and `user_blocks`.
 
 `sqlx-cli` remains the tool for authoring new migrations.
 
@@ -147,7 +160,7 @@ Phases 1–4 migrations are all applied automatically; later phases add their ta
 - **Never edit a migration that has already been applied** to a shared database; add a new migration instead.
 - Migrations are forward-only in shared environments. Reversible (`-r`) migrations are for local convenience only.
 - Runtime SQL lives in the owning domain crate (for example `crates/auth/src/service.rs`), using **runtime SQLx queries** (`query` / `query_as` with bound parameters) — not `query!` macros. Never interpolate user input into SQL strings. Migrations are reviewed like code.
-- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v`, bring Postgres back up, and start the API (or run `sqlx migrate run`). This deletes local data only. The dev database holds the Phase 1–4 tables and rows created by the API and tests.
+- To rebuild a local database from scratch, remove the dev volume with `docker compose --env-file .env -f infrastructure/docker-compose.yml down -v`, bring Postgres back up, and start the API (or run `sqlx migrate run`). This deletes local data only. The dev database holds the Phase 1–5 tables and rows created by the API and tests.
 
 ### 5.5 Offline/compile-time-checked queries (future)
 
@@ -166,26 +179,28 @@ The generated `.sqlx/` directory would then be committed. The CI Postgres servic
 
 | Layer | Where | What it covers |
 | --- | --- | --- |
-| Unit tests | Domain crates (`crates/*`) and `server/api` modules | Pure logic: validation, password hashing/token rules, config parsing, error mapping, rate limiter, community role rules, ticket store, presence/event bus, message validation/typing coalescing, wire DTOs. No HTTP server or database needed. |
-| Integration tests | `server/api/tests/` | Routes, extractors, error mapping, SQL queries, session rotation, permissions, pagination, rate limits, and WebSocket flows. `health.rs` uses an in-process router with a lazy pool (no database); `auth.rs`, `communities.rs`, `messages.rs`, and `ws.rs` run against a real Postgres (local compose or the CI service). |
-| Permission tests | Per phase | Negative authorization cases for each phase's acceptance criteria: Phase 1 auth/ownership, Phase 2 communities/channels (non-member 404, role rules, invite rotation/expiry, ownership transfer), Phase 4 messages (author/admin-only edit/delete, non-member rejection, voice-channel rejection). |
+| Unit tests | Domain crates (`crates/*`) and `server/api` modules | Pure logic: validation, password hashing/token rules, config parsing, error mapping, rate limiter, community role rules, ticket store, presence/event bus, message validation/typing coalescing, friendship/block/search rules, voice token claims, webhook parsing/verification, voice state store, call registry state machine, call token claims (mic vs. mic+camera), wire DTOs. No HTTP server or database needed. |
+| Integration tests | `server/api/tests/` | Routes, extractors, error mapping, SQL queries, session rotation, permissions, pagination, rate limits, friendship flows, voice join/webhook behavior, 1:1 call flows (ring/accept/decline/cancel/end/timeout, busy, errors, rate limits, WS events), and WebSocket flows. `health.rs` uses an in-process router with a lazy pool (no database); `auth.rs`, `communities.rs`, `messages.rs`, `friends.rs`, `voice.rs`, `calls.rs`, and `ws.rs` run against a real Postgres (local compose or the CI service). |
+| Permission tests | Per phase | Negative authorization cases for each phase's acceptance criteria: Phase 1 auth/ownership, Phase 2 communities/channels (non-member 404, role rules, invite rotation/expiry, ownership transfer), Phase 4 messages (author/admin-only edit/delete, non-member rejection, voice-channel rejection), Phase 5 friends/blocks (recipient-only, blocked-either-way, no reverse duplicates), Phase 6 voice (non-member 404, text channel 400, unsigned/forged webhook 401), Phase 7 calls (non-friend/blocked 403, wrong-role 403, state 409, non-participant 404, self-call 400, busy 409). |
 | Frontend checks | CI frontend job | Frozen-lockfile install, typecheck, production build. |
 
 ### 6.2 Running tests
 
-**Postgres must be running and `DATABASE_URL` must be set (or present in the root `.env`) for the database-backed tests** in `server/api/tests/`. Bring up the dev database first, then run the suite:
+**Postgres must be running and `DATABASE_URL` must be set (or present in the root `.env`) for the database-backed tests** in `server/api/tests/`. Bring up the dev stack first (the compose command starts Postgres and LiveKit), then run the suite:
 
 ```powershell
 docker compose --env-file .env -f infrastructure/docker-compose.yml up -d
 cargo test --workspace              # all Rust tests (reads DATABASE_URL or the root .env)
-cargo test -p vimto-api -p vimto-auth -p vimto-common -p vimto-communities -p vimto-messaging -p vimto-presence   # targeted crates
+cargo test -p vimto-voice -p vimto-auth -p vimto-messaging   # targeted crates
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The DB-backed integration tests run the embedded migrations themselves once per test binary (and load `DATABASE_URL` from the root `.env` if it is not already in the environment), so no manual migration step is required before `cargo test` — only a reachable Postgres. They panic with a clear message if the database cannot be reached. The WebSocket integration tests (`server/api/tests/ws.rs`) connect a real WebSocket client using `tokio-tungstenite` + `futures-util` (dev-dependencies of `vimto-api`) to the in-process router.
+The DB-backed integration tests run the embedded migrations themselves once per test binary (and load `DATABASE_URL` from the root `.env` if it is not already in the environment), so no manual migration step is required before `cargo test` — only a reachable Postgres. They panic with a clear message if the database cannot be reached. The WebSocket integration tests (`server/api/tests/ws.rs`) connect a real WebSocket client using `tokio-tungstenite` + `futures-util` (dev-dependencies of `vimto-api`) to the in-process router. Voice and call tests do not need a live LiveKit server: webhook handling is exercised with JWTs signed using the test API secret, call tokens are checked by signature/claims, call state lives in the in-memory `CallRegistry`, and LiveKit room deletion is mocked through the `MediaAdmin` trait.
 
-At the Phase 4 backend milestone the suite is **140 passing tests**: 29 `vimto-api` unit, 24 `auth` integration, 10 `communities` integration, 5 `health` integration, 7 `messages` integration, 11 `ws` integration, 20 `vimto-auth` unit, 11 `vimto-common` unit, 9 `vimto-communities` unit, 3 `vimto-messaging` unit, 11 `vimto-presence` unit. (Phase 5 is in progress; update these counts when it lands.)
+At the final v1 state (Phases 0–7) the suite is **202 passing tests**: 29 `vimto-api` unit, 24 `auth` integration, 10 `communities` integration, 11 `friends` integration, 5 `health` integration, 7 `messages` integration, 7 `voice` integration, 12 `calls` integration, 11 `ws` integration, 25 `vimto-auth` unit, 11 `vimto-common` unit, 9 `vimto-communities` unit, 3 `vimto-messaging` unit, 11 `vimto-presence` unit, 27 `vimto-voice` unit. (The calls suite was run twice with no flakes; the Phase 7 desktop call UI added no backend tests.)
+
+**Relevant dependencies:** `jsonwebtoken` 9 signs and verifies tokens directly (access JWTs and LiveKit voice/call/webhook JWTs); `livekit-api` 0.12.3 (`services` + `rustls-tls-webpki-roots`, default features off) is used only for the LiveKit admin room-delete call behind `MediaAdmin`; `tokio-tungstenite`/`futures-util` are dev-dependencies for WebSocket tests. Frontend: `livekit-client` 2.26.3 powers voice channels and 1:1 calls (`src/lib/voice.ts`, `src/lib/calls-api.ts`, `features/voice/*`, `features/calls/*`; no new dependencies were added for calls) and adds roughly 1 MB to the JS bundle (Vite chunk-size warning; no code-splitting yet).
 
 Guidance:
 
@@ -235,7 +250,7 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 
 ### 7.4 Security
 
-- **No secrets in Git.** Never commit `.env`, real credentials, API keys, registration codes, or JWT secrets. `.env.example` holds clearly fake dev placeholders only (`CHANGE_ME_DEV_CODE`, a placeholder JWT secret). `Config`'s `Debug` output redacts secrets; keep it that way.
+- **No secrets in Git.** Never commit `.env`, real credentials, API keys, registration codes, JWT secrets, or `LIVEKIT_API_SECRET`. `.env.example` holds clearly fake **dev-only** placeholders (`CHANGE_ME_DEV_CODE`, a placeholder JWT secret, and the LiveKit dev key/secret that matches the committed `infrastructure/livekit/livekit.dev.yaml`) — production must use its own values (`LIVEKIT_URL=wss://livekit.<domain>`, fresh API key, ≥ 32-char secret). `Config`'s `Debug` output redacts secrets; keep it that way.
 - **Passwords:** Argon2id only (default params, on `spawn_blocking`; dummy verification for unknown usernames on login). Never log passwords, password hashes, access tokens, refresh tokens, or WS tickets.
 - **Access tokens:** HS256 JWT signed with `VIMTO_JWT_SECRET` (≥ 32 bytes), default TTL 900 s (1–3600 range enforced at startup), claims `sub`/`iat`/`exp`/`iss="vimto"`/`jti`/`typ="access"`, leeway 0. Kept in client memory only. Already-issued tokens stay valid until expiry even after logout (residual window ≤ access TTL).
 - **Refresh tokens:** 32 random bytes (base64url, no padding); only the SHA-256 hash is stored. TTL default 30 days (1–365 range enforced at startup). Rotate on every use; the replacement inherits `user_agent`; revoke the whole family on reuse and log a `warn!` with `user_id`/`family_id` only. Logout is idempotent, revokes only the caller's presented token (other sessions stay active), and is a no-op for an already-rotated token. Expired/revoked row pruning is deferred (no background workers in Phase 1).
@@ -244,13 +259,15 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - **Client storage:** refresh tokens go in OS secure storage (desktop: OS keychain via Tauri `keyring` commands), never `localStorage`; the browser-dev fallback keeps them in memory only.
 - **Rate-limit keys:** key by the TCP peer IP (`ConnectInfo<SocketAddr>`), never trust `X-Forwarded-For`; include `Retry-After` on every 429 and expose it via CORS. Login buckets record failures only (checked before authentication); register and refresh consume on every request.
 - **CORS:** keep `VIMTO_CORS_ORIGINS` an explicit allowlist; do not enable wildcard origins with credentials. With `VIMTO_ENV=production` the variable is mandatory (unset/blank fails startup).
-- **Media:** mic/camera acquisition only after explicit user action (Join / accept). Mute and deafen are client-side state only.
-- **Rate limits:** register, refresh, community join (`join:ip` 10/5 min/IP), WS ticket (`ws_ticket:user` 30/5 min/user), and message send (`message_send:user` 60/min/user) consume a slot on every request; login counts failed attempts only. LiveKit token issuance (Phase 6) follows the same trait.
+- **Media:** mic/camera acquisition only after explicit user action (Join / call accept). Mute and deafen are client-side state only. Voice tokens are short-lived (default 600 s, range 30–3600), scoped to room `ch:<channel_id>` with microphone-only publish sources, signed with `LIVEKIT_API_SECRET`, and never logged (`VoiceJoinResponse` debug output redacts the token).
+- **1:1 calls:** call state is in memory (`CallRegistry`, single-instance; no migration, nothing persisted; a restart drops active calls). Only the callee gets a token, and only after accepting; call tokens are scoped to room `call:<call_id>` with `metadata: {"call_id": …}` and `canPublishSources` `["microphone"]` or `["microphone","camera"]` depending on the `video` flag, TTL `VIMTO_VOICE_TOKEN_TTL_SECS`, never logged (`CallMedia` debug output redacts the token). Participants must be accepted friends with no block either way, and neither participant may already be in a ringing or accepted call. Terminal states (decline, cancel, end, or the `VIMTO_CALL_RING_TIMEOUT_SECS` ring timeout) emit `call.ended` and best-effort delete the LiveKit room; failures never affect the REST response. Desktop call UI: microphone/camera are requested only after the explicit start/accept action (0 `getUserMedia` before Accept while ringing); mic denied shows an error overlay (Try again / End call), camera denied continues audio-only with a notice; starting or accepting a call leaves an active voice channel first and voice Join/Switch is disabled ("Finish your call first.") while a call is active or ringing; Escape declines incoming, cancels outgoing, and never ends an active call.
+- **LiveKit webhook:** `POST /internal/livekit/webhook` verifies the HS256 JWT with `LIVEKIT_API_SECRET`, requires `iss` == `LIVEKIT_API_KEY` and a non-expired token, and answers `401 UNAUTHORIZED` otherwise; only rooms named `ch:<uuid>` affect state. Every verified, parseable event returns `200 { "received": true }`. The production webhook URL is served through Caddy under the API domain; in dev the webhook is **enabled by default** in `livekit.dev.yaml` (URL `http://host.docker.internal:8080/internal/livekit/webhook`, `api_key: devkey`) and can be disabled by removing or commenting the `webhook:` block and recreating the `livekit` service.
+- **Rate limits:** register, refresh, community join (`join:ip` 10/5 min/IP), WS ticket (`ws_ticket:user` 30/5 min/user), message send (`message_send:user` 60/min/user), friend requests (`friend_request:user` 20/h/user), user search (`user_search:user` 60/min/user), voice join (`voice_join:user` 30/5 min/user), and call creation (`call_create:user` 30/5 min/user) consume a slot on every request; login counts failed attempts only.
 
 ### 7.5 Real-time and state
 
 - WebSocket events are best-effort; REST is the source of truth after reconnect. Never make correctness depend on receiving a WS frame.
-- In-process state (the `RateLimiter`, and later `EventBus`, `PresenceStore`, `TicketStore`) must be accessed through its trait so Redis adapters can be added without rewriting domain logic. The system is single-instance until those adapters exist.
+- In-process state (`RateLimiter`, `EventBus`, `PresenceStore`, `TicketStore`, `VoiceStateStore`, `CallRegistry`) must be accessed through its trait or store abstraction so Redis adapters / external stores can be added without rewriting domain logic. The system is single-instance until those adapters exist. A restart empties the in-memory voice map until new LiveKit webhooks arrive and drops any ringing/accepted calls.
 
 ### 7.6 Rust and TypeScript style
 
@@ -263,24 +280,26 @@ CI must stay green on every change. See [ROADMAP.md](ROADMAP.md) for phase accep
 - Record significant architecture decisions as ADRs in `docs/adr/` (next number `0009`).
 - Clearly label planned features as planned; do not document unimplemented behavior as if it were live.
 
-## 8. Repository artifact map (after Phase 4 backend / Phase 2 UI)
+## 8. Repository artifact map (final v1 state: Phases 0–7 complete; Phase 8 templates added)
 
 | Path | Purpose |
 | --- | --- |
 | `README.md` | Project overview, quickstart, documentation index. |
 | `context.md` | Single-file agent/contributor quick context (owned by the project lead; may lag the latest phase). |
-| `docs/reports/` | Per-phase reports (e.g., `phase-1.md`). |
-| `.env.example` | Environment template (Phases 0–3 variables, including optional WS/presence settings). |
+| `docs/reports/` | Per-phase reports: `phase-1.md`, `phase-2.md`, `phase-3-4.md`, `phase-5.md`, `phase-6.md`, `phase-7.md`, `phase-8.md`. |
+| `.env.example` | Environment template: Phases 0–6 variables incl. optional WS/presence/voice TTLs and the dev LiveKit URL/key/secret (dev-only, matching `livekit.dev.yaml`). |
 | `Cargo.toml` | Root Cargo workspace (MIT). |
-| `crates/common` | Wire DTOs (users, auth, communities/channels, messages, read state), authoritative WebSocket protocol types (`protocol.rs`), protocol version. |
-| `crates/auth` | Auth domain: validation, Argon2id passwords, HS256 access tokens, refresh-token rotation/family revocation, users/profile services with SQLx queries. (Friends/blocks for Phase 5 in progress.) |
-| `crates/communities` | Implemented (Phase 2): community/member/channel services, role rules, invite codes, validation, SQLx queries. |
-| `crates/messaging` | Implemented (Phase 4): message and read-state services, validation, cursor pagination, typing coalescing helpers. |
-| `crates/presence` | Implemented (Phase 3): in-process `TicketStore`, `PresenceStore`, `EventBus` trait implementations. |
-| `server/api` | Axum 0.8 binary + library (`vimto-api`): config, error envelope, rate limiter, extractors, `realtime.rs` (presence/fan-out glue), routes (`/healthz`, `/readyz`, `/v1/auth/*`, `/v1/users/*`, `/v1/communities/*`, `/v1/channels/*`, `/v1/messages/*`, `/v1/ws`; `routes/ws.rs`), tests (`tests/{health,auth,communities,messages,ws}.rs`). |
-| `crates/voice` | Placeholder for Phases 6–7 (LiveKit tokens, voice/call rules). |
-| `infrastructure/docker-compose.yml` | Development Postgres 17 service. |
-| `migrations/` | SQLx migrations, embedded and applied at API startup: `…0001` auth tables, `…0002` `refresh_tokens(expires_at)` index, `…0003` communities/members/channels, `…0004` messages/channel_reads. |
-| `apps/desktop` | Tauri 2 + React + TypeScript client (Cordial Press design): sign-in, invite-code registration, session restore via refresh token in the OS keychain (Tauri `keyring` commands; service `com.vimto.desktop`, account `vimto-refresh-token`), three-pane community workspace (community spine, channel index, content area), create/join dialogs, community settings tabs (General / Invites / Members / Channels), ownership-transfer and leave/delete confirmations, profile dialog, sign-out, health colophon. Text channels show a Phase 4 placeholder and voice channels a later-phase placeholder; WS client/presence UI and chat UI are pending. |
+| `crates/common` | Wire DTOs (users, auth, communities/channels, messages, read state, friends/blocks, voice, calls in `src/call.rs`), authoritative WebSocket protocol types (`protocol.rs`), protocol version. |
+| `crates/auth` | Auth domain: validation, Argon2id passwords, HS256 access tokens, refresh-token rotation/family revocation, users/profiles, and social services (`src/social.rs`: friends, requests, blocks, user search, plus `are_friends`/`is_blocked_between` used for call eligibility). |
+| `crates/communities` | Community/member/channel services, role rules, invite codes, validation, SQLx queries. |
+| `crates/messaging` | Message and read-state services, validation, cursor pagination, typing coalescing helpers. |
+| `crates/presence` | In-process `TicketStore`, `PresenceStore`, `EventBus` trait implementations. |
+| `crates/voice` | Implemented (Phases 6–7): LiveKit token minting for voice and call rooms (`token.rs`: `call_room_name`, `mint_call_token`), in-memory `VoiceStateStore` (`state.rs`), in-memory `CallRegistry` (`calls.rs`: ringing/accepted state, busy lookup, terminal removal), webhook parsing/verification (`webhook.rs`), `MediaAdmin` trait + `livekit-api` room deletion (`media.rs`). |
+| `server/api` | Axum 0.8 binary + library (`vimto-api`): config (incl. `call_ring_timeout`), error envelope, rate limiter, extractors, `realtime.rs` (presence/fan-out glue, call event publish helpers), `typing.rs`, routes (`/healthz`, `/readyz`, `/v1/*` incl. `/v1/ws`, `/v1/friends/*`, `/v1/blocks`, `/v1/channels/{id}/voice/*`, `/v1/calls*`, plus `/internal/livekit/webhook`; `routes/{auth,users,social,communities,messages,voice,calls,ws}.rs`), tests (`tests/{health,auth,communities,friends,messages,voice,calls,ws}.rs`). |
+| `infrastructure/docker-compose.yml` | Dev stack: `postgres:17-alpine` (`vimto-dev-postgres`) + `livekit/livekit-server:v1.14.1` (`vimto-dev-livekit`, config `infrastructure/livekit/livekit.dev.yaml`, loopback ports 7880/tcp, 7881/tcp, 50000–50100/udp, `extra_hosts: host.docker.internal:host-gateway`; webhook enabled by default → `http://host.docker.internal:8080/internal/livekit/webhook`). |
+| `infrastructure/docker-compose.prod.yml`, `infrastructure/docker/api.Dockerfile`, `infrastructure/caddy/Caddyfile`, `infrastructure/livekit/livekit.yaml`, `.dockerignore` | Production templates (Phase 8): `api`, `postgres`, `livekit`, `caddy`, `backup` services; optional tuning envs pass through to `api`; validated locally only — **not deployed/verified on a VPS** (see `infrastructure/README.md` and `docs/reports/phase-8.md`). |
+| `scripts/backup-postgres.sh`, `scripts/restore-postgres.sh` | Backup/restore scripts for the production backup service (syntax-checked; not executed yet). |
+| `migrations/` | SQLx migrations, embedded and applied at API startup: `…0001` auth tables, `…0002` `refresh_tokens(expires_at)` index, `…0003` communities/members/channels, `…0004` messages/channel_reads, `…0005` friendships/user_blocks. |
+| `apps/desktop` | Tauri 2 + React + TypeScript client (Cordial Press design): sign-in, invite-code registration, session restore via refresh token in the OS keychain (Tauri `keyring`; service `com.vimto.desktop`, account `vimto-refresh-token`), community workspace (spine, channel index, settings tabs), message ledger/chat (`features/chat/*`), realtime provider + presence + connection status (`features/realtime/*`, `lib/realtime.ts`), Friends plate (`features/friends/*`: Friends / Requests / Blocked, debounced search), profile dialog, sign-out, health colophon, and the voice UI (`features/voice/*`, `src/lib/voice.ts`, `src/styles/voice.css`; `livekit-client` 2.26.3): explicit Join voice / Switch here (mic only after the click), Mute, Deafen, Leave voice, ON AIR pane + sidebar strip, compact mini-bar, live roster merging LiveKit with server state; and the call UI (`features/calls/*`, `src/lib/calls-api.ts`, `src/styles/calls.css`): Call / Video call buttons on accepted friends, incoming Accept/Decline ring, outgoing "Calling…" with Cancel, active voice/video overlay (remote video, camera-off placeholder, muted mirrored self-view PiP, timer, Mute/Camera toggles, End call), reconnecting/ended/error states, toasts, consent-only mic/camera, and voice-channel exclusivity. |
 | `.github/workflows/ci.yml` | Rust and frontend CI. |
 | `docs/` | Architecture, protocol, development, roadmap, ADRs, reports, and UX/design docs (`docs/design/`, owned by the design track). |

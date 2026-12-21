@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize, Serializer};
 use uuid::Uuid;
 
 use crate::PROTOCOL_VERSION;
+use crate::call::CallEndReason;
 use crate::community::{Channel, Community, Role};
 use crate::friends::Friendship;
 use crate::message::{ChannelRead, Message};
@@ -246,6 +247,34 @@ pub struct VoiceStateUpdatedPayload {
     pub participants: Vec<VoiceParticipant>,
 }
 
+/// Payload of `call.ring` (delivered to all of the callee's connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallRingPayload {
+    pub call_id: Uuid,
+    pub caller_id: Uuid,
+    pub callee_id: Uuid,
+    pub video: bool,
+}
+
+/// Payload of `call.accepted` (sent to both participants' connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallAcceptedPayload {
+    pub call_id: Uuid,
+}
+
+/// Payload of `call.declined` (sent to both participants' connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallDeclinedPayload {
+    pub call_id: Uuid,
+}
+
+/// Payload of `call.ended` (sent to both participants' connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallEndedPayload {
+    pub call_id: Uuid,
+    pub reason: CallEndReason,
+}
+
 /// Typed server → client events. Serializes directly to a [`WsEnvelope`]
 /// with `"v": 1`, `"type"`, and `"payload"`.
 #[derive(Debug, Clone, PartialEq)]
@@ -286,6 +315,14 @@ pub enum ServerEvent {
     FriendshipRemoved(FriendshipRemovedPayload),
     /// A voice channel's participant list changed.
     VoiceStateUpdated(VoiceStateUpdatedPayload),
+    /// Incoming 1:1 call for the callee.
+    CallRing(CallRingPayload),
+    /// Callee accepted the call.
+    CallAccepted(CallAcceptedPayload),
+    /// Callee declined the call.
+    CallDeclined(CallDeclinedPayload),
+    /// Call finished or was aborted (declined, cancelled, timeout, ended).
+    CallEnded(CallEndedPayload),
 }
 
 impl ServerEvent {
@@ -310,6 +347,10 @@ impl ServerEvent {
             Self::FriendshipCreated(_) => "friendship.created",
             Self::FriendshipRemoved(_) => "friendship.removed",
             Self::VoiceStateUpdated(_) => "voice.state.updated",
+            Self::CallRing(_) => "call.ring",
+            Self::CallAccepted(_) => "call.accepted",
+            Self::CallDeclined(_) => "call.declined",
+            Self::CallEnded(_) => "call.ended",
         }
     }
 
@@ -334,6 +375,10 @@ impl ServerEvent {
             Self::FriendshipCreated(payload) => serde_json::to_value(payload),
             Self::FriendshipRemoved(payload) => serde_json::to_value(payload),
             Self::VoiceStateUpdated(payload) => serde_json::to_value(payload),
+            Self::CallRing(payload) => serde_json::to_value(payload),
+            Self::CallAccepted(payload) => serde_json::to_value(payload),
+            Self::CallDeclined(payload) => serde_json::to_value(payload),
+            Self::CallEnded(payload) => serde_json::to_value(payload),
         }
         .unwrap_or(serde_json::Value::Null);
         WsEnvelope {
@@ -397,6 +442,10 @@ impl Serialize for ServerEvent {
             Self::FriendshipCreated(payload) => serialize_envelope(serializer, kind, payload),
             Self::FriendshipRemoved(payload) => serialize_envelope(serializer, kind, payload),
             Self::VoiceStateUpdated(payload) => serialize_envelope(serializer, kind, payload),
+            Self::CallRing(payload) => serialize_envelope(serializer, kind, payload),
+            Self::CallAccepted(payload) => serialize_envelope(serializer, kind, payload),
+            Self::CallDeclined(payload) => serialize_envelope(serializer, kind, payload),
+            Self::CallEnded(payload) => serialize_envelope(serializer, kind, payload),
         }
     }
 }
@@ -680,6 +729,38 @@ mod tests {
                 "voice.state.updated",
                 vec!["channel_id", "participants"],
             ),
+            (
+                ServerEvent::CallRing(CallRingPayload {
+                    call_id: Uuid::from_u128(5),
+                    caller_id: Uuid::from_u128(1),
+                    callee_id: Uuid::from_u128(2),
+                    video: true,
+                }),
+                "call.ring",
+                vec!["call_id", "callee_id", "caller_id", "video"],
+            ),
+            (
+                ServerEvent::CallAccepted(CallAcceptedPayload {
+                    call_id: Uuid::from_u128(5),
+                }),
+                "call.accepted",
+                vec!["call_id"],
+            ),
+            (
+                ServerEvent::CallDeclined(CallDeclinedPayload {
+                    call_id: Uuid::from_u128(5),
+                }),
+                "call.declined",
+                vec!["call_id"],
+            ),
+            (
+                ServerEvent::CallEnded(CallEndedPayload {
+                    call_id: Uuid::from_u128(5),
+                    reason: CallEndReason::Timeout,
+                }),
+                "call.ended",
+                vec!["call_id", "reason"],
+            ),
         ];
 
         for (event, expected_type, expected_payload_keys) in events {
@@ -786,6 +867,37 @@ mod tests {
         let payload: TypingStartPayload =
             serde_json::from_value(json!({ "channel_id": Uuid::from_u128(2) })).expect("valid");
         assert_eq!(payload.channel_id, Uuid::from_u128(2));
+
+        // Call event payload shapes and lowercase ended reasons.
+        let value = serde_json::to_value(ServerEvent::CallRing(CallRingPayload {
+            call_id: Uuid::from_u128(5),
+            caller_id: Uuid::from_u128(1),
+            callee_id: Uuid::from_u128(2),
+            video: false,
+        }))
+        .expect("serialize");
+        assert_eq!(
+            value["payload"],
+            json!({
+                "call_id": Uuid::from_u128(5),
+                "caller_id": Uuid::from_u128(1),
+                "callee_id": Uuid::from_u128(2),
+                "video": false
+            })
+        );
+        for (reason, expected) in [
+            (CallEndReason::Declined, "declined"),
+            (CallEndReason::Cancelled, "cancelled"),
+            (CallEndReason::Timeout, "timeout"),
+            (CallEndReason::Ended, "ended"),
+        ] {
+            let value = serde_json::to_value(ServerEvent::CallEnded(CallEndedPayload {
+                call_id: Uuid::from_u128(5),
+                reason,
+            }))
+            .expect("serialize");
+            assert_eq!(value["payload"]["reason"], expected);
+        }
 
         // Friendship event payload shape.
         let value =

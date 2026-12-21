@@ -19,6 +19,10 @@ export interface ChannelRowProps {
   buttonRef?: Ref<HTMLButtonElement>;
   /** Optional trailing meta text (e.g. "Text" / "Voice" in the settings table). */
   meta?: string;
+  /** Voice channel: server/live participant count (omitted when zero). */
+  voiceCount?: number;
+  /** Voice channel: true when someone in the channel is speaking. */
+  voiceSpeaking?: boolean;
 }
 
 export function ChannelRow({
@@ -31,6 +35,8 @@ export function ChannelRow({
   onKeyDown,
   buttonRef,
   meta,
+  voiceCount = 0,
+  voiceSpeaking = false,
 }: ChannelRowProps) {
   const pad = String(index).padStart(2, '0');
   const glyph = channel.kind === 'text' ? '#' : '~';
@@ -41,12 +47,16 @@ export function ChannelRow({
   ]
     .filter(Boolean)
     .join(' ');
+  const showVoiceCount = channel.kind === 'voice' && voiceCount > 0;
+  const voiceLabel = showVoiceCount
+    ? `, ${voiceCount} ${voiceCount === 1 ? 'person' : 'people'} connected`
+    : '';
   return (
     <button
       ref={buttonRef}
       type="button"
       className={classes}
-      aria-label={`${channel.name}, ${channel.kind} channel${unread ? ', unread' : ''}`}
+      aria-label={`${channel.name}, ${channel.kind} channel${voiceLabel}${unread ? ', unread' : ''}`}
       aria-current={active ? 'page' : undefined}
       tabIndex={tabIndex}
       onClick={onSelect}
@@ -59,6 +69,18 @@ export function ChannelRow({
         {glyph}
       </span>
       <span className="channel-row__name">{channel.name}</span>
+      {showVoiceCount ? (
+        <span
+          className={
+            voiceSpeaking
+              ? 'channel-row__voice-count channel-row__voice-count--speaking'
+              : 'channel-row__voice-count'
+          }
+          aria-hidden="true"
+        >
+          {voiceCount > 99 ? '99+' : voiceCount}
+        </span>
+      ) : null}
       {unread ? <UnreadDropMarker className="channel-row__unread" /> : null}
       {meta ? (
         <span className="channel-row__meta" aria-hidden="true">

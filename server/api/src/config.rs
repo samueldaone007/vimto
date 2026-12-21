@@ -47,6 +47,8 @@ pub const LIVEKIT_API_KEY_ENV: &str = "LIVEKIT_API_KEY";
 pub const LIVEKIT_API_SECRET_ENV: &str = "LIVEKIT_API_SECRET";
 /// Environment variable overriding the LiveKit join-token TTL (seconds).
 pub const VOICE_TOKEN_TTL_SECS_ENV: &str = "VIMTO_VOICE_TOKEN_TTL_SECS";
+/// Environment variable overriding the 1:1 call ring timeout (seconds).
+pub const CALL_RING_TIMEOUT_SECS_ENV: &str = "VIMTO_CALL_RING_TIMEOUT_SECS";
 
 /// Default bind address (loopback only).
 pub const DEFAULT_HOST: &str = "127.0.0.1";
@@ -94,6 +96,12 @@ pub const MIN_VOICE_TOKEN_TTL_SECS: u64 = 30;
 pub const MAX_VOICE_TOKEN_TTL_SECS: u64 = 3600;
 /// Minimum accepted LiveKit API secret length in bytes.
 pub const MIN_LIVEKIT_API_SECRET_BYTES: usize = 32;
+/// Default 1:1 call ring timeout (seconds).
+pub const DEFAULT_CALL_RING_TIMEOUT_SECS: u64 = 30;
+/// Minimum 1:1 call ring timeout (seconds).
+pub const MIN_CALL_RING_TIMEOUT_SECS: u64 = 5;
+/// Maximum 1:1 call ring timeout (seconds).
+pub const MAX_CALL_RING_TIMEOUT_SECS: u64 = 120;
 
 /// Runtime environment the server is running in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -195,6 +203,11 @@ pub enum ConfigError {
         "VIMTO_VOICE_TOKEN_TTL_SECS must be an integer between {MIN_VOICE_TOKEN_TTL_SECS} and {MAX_VOICE_TOKEN_TTL_SECS}, got {0:?}"
     )]
     InvalidVoiceTokenTtl(String),
+    /// `VIMTO_CALL_RING_TIMEOUT_SECS` is not an integer in `5..=120`.
+    #[error(
+        "VIMTO_CALL_RING_TIMEOUT_SECS must be an integer between {MIN_CALL_RING_TIMEOUT_SECS} and {MAX_CALL_RING_TIMEOUT_SECS}, got {0:?}"
+    )]
+    InvalidCallRingTimeout(String),
 }
 
 /// Validated server configuration.
@@ -240,6 +253,9 @@ pub struct Config {
     pub livekit_api_secret: String,
     /// LiveKit join-token lifetime in seconds.
     pub voice_token_ttl_secs: u64,
+    /// 1:1 call ring timeout before unanswered calls end (default 30 s,
+    /// test-overridable sub-second).
+    pub call_ring_timeout: Duration,
     /// Rate-limit rules for the auth routes.
     pub rate_limits: RateLimits,
 }
@@ -265,6 +281,7 @@ impl fmt::Debug for Config {
             .field("livekit_api_key", &self.livekit_api_key)
             .field("livekit_api_secret", &"[redacted]")
             .field("voice_token_ttl_secs", &self.voice_token_ttl_secs)
+            .field("call_ring_timeout", &self.call_ring_timeout)
             .field("rate_limits", &self.rate_limits)
             .finish()
     }
@@ -388,6 +405,14 @@ impl Config {
         )
         .map_err(ConfigError::InvalidVoiceTokenTtl)?;
 
+        let call_ring_timeout_secs = parse_bounded_u64(
+            lookup(CALL_RING_TIMEOUT_SECS_ENV),
+            DEFAULT_CALL_RING_TIMEOUT_SECS,
+            MIN_CALL_RING_TIMEOUT_SECS,
+            MAX_CALL_RING_TIMEOUT_SECS,
+        )
+        .map_err(ConfigError::InvalidCallRingTimeout)?;
+
         Ok(Self {
             host,
             port,
@@ -407,6 +432,7 @@ impl Config {
             livekit_api_key,
             livekit_api_secret,
             voice_token_ttl_secs,
+            call_ring_timeout: Duration::from_secs(call_ring_timeout_secs),
             rate_limits: RateLimits::default(),
         })
     }
@@ -575,6 +601,7 @@ mod tests {
         assert_eq!(config.livekit_api_key, TEST_LIVEKIT_API_KEY);
         assert_eq!(config.livekit_api_secret, TEST_LIVEKIT_API_SECRET);
         assert_eq!(config.voice_token_ttl_secs, 600);
+        assert_eq!(config.call_ring_timeout, Duration::from_secs(30));
         assert_eq!(config.rate_limits, RateLimits::default());
         assert_eq!(
             config.socket_addr(),
@@ -857,6 +884,35 @@ mod tests {
             assert_eq!(error, ConfigError::InvalidVoiceTokenTtl(bad.to_owned()));
             assert!(
                 error.to_string().contains("between 30 and 3600"),
+                "clear bounds message expected, got {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn call_ring_timeout_overrides_and_bounds() {
+        let min = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (CALL_RING_TIMEOUT_SECS_ENV, "5"),
+        ]))
+        .expect("min call ring timeout");
+        assert_eq!(min.call_ring_timeout, Duration::from_secs(5));
+        let max = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/vimto"),
+            (CALL_RING_TIMEOUT_SECS_ENV, "120"),
+        ]))
+        .expect("max call ring timeout");
+        assert_eq!(max.call_ring_timeout, Duration::from_secs(120));
+
+        for bad in ["0", "4", "121", "-1", "abc", "1.5"] {
+            let error = Config::from_lookup(lookup_from(&[
+                ("DATABASE_URL", "postgres://localhost/vimto"),
+                (CALL_RING_TIMEOUT_SECS_ENV, bad),
+            ]))
+            .expect_err("bad call ring timeout");
+            assert_eq!(error, ConfigError::InvalidCallRingTimeout(bad.to_owned()));
+            assert!(
+                error.to_string().contains("between 5 and 120"),
                 "clear bounds message expected, got {error}"
             );
         }

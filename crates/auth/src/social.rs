@@ -363,6 +363,46 @@ impl SocialService {
         Ok(rows)
     }
 
+    /// Whether `user_a` and `user_b` have an accepted friendship (either
+    /// direction). Internal orchestration helper for 1:1 call preconditions.
+    pub async fn are_friends(&self, user_a: Uuid, user_b: Uuid) -> Result<bool, SocialError> {
+        if user_a == user_b {
+            return Ok(false);
+        }
+        let (low, high) = canonical_pair(user_a, user_b);
+        let exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM friendships \
+             WHERE user_a = $1 AND user_b = $2 AND status = 'accepted')",
+        )
+        .bind(low)
+        .bind(high)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(exists)
+    }
+
+    /// Whether a block exists in either direction between `user_a` and
+    /// `user_b`. Internal orchestration helper for 1:1 call preconditions.
+    pub async fn is_blocked_between(
+        &self,
+        user_a: Uuid,
+        user_b: Uuid,
+    ) -> Result<bool, SocialError> {
+        if user_a == user_b {
+            return Ok(false);
+        }
+        let exists = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM user_blocks \
+             WHERE (blocker_id = $1 AND blocked_id = $2) \
+                OR (blocker_id = $2 AND blocked_id = $1))",
+        )
+        .bind(user_a)
+        .bind(user_b)
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(exists)
+    }
+
     /// Users that `actor_id` has blocked (own blocks only), ordered
     /// `username ASC` (citext).
     pub async fn blocked_users(&self, actor_id: Uuid) -> Result<Vec<UserProfile>, SocialError> {

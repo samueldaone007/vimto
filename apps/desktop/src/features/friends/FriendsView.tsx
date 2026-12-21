@@ -15,6 +15,7 @@ import { CordialDrop } from '../../components/CordialMotifs';
 import { EmptyState } from '../../components/EmptyState';
 import { ErrorState } from '../../components/ErrorState';
 import { Icon } from '../../components/Icon';
+import { IconButton } from '../../components/IconButton';
 import { Menu } from '../../components/Menu';
 import { PresenceIndicator, type PresenceStatus } from '../../components/PresenceIndicator';
 import { Tabs, type TabDef } from '../../components/Tabs';
@@ -25,6 +26,7 @@ import {
   isSessionExpiredError,
 } from '../auth/error-copy';
 import { useRealtime } from '../realtime/RealtimeProvider';
+import { useCalls } from '../calls/CallsProvider';
 import { AddFriendSearch } from './AddFriendSearch';
 import {
   readMemoryFriendsTab,
@@ -66,7 +68,18 @@ type PendingRequestAction = { id: string; action: 'accept' | 'decline' } | null;
 
 export function FriendsView({ friends, user, compact = false }: FriendsViewProps) {
   const { status: realtimeStatus, browserOnline, onlineUserIds } = useRealtime();
+  const calls = useCalls();
   const [tab, setTab] = useState<FriendsTab>(() => readMemoryFriendsTab(user.id));
+
+  const callsBlocked = calls.phase !== 'idle' || calls.starting || calls.cooldownRemaining > 0;
+  const callButtonTitle = (action: string): string =>
+    calls.phase !== 'idle'
+      ? 'Finish your call first.'
+      : calls.starting
+        ? 'Starting call…'
+        : calls.cooldownRemaining > 0
+          ? `Try again in ${calls.cooldownRemaining}s.`
+          : action;
 
   const [pendingRequest, setPendingRequest] = useState<PendingRequestAction>(null);
   const [requestAlert, setRequestAlert] = useState<string | null>(null);
@@ -286,6 +299,28 @@ export function FriendsView({ friends, user, compact = false }: FriendsViewProps
                         </span>
                       </div>
                       <PresenceIndicator status={presenceFor(friend.id)} className="friend-row__presence" />
+                      <div className="friend-row__calls">
+                        <IconButton
+                          label={`Call @${friend.username}`}
+                          icon="phone"
+                          variant="ghost"
+                          size="md"
+                          className="friend-row__call"
+                          disabled={callsBlocked}
+                          title={callButtonTitle('Voice call')}
+                          onClick={() => void calls.startCall(friend, false)}
+                        />
+                        <IconButton
+                          label={`Video call @${friend.username}`}
+                          icon="video"
+                          variant="ghost"
+                          size="md"
+                          className="friend-row__call"
+                          disabled={callsBlocked}
+                          title={callButtonTitle('Video call')}
+                          onClick={() => void calls.startCall(friend, true)}
+                        />
+                      </div>
                       <Menu
                         label={`Actions for @${friend.username}`}
                         align="end"

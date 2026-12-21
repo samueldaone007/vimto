@@ -7,6 +7,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use vimto_common::{
+    CallAcceptedPayload, CallDeclinedPayload, CallEndReason, CallEndedPayload, CallRingPayload,
     Channel, ChannelCreatedPayload, ChannelDeletedPayload, ChannelUpdatedPayload,
     CommunityDeletedPayload, CommunityMemberJoinedPayload, CommunityMemberRemovedPayload,
     CommunityMemberUpdatedPayload, CommunityUpdatedPayload, FriendRequestCreatedPayload,
@@ -323,6 +324,82 @@ pub(crate) async fn publish_voice_state_updated(
         }),
     )
     .await;
+}
+
+/// Publish `call.ring` to all of the callee's connections only.
+pub(crate) fn publish_call_ring(
+    state: &AppState,
+    callee_id: Uuid,
+    call_id: Uuid,
+    caller_id: Uuid,
+    video: bool,
+) {
+    publish_to_recipients(
+        state,
+        vec![callee_id],
+        ServerEvent::CallRing(CallRingPayload {
+            call_id,
+            caller_id,
+            callee_id,
+            video,
+        }),
+    );
+}
+
+/// Publish a call event to both participants' connections (deduplicated).
+fn publish_call_to_participants(
+    state: &AppState,
+    caller_id: Uuid,
+    callee_id: Uuid,
+    event: ServerEvent,
+) {
+    publish_to_recipients(state, vec![caller_id, callee_id], event);
+}
+
+/// Publish `call.accepted` to both participants' connections.
+pub(crate) fn publish_call_accepted(
+    state: &AppState,
+    caller_id: Uuid,
+    callee_id: Uuid,
+    call_id: Uuid,
+) {
+    publish_call_to_participants(
+        state,
+        caller_id,
+        callee_id,
+        ServerEvent::CallAccepted(CallAcceptedPayload { call_id }),
+    );
+}
+
+/// Publish `call.declined` to both participants' connections.
+pub(crate) fn publish_call_declined(
+    state: &AppState,
+    caller_id: Uuid,
+    callee_id: Uuid,
+    call_id: Uuid,
+) {
+    publish_call_to_participants(
+        state,
+        caller_id,
+        callee_id,
+        ServerEvent::CallDeclined(CallDeclinedPayload { call_id }),
+    );
+}
+
+/// Publish `call.ended` to both participants' connections.
+pub(crate) fn publish_call_ended(
+    state: &AppState,
+    caller_id: Uuid,
+    callee_id: Uuid,
+    call_id: Uuid,
+    reason: CallEndReason,
+) {
+    publish_call_to_participants(
+        state,
+        caller_id,
+        callee_id,
+        ServerEvent::CallEnded(CallEndedPayload { call_id, reason }),
+    );
 }
 
 /// Publish `friend.request.created` to the recipient only.

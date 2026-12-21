@@ -17,10 +17,17 @@ use crate::error::VoiceError;
 
 /// Prefix for community voice-channel LiveKit room names.
 pub const VOICE_ROOM_PREFIX: &str = "ch:";
+/// Prefix for 1:1 call LiveKit room names.
+pub const CALL_ROOM_PREFIX: &str = "call:";
 
 /// Build the LiveKit room name for a community voice channel: `ch:<channel_id>`.
 pub fn room_name(channel_id: Uuid) -> String {
     format!("{VOICE_ROOM_PREFIX}{channel_id}")
+}
+
+/// Build the LiveKit room name for a 1:1 call: `call:<call_id>`.
+pub fn call_room_name(call_id: Uuid) -> String {
+    format!("{CALL_ROOM_PREFIX}{call_id}")
 }
 
 /// Parse a LiveKit room name of the form `ch:<uuid>` into a channel id.
@@ -78,12 +85,14 @@ pub struct MintedVoiceToken {
 /// `now` is injectable for deterministic expiry tests. Every call receives a
 /// fresh `jti`, so repeated joins always yield distinct token strings.
 #[allow(clippy::too_many_arguments)]
-pub fn mint_voice_token(
+fn mint_token_for_room(
     api_key: &str,
     api_secret: &str,
     user_id: Uuid,
     display_name: &str,
-    channel_id: Uuid,
+    room: String,
+    metadata: String,
+    publish_sources: Vec<String>,
     ttl: Duration,
     now: DateTime<Utc>,
 ) -> Result<MintedVoiceToken, VoiceError> {
@@ -111,7 +120,6 @@ pub fn mint_voice_token(
         .checked_add_signed(delta)
         .ok_or_else(|| VoiceError::Internal("voice token expiry overflow".to_owned()))?;
 
-    let room = room_name(channel_id);
     let claims = VoiceTokenClaims {
         iss: api_key.to_owned(),
         sub: identity,
@@ -120,14 +128,14 @@ pub fn mint_voice_token(
         nbf: iat,
         exp,
         jti: Uuid::new_v4().to_string(),
-        metadata: Some(format!(r#"{{"user_id":"{user_id}"}}"#)),
+        metadata: Some(metadata),
         video: VoiceVideoGrants {
             room_join: true,
             room: room.clone(),
             can_publish: true,
             can_subscribe: true,
             can_publish_data: true,
-            can_publish_sources: vec!["microphone".to_owned()],
+            can_publish_sources: publish_sources,
         },
     };
 
@@ -144,6 +152,63 @@ pub fn mint_voice_token(
         expires_at,
         expires_in: ttl.as_secs(),
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn mint_voice_token(
+    api_key: &str,
+    api_secret: &str,
+    user_id: Uuid,
+    display_name: &str,
+    channel_id: Uuid,
+    ttl: Duration,
+    now: DateTime<Utc>,
+) -> Result<MintedVoiceToken, VoiceError> {
+    mint_token_for_room(
+        api_key,
+        api_secret,
+        user_id,
+        display_name,
+        room_name(channel_id),
+        format!(r#"{{"user_id":"{user_id}"}}"#),
+        vec!["microphone".to_owned()],
+        ttl,
+        now,
+    )
+}
+
+/// Mint a LiveKit join token for a 1:1 call room `call:<call_id>`.
+///
+/// Audio-only calls grant only `microphone` publishing; video calls grant
+/// `microphone` and `camera`. The grant list is fixed by the call's `video`
+/// flag at mint time.
+#[allow(clippy::too_many_arguments)]
+pub fn mint_call_token(
+    api_key: &str,
+    api_secret: &str,
+    user_id: Uuid,
+    display_name: &str,
+    call_id: Uuid,
+    video: bool,
+    ttl: Duration,
+    now: DateTime<Utc>,
+) -> Result<MintedVoiceToken, VoiceError> {
+    let publish_sources = if video {
+        vec!["microphone".to_owned(), "camera".to_owned()]
+    } else {
+        vec!["microphone".to_owned()]
+    };
+    mint_token_for_room(
+        api_key,
+        api_secret,
+        user_id,
+        display_name,
+        call_room_name(call_id),
+        format!(r#"{{"call_id":"{call_id}"}}"#),
+        publish_sources,
+        ttl,
+        now,
+    )
 }
 
 /// Decode and signature-check a Vimto-minted voice token (helper for tests
@@ -332,6 +397,66 @@ mod tests {
         let first_claims = decode_voice_token(&first.token, API_SECRET).expect("decode");
         let second_claims = decode_voice_token(&second.token, API_SECRET).expect("decode");
         assert_ne!(first_claims.jti, second_claims.jti);
+    }
+
+    #[test]
+    fn call_tokens_scope_room_metadata_and_publish_sources() {
+        let user_id = Uuid::now_v7();
+        let call_id = Uuid::now_v7();
+        let now = DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp");
+        assert_eq!(call_room_name(call_id), format!("call:{call_id}"));
+
+        let audio = mint_call_token(
+            API_KEY,
+            API_SECRET,
+            user_id,
+            "Ada",
+            call_id,
+            false,
+            Duration::from_secs(600),
+            now,
+        )
+        .expect("mint audio call token");
+        assert_eq!(audio.room_name, format!("call:{call_id}"));
+        assert_eq!(audio.expires_in, 600);
+        assert_eq!(audio.expires_at, now + chrono::Duration::seconds(600));
+        let claims = decode_voice_token(&audio.token, API_SECRET).expect("decode audio");
+        assert_eq!(claims.iss, API_KEY);
+        assert_eq!(claims.sub, user_id.to_string());
+        assert_eq!(claims.name, "Ada");
+        assert_eq!(claims.exp - claims.iat, 600);
+        assert_eq!(claims.video.room, format!("call:{call_id}"));
+        assert!(claims.video.room_join);
+        assert!(claims.video.can_publish);
+        assert!(claims.video.can_subscribe);
+        assert!(claims.video.can_publish_data);
+        assert_eq!(claims.video.can_publish_sources, vec!["microphone"]);
+        let metadata: serde_json::Value =
+            serde_json::from_str(claims.metadata.as_deref().expect("metadata")).expect("json");
+        assert_eq!(
+            metadata,
+            serde_json::json!({ "call_id": call_id.to_string() })
+        );
+
+        let video = mint_call_token(
+            API_KEY,
+            API_SECRET,
+            user_id,
+            "Ada",
+            call_id,
+            true,
+            Duration::from_secs(30),
+            now,
+        )
+        .expect("mint video call token");
+        assert_eq!(video.expires_in, 30);
+        let claims = decode_voice_token(&video.token, API_SECRET).expect("decode video");
+        assert_eq!(claims.video.room, format!("call:{call_id}"));
+        assert_eq!(
+            claims.video.can_publish_sources,
+            vec!["microphone", "camera"]
+        );
+        assert_eq!(claims.exp - claims.iat, 30);
     }
 
     #[test]

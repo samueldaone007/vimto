@@ -30,9 +30,11 @@ logging:
 keys:
   devkey: vimto_dev_livekit_secret_0123456789abcdef
 
-# Optional dev webhook for the Phase 6 backend route. Uncomment once the API is
-# running on the host; Docker Desktop resolves host.docker.internal.
-# webhook:
-#   api_key: devkey
-#   urls:
-#     - http://host.docker.internal:8080/internal/livekit/webhook
+# Enabled by default so server-side voice participants populate locally.
+# Docker Desktop (Windows/macOS) resolves host.docker.internal to the host;
+# Linux Docker Engine gets the same name via `extra_hosts: host-gateway` on the
+# livekit service in infrastructure/docker-compose.yml. Remove or comment this
+# block to disable webhook delivery, or change urls to point at another API.
+webhook:
+  api_key: devkey
+  urls: ["http://host.docker.internal:8080/internal/livekit/webhook"]

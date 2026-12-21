@@ -20,6 +20,8 @@ import { describeLoadFailure } from '../auth/error-copy';
 import { HealthIndicator } from '../shell/HealthIndicator';
 import { CreateChannelDialog } from './ChannelDialogs';
 import type { WorkspaceController } from './useWorkspace';
+import { useVoiceContext } from '../voice/VoiceProvider';
+import { DesktopVoiceBar } from '../voice/VoiceBar';
 
 export interface ChannelSidebarProps {
   workspace: WorkspaceController;
@@ -33,6 +35,8 @@ export interface ChannelSidebarProps {
   onRequestLeave: (community: Community) => void;
   /** When provided, selecting/creating a channel also returns to the community view. */
   onActivateChannel?: (channelId: string) => void;
+  /** Navigate back to the active voice channel (from the ON AIR strip). */
+  onNavigateToVoice?: (channelId: string, communityId: string) => void;
 }
 
 export function ChannelSidebar({
@@ -46,9 +50,11 @@ export function ChannelSidebar({
   onSignOut,
   onRequestLeave,
   onActivateChannel,
+  onNavigateToVoice,
 }: ChannelSidebarProps) {
   const [createOpen, setCreateOpen] = useState(false);
   const rowRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const voice = useVoiceContext();
   const channels = workspace.channels;
   const pad = String(communityIndex).padStart(2, '0');
   const canManage = community.role === 'owner' || community.role === 'admin';
@@ -124,6 +130,8 @@ export function ChannelSidebar({
                   buttonRef={(node) => {
                     rowRefs.current[index] = node;
                   }}
+                  voiceCount={channel.kind === 'voice' ? voice.participantCountFor(channel.id) : 0}
+                  voiceSpeaking={channel.kind === 'voice' && voice.hasSpeakingFor(channel.id)}
                 />
               </li>
             );
@@ -245,6 +253,8 @@ export function ChannelSidebar({
           <span>This session is kept in memory only and ends when you reload the app.</span>
         </p>
       ) : null}
+
+      <DesktopVoiceBar onNavigate={onNavigateToVoice ?? (() => undefined)} />
 
       <div className="ws-userpanel">
         <Avatar name={user.display_name} url={user.avatar_url} size="sm" stamp={false} />

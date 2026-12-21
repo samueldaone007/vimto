@@ -4,18 +4,21 @@
 > - **Implemented — Phase 0:** `GET /healthz`, `GET /readyz`; error envelope and baseline error codes.
 > - **Implemented — Phase 1 (Auth & users, backend + UI):** register/login/refresh/logout, `/v1/users/me`, `/v1/users/{id}`; Argon2id passwords, HS256 access JWTs, rotating refresh tokens, invite-code registration, in-process rate limiting.
 > - **Implemented — Phase 2 (Communities & channels, backend + UI):** community CRUD, join by invite code, invite rotation, members/roles/ownership transfer, text and voice channels; desktop workspace with community spine, channel index, and settings tabs.
-> - **Implemented — Phase 3 (Real-time core, backend only):** `POST /v1/auth/ws-ticket` and `GET /v1/ws?ticket=…` — single-use tickets, `ready` snapshot, presence with a grace window, event fan-out. **Frontend WebSocket client / presence UI is still pending.**
-> - **Implemented — Phase 4 (Messaging, backend only):** send/list/edit/tombstone-delete messages, cursor pagination, read state, typing events, community-wide message fan-out. **Chat UI is still pending** (the desktop app shows a Phase 4 placeholder in text channels and an honest "arrives in a later phase" placeholder in voice channels).
-> - **Planned:** friends/blocks/user search (Phase 5, in progress — not yet available), LiveKit voice (Phase 6), 1:1 calls/video (Phase 7), production deploy (Phase 8).
+> - **Implemented — Phase 3 (Real-time core, backend + UI):** `POST /v1/auth/ws-ticket`, `GET /v1/ws?ticket=…`, `ready` snapshot, presence with a grace window, event fan-out; desktop WebSocket client, reconnect logic, presence indicators, and connection status.
+> - **Implemented — Phase 4 (Messaging, backend + UI):** send/list/edit/tombstone-delete messages, cursor pagination, read state, typing events, community-wide message fan-out; desktop message ledger, composer, unread/read markers.
+> - **Implemented — Phase 5 (Friends & profiles, backend + UI):** friend requests, friends list, blocks (`PUT/DELETE /v1/blocks/{user_id}`, `GET /v1/blocks`), user search, friendship WS events; desktop Friends plate (Friends / Requests / Blocked tabs, search, presence).
+> - **Implemented — Phase 6 (Voice channels, complete):** LiveKit token minting (`POST /v1/channels/{id}/voice/join`), participant list, verified LiveKit webhook (enabled by default in dev), `voice.state.updated` event, `ready.voice_states`, dev LiveKit service, production templates, and the **desktop voice UI** (`apps/desktop/src/features/voice/*`, `livekit-client` 2.26.3): explicit Join voice / Switch here with the microphone enabled only after the click, Mute, Deafen, Leave voice, ON AIR pane + sidebar strip, compact mini-bar, and a roster merging LiveKit participants with server `voice.state.updated` / `ready.voice_states`. Real microphone/audible-audio verification is still pending.
+> - **Implemented — Phase 7 (1:1 calls, backend + desktop UI):** `POST /v1/calls` and `accept` / `decline` / `cancel` / `end`; in-memory call registry with busy checks and a configurable ring timeout; LiveKit rooms `call:<call_id>` with microphone-only or microphone+camera tokens; WS signaling `call.ring`, `call.accepted`, `call.declined`, `call.ended`. **Desktop call UI** (`apps/desktop/src/features/calls/*`, `livekit-client` 2.26.3 reused): Call / Video call on accepted friends, incoming Accept/Decline ring, outgoing "Calling…" with Cancel, active voice/video overlay (remote video, camera-off placeholder, muted mirrored self-view PiP, timer, Mute/Camera toggles, End call), reconnecting/ended/error states, toasts for declined/cancelled/timeout/ended, mic/camera consent only after explicit start/accept, and voice-channel exclusivity. Verified with headless Edge + fake media against the real API and real dev LiveKit (calls E2E 32/32, exclusivity 7/7, camera-denied 5/5, mic-denied 3/3); **real microphone/camera capture and audio-video quality have not yet been verified with a human**.
+> - **Not yet deployed:** Phase 8 production templates (Compose, api Dockerfile, Caddyfile, LiveKit config, backup/restore scripts, runbook) exist and were validated locally only — not deployed or verified on a VPS. No further API/WS contract changes are planned for v1.
 >
-> **Wire types are authoritative in `crates/common`** (`protocol.rs` for WebSocket frames, plus the auth/user/community/message DTO modules). The Phase 0–4 contracts below are final and match the implementation; payloads for Phase 5+ describe the agreed direction and are marked *TBD* where still open. Breaking deviations must be reflected by updating this file alongside the code.
+> **Wire types are authoritative in `crates/common`** (`protocol.rs` for WebSocket frames, plus the auth/user/community/message/friends/voice/call DTO modules). The Phase 0–7 contracts below are final, match the implementation, and were verified with fake media in headless browsers; real devices/human audio-video checks remain pending. Breaking deviations must be reflected by updating this file alongside the code.
 
 ## 1. Conventions
 
 | Topic | Rule |
 | --- | --- |
 | Base URL | One origin per environment (dev: `http://127.0.0.1:8080`). All public routes are prefixed `/v1`. |
-| Internal routes | `/internal/*` is not public API (e.g., LiveKit webhooks) and is not covered by the `/v1` compatibility promise. |
+| Internal routes | `/internal/*` is not public API and is not covered by the `/v1` compatibility promise. `POST /internal/livekit/webhook` authenticates with a LiveKit-signed JWT (API secret), never a user access token. |
 | Format | JSON request and response bodies (`Content-Type: application/json`). Field names are `snake_case`. |
 | IDs | UUID strings. Primary entities and messages use UUIDv7 (time-ordered); opaque tokens may use UUIDv4. |
 | Timestamps | ISO 8601 / RFC 3339 in UTC (e.g., `2026-12-20T14:03:11.482Z`). |
@@ -49,12 +52,12 @@ The error envelope and the codes below are **implemented** (`server/api/src/erro
 
 | Code | HTTP | Status | Meaning |
 | --- | --- | --- | --- |
-| `BAD_REQUEST` | 400 | Implemented (Phases 0–4) | Malformed JSON or failed validation: invalid username/password/display name/bio/avatar URL, invalid community or channel fields, empty or > 4000-character message, invalid message reference, malformed UUID in a path ("Invalid user ID"), voice channel used on a message/read route ("Channel is not a text channel"), owner leaving ("Owner cannot leave; transfer ownership or delete the community"), owner changing their own role via the member PATCH. |
-| `UNAUTHORIZED` | 401 | Implemented (Phases 0–3) | Missing, expired, or invalid access token; failed login (always "Invalid username or password" — unknown username and wrong password are not distinguished); invalid, expired, or reused refresh token; missing/blank/invalid/expired/reused WS ticket or a disallowed `Origin` on the WebSocket upgrade (HTTP 401 before upgrade). |
-| `FORBIDDEN` | 403 | Implemented (Phases 1–4) | Missing, blank, or wrong platform registration code ("Invalid registration code"); a member lacking the required role — e.g., admin touching the owner or their own role, admin kicking an admin/owner, plain member editing or deleting another user's message. Later phases: blocked or non-friend call attempt, other policy denial. |
-| `NOT_FOUND` | 404 | Implemented (Phases 0–4) | Unknown route/`/v1` path, unknown user id, or a resource that does not exist or is not visible to the caller. Non-members on community-scoped routes always get 404 to hide existence; unknown community invite code → "Invalid invite code". |
-| `CONFLICT` | 409 | Implemented (Phases 1–4) | Username already taken ("Username is already taken", case-insensitive); already a member ("Already a member"); duplicate channel name in a community (case-insensitive); editing a tombstoned message ("Message has been deleted"). Later phases: duplicate or reverse friend request, already friends. |
-| `TOO_MANY_REQUESTS` | 429 | Implemented (Phases 1–4) | Rate limit exceeded. Always includes `Retry-After: <seconds>`; see Section 4.6. |
+| `BAD_REQUEST` | 400 | Implemented (Phases 0–7) | Malformed JSON or failed validation: invalid username/password/display name/bio/avatar URL, invalid community or channel fields, empty or > 4000-character message, invalid message reference, malformed UUID in a path ("Invalid user ID"), voice channel used on a message/read route ("Channel is not a text channel"), text channel used on a voice join ("Channel is not a voice channel"), owner leaving ("Owner cannot leave; transfer ownership or delete the community"), owner changing their own role via the member PATCH, friend request to self, calling yourself ("Cannot call yourself"), blank or > 64-character user search query, unparseable LiveKit webhook payload. |
+| `UNAUTHORIZED` | 401 | Implemented (Phases 0–6) | Missing, expired, or invalid access token; failed login (always "Invalid username or password" — unknown username and wrong password are not distinguished); invalid, expired, or reused refresh token; missing/blank/invalid/expired/reused WS ticket or a disallowed `Origin` on the WebSocket upgrade (HTTP 401 before upgrade); missing, invalid, wrong-issuer, or expired LiveKit webhook JWT (`/internal/livekit/webhook`). |
+| `FORBIDDEN` | 403 | Implemented (Phases 1–7) | Missing, blank, or wrong platform registration code ("Invalid registration code"); a member lacking the required role — e.g., admin touching the owner or their own role, admin kicking an admin/owner, plain member editing or deleting another user's message; friendship/block policy denials ("Cannot send a friend request to this user" when blocked either way; "Cannot accept this request" when blocked; requester trying to accept/decline their own request); call policy denials ("You can only call friends" when not accepted friends or blocked either way; wrong-participant actions "Only the callee can accept this call", "Only the callee can decline this call", "Only the caller can cancel this call"). |
+| `NOT_FOUND` | 404 | Implemented (Phases 0–7) | Unknown route/`/v1` path, unknown user id, or a resource that does not exist or is not visible to the caller. Non-members on community-scoped routes (including voice routes) always get 404 to hide existence; unknown community invite code → "Invalid invite code"; unknown user on a friend request; unknown or non-participant friend request; removing a friendship that is not accepted; unknown/finished call or non-participant → "Call not found"; unknown call target → "User not found". |
+| `CONFLICT` | 409 | Implemented (Phases 1–7) | Username already taken ("Username is already taken", case-insensitive); already a member ("Already a member"); duplicate channel name in a community (case-insensitive); editing a tombstoned message ("Message has been deleted"); friendship conflicts ("Friend request already sent", "This user already sent you a friend request", "Already friends", "Friend request is no longer pending"); call conflicts ("You are already in a call", "User is busy", "Call is no longer ringing", "Call has not been accepted"). |
+| `TOO_MANY_REQUESTS` | 429 | Implemented (Phases 1–7) | Rate limit exceeded. Always includes `Retry-After: <seconds>`; see Section 4.6. |
 | `INTERNAL_SERVER_ERROR` | 500 | Implemented (Phase 0) | Unexpected server failure. Details are logged server-side and never returned; the client message is always generic. |
 | `SERVICE_UNAVAILABLE` | 503 | Implemented (`/readyz` only) | Dependency unavailable. `/readyz` uses its own `{ "status", "database" }` body rather than the error envelope, since it is a probe, not an API request. |
 
@@ -200,16 +203,20 @@ In-process sliding-window log limiter behind a `RateLimiter` trait (single-insta
 | `POST /v1/communities/join` | `join:ip` | Client IP | 10 | 5 minutes | Every request consumes a slot |
 | `POST /v1/auth/ws-ticket` | `ws_ticket:user` | User id | 30 | 5 minutes | Every request consumes a slot |
 | `POST /v1/channels/{id}/messages` | `message_send:user` | User id | 60 | 1 minute | Every request consumes a slot |
+| `POST /v1/friends/requests` | `friend_request:user` | User id | 20 | 1 hour | Every request consumes a slot |
+| `GET /v1/users?query=` | `user_search:user` | User id | 60 | 1 minute | Every request consumes a slot |
+| `POST /v1/channels/{id}/voice/join` | `voice_join:user` | User id | 30 | 5 minutes | Every request consumes a slot |
+| `POST /v1/calls` | `call_create:user` | User id | 30 | 5 minutes | Every request consumes a slot |
 
 - **Login counts failures only:** successful logins do not consume a slot, so normal sign-ins never lock a user out. However, once either login bucket is exhausted, further attempts are rejected with `429` even when the credentials are correct, until enough recorded failures age out of the window.
 - `Retry-After` is the whole seconds until the relevant window frees up (for login, until the **oldest recorded failure** leaves the window), minimum 1, exposed via CORS. Every rejected request returns `429 TOO_MANY_REQUESTS`.
-- The client IP is the TCP peer address from `ConnectInfo<SocketAddr>`; `X-Forwarded-For` is deliberately **not** trusted. Behind Caddy (Phase 8) this needs trusted-proxy handling and IPv6 `/64` keying; see [ARCHITECTURE.md §12](ARCHITECTURE.md#12-risks-and-mitigations).
+- The client IP is the TCP peer address from `ConnectInfo<SocketAddr>`; `X-Forwarded-For` is deliberately **not** trusted. Behind Caddy this needs trusted-proxy handling and IPv6 `/64` keying — a known Phase 8 limitation (see [ARCHITECTURE.md §12](ARCHITECTURE.md#12-risks-and-mitigations)); until then, IP-keyed limits behind the proxy are effectively shared.
 - Keys are scoped per bucket; the username key is hashed, and casing variants share one bucket because the username is normalized first.
-- Planned later: rate limit for LiveKit token issuance (Phase 6).
+- No further rate limits are planned in v1.
 
-## 5. REST endpoint catalogue (Phases 1–4 implemented; later phases planned)
+## 5. REST endpoint catalogue (Phases 1–7 implemented; Phase 8 is deployment only)
 
-All routes below are under `/v1` and require `Authorization: Bearer <access_token>` unless marked *public*. "Phase" is the phase that introduced (or will introduce) the route. **Rows marked Implemented (Phases 1, 2, and 4, plus `ws-ticket` from Phase 3) are final; Phase 5+ rows are planned.** Phase 3 adds no REST routes besides `POST /v1/auth/ws-ticket` (§5.1) and the WebSocket endpoint `GET /v1/ws` (§6).
+All routes below are under `/v1` and require `Authorization: Bearer <access_token>` unless marked *public*. "Phase" is the phase that introduced the route. **Rows marked Implemented (Phases 1–7) are final; every route in this catalogue is live.** Phase 3 adds `POST /v1/auth/ws-ticket` (§5.1) and the WebSocket endpoint `GET /v1/ws` (§6); Phase 6 adds the voice routes (§5.5) and the internal LiveKit webhook (§5.7); Phase 7 adds the call routes (§5.6).
 
 ### 5.1 Auth and users
 
@@ -223,7 +230,7 @@ All routes below are under `/v1` and require `Authorization: Bearer <access_toke
 | GET | `/v1/users/me` | 1 | **Implemented.** Bearer; `200 { "user": PublicUser }` for the authenticated caller. |
 | PATCH | `/v1/users/me` | 1 | **Implemented.** Bearer; optional `display_name`, `avatar_url`, `bio`. Omitted fields are unchanged; explicit `null` clears **only** `avatar_url` and `bio` — `"display_name": null` behaves as omitted (unchanged). Unknown fields are ignored (no mass assignment). `200 { "user": PublicUser }`; `400 BAD_REQUEST` on validation errors. |
 | GET | `/v1/users/{id}` | 1 | **Implemented.** Bearer; `200 { "user": PublicUser }`. Unknown user id → `404 NOT_FOUND`; malformed UUID → `400 BAD_REQUEST` ("Invalid user ID"). |
-| GET | `/v1/users?query=` | 5 | Planned. Search users by username/display name (used for friend discovery). |
+| GET | `/v1/users?query=` | 5 | **Implemented.** Bearer. `{ "users": [PublicUser] }` — case-insensitive substring search (`ILIKE`) over username and display name, with `%`, `_`, and `\` matched literally; excludes the caller and anyone blocked in either direction; at most 20 results, prefix matches first, then `username` ASC. Blank or > 64-character query → `400 BAD_REQUEST`. Rate-limited `user_search:user` 60/min/user. Clients URL-encode the query. |
 
 Phase 1 user-response examples:
 
@@ -235,22 +242,64 @@ Phase 1 user-response examples:
 { "display_name": "Ada Lovelace", "avatar_url": "https://example.com/ada.png", "bio": "hello" }
 ```
 
-### 5.2 Friends and blocks
+### 5.2 Friends and blocks (implemented, Phase 5)
 
 | Method | Path | Phase | Notes |
 | --- | --- | --- | --- |
-| GET | `/v1/friends` | 5 | Accepted friends. |
-| GET | `/v1/friends/requests` | 5 | Pending incoming/outgoing requests. |
-| POST | `/v1/friends/requests` | 5 | Send a friend request by user id/username (*TBD*). Duplicate and reverse requests are rejected (no duplicate/reverse rows). |
-| POST | `/v1/friends/requests/{id}/accept` | 5 | Recipient accepts a pending request. `{id}` is the `friendships.id` of the pending request. |
-| POST | `/v1/friends/requests/{id}/decline` | 5 | Recipient declines a pending request. `{id}` is the `friendships.id` of the pending request. |
-| DELETE | `/v1/friends/{user_id}` | 5 | Remove an accepted friendship. |
-| PUT | `/v1/blocks/{user_id}` | 5 | Block a user. |
-| DELETE | `/v1/blocks/{user_id}` | 5 | Unblock a user. |
+| GET | `/v1/friends` | 5 | **Implemented.** `{ "friends": [PublicUser] }` — accepted friends, ordered `username` ASC. |
+| GET | `/v1/friends/requests` | 5 | **Implemented.** `{ "incoming": [FriendRequest], "outgoing": [FriendRequest] }` — pending requests only, `created_at` DESC. |
+| POST | `/v1/friends/requests` | 5 | **Implemented.** Body `{ "user_id": "<uuid>" }` → `201 { "request": FriendRequest }`. See send rules below. Rate-limited `friend_request:user` 20/hour/user. |
+| POST | `/v1/friends/requests/{id}/accept` | 5 | **Implemented.** Recipient only → `200 { "friend": PublicUser }` (the other user, now a friend). See accept/decline rules below. |
+| POST | `/v1/friends/requests/{id}/decline` | 5 | **Implemented.** Recipient only → `204` empty body. Same rules as accept; the row becomes `declined`. |
+| DELETE | `/v1/friends/{user_id}` | 5 | **Implemented.** Remove an accepted friendship → `204` empty body. Anything that is not an accepted friendship → `404 NOT_FOUND`. |
+| PUT | `/v1/blocks/{user_id}` | 5 | **Implemented.** Block a user → `204` empty body, idempotent. |
+| DELETE | `/v1/blocks/{user_id}` | 5 | **Implemented.** Unblock a user → `204` empty body, idempotent; restores nothing. |
+| GET | `/v1/blocks` | 5 | **Implemented.** `{ "blocks": [PublicUser] }` — the caller's own blocks only, ordered `username` ASC; no pagination. |
 
-> **Note on `{id}` in friend request routes:** the pending request is represented by a `friendships` row that carries its own `id` (UUID PK). `{id}` in these routes is that row identifier; only the recipient (the user who is not `requested_by`) may accept or decline, and only while `status = 'pending'`. A unique constraint on `(user_a, user_b)` prevents duplicate and reverse-duplicate requests.
+**Shapes**
 
-DM and call authorization requires an accepted friendship with no block between the users.
+```json
+{
+  "request": {
+    "id": "<friendships.id>",
+    "from": { "id": "<uuid>", "username": "ada", "display_name": "Ada", "avatar_url": null, "bio": null, "created_at": "..." },
+    "to": { "id": "<uuid>", "username": "grace", "display_name": "Grace", "avatar_url": null, "bio": null, "created_at": "..." },
+    "created_at": "2026-12-21T10:15:00.000Z"
+  }
+}
+```
+
+`FriendRequest.from` is always the requester (`requested_by`) and `to` is the recipient; both are embedded `PublicUser` objects. `{id}` in the accept/decline routes is `friendships.id`. The `Friendship` object carried by `friendship.created` (Section 6.6) is `{ id, user_a, user_b, requested_by, status: "accepted", created_at, updated_at }` with `user_a < user_b` (canonical pair).
+
+**Model.** One `friendships` row per unordered pair, stored canonically with `user_a < user_b` and `UNIQUE (user_a, user_b)`. `requested_by` records direction; `status` is `pending | accepted | declined`. A previously declined row is re-opened in place by a new request (same `id` and `created_at`). Pair mutations are serialized with a Postgres advisory transaction lock on the canonical pair, so concurrent A→B and B→A requests yield one `201` and one `409`.
+
+**Sending (`POST /v1/friends/requests`)**
+
+| Status | Code / message | When |
+| --- | --- | --- |
+| `201` | `{ "request": FriendRequest }` | Request created (or a declined row re-opened). |
+| `400` | `BAD_REQUEST` | Targeting yourself (or malformed `user_id`). |
+| `404` | `NOT_FOUND` | Unknown target user. |
+| `403` | `FORBIDDEN` — "Cannot send a friend request to this user" | Either user has blocked the other. |
+| `409` | `CONFLICT` — "Friend request already sent" | A pending request from the caller already exists. |
+| `409` | `CONFLICT` — "This user already sent you a friend request" | A reverse pending request exists. |
+| `409` | `CONFLICT` — "Already friends" | The pair is already accepted. |
+
+**Accept / decline (`POST /v1/friends/requests/{id}/accept|decline`)**
+
+- Only the recipient (the side that is not `requested_by`) may accept or decline; the requester gets `403 FORBIDDEN`.
+- Unknown request id or a caller who is not a participant → `404 NOT_FOUND`.
+- The row is not `pending` → `409 CONFLICT` "Friend request is no longer pending".
+- Either user has blocked the other → `403 FORBIDDEN` "Cannot accept this request".
+- Accept sets `status = accepted` and emits `friendship.created` to both users; decline sets `status = declined` and returns `204`.
+
+**Blocking and unblocking**
+
+- `PUT /v1/blocks/{user_id}`: blocking yourself → `400 BAD_REQUEST` "Cannot block yourself"; unknown user → `404 NOT_FOUND`. Otherwise it inserts the block (idempotent) and atomically deletes any `friendships` row between the pair (pending, accepted, or declined). If a row was deleted, `friendship.removed` is emitted to both users; blocking someone with no row emits nothing.
+- `DELETE /v1/blocks/{user_id}`: unblocking yourself → `400 BAD_REQUEST` "Cannot unblock yourself"; unknown user → `404 NOT_FOUND`. Removes the block if present (idempotent) and **restores nothing**.
+- `GET /v1/blocks` lists only the caller's own blocks (not who has blocked the caller).
+
+**Not provided in v1:** withdrawing/cancelling an outgoing friend request (the desktop UI shows "Pending" only). 1:1 calls (§5.6) require an accepted friendship with no block in either direction; direct messages do not exist in v1.
 
 ### 5.3 Communities, members, and channels (implemented, Phase 2)
 
@@ -269,7 +318,7 @@ DM and call authorization requires an accepted friendship with no block between 
 | GET | `/v1/communities/{id}/channels` | 2 | **Implemented.** `{ "channels": [Channel] }` (members only), ordered text channels then voice channels, then `position` ASC, `created_at` ASC, `id` ASC. |
 | POST | `/v1/communities/{id}/channels` | 2 | **Implemented.** Owner/admin. Body `{ name, kind, topic?, position? }` → `201 { "channel": Channel }`. `name` trimmed + lowercased, 1–32 chars `[a-z0-9_-]`; `kind` `text` or `voice`; `topic` ≤ 256; `position` 0–1000, default = max existing position in that kind + 1. Duplicate name in the community (case-insensitive) → `409 CONFLICT`. |
 | PATCH | `/v1/channels/{id}` | 2 | **Implemented.** Owner/admin of the channel's community. Optional `name`, `topic` (explicit `null` clears), `position` (0–1000); omitted fields unchanged → `200 { "channel": Channel }`. |
-| DELETE | `/v1/channels/{id}` | 2 | **Implemented.** Owner/admin → `204` empty body. (From Phase 6, deleting a voice channel also ends its LiveKit room.) |
+| DELETE | `/v1/channels/{id}` | 2 | **Implemented.** Owner/admin → `204` empty body. Deleting a voice channel clears its in-memory voice state and best-effort calls LiveKit's admin API to end room `ch:<channel_id>`; admin-API failures are logged and never fail the request. |
 
 **Shapes**
 
@@ -349,27 +398,117 @@ DM and call authorization requires an accepted friendship with no block between 
 - **Pagination:** `GET /v1/channels/{id}/messages` returns a page ordered newest-first by UUIDv7 `id` DESC using the `(channel_id, id DESC)` index (`limit + 1` rows are fetched to compute `next_before`). `next_before` is the `id` to pass as `before` for the next (older) page, or `null` when no older messages exist.
 - **Voice channels:** calling the message or read routes on a `voice` channel returns `400 BAD_REQUEST` "Channel is not a text channel" for members (non-members get `404`).
 
-### 5.5 Voice channels
+### 5.5 Voice channels (implemented, Phase 6)
 
 | Method | Path | Phase | Notes |
 | --- | --- | --- | --- |
-| POST | `/v1/channels/{id}/voice/join` | 6 | Authorizes membership, rate-limited, mints a LiveKit token scoped to room `ch:{channel_id}` with microphone publish source. Response includes the LiveKit URL and token (TTL ~10 min). |
-| GET | `/v1/channels/{id}/voice/participants` | 6 | Current participants from the in-memory voice map (fed by LiveKit webhooks). Not persisted. |
+| POST | `/v1/channels/{id}/voice/join` | 6 | **Implemented.** Bearer; member of the channel's community; `voice` channels only; no request body. `200 VoiceJoinResponse` (below). Rate-limited `voice_join:user` 30/5 min/user. Text channel → `400 BAD_REQUEST` "Channel is not a voice channel"; non-member or unknown channel → `404 NOT_FOUND`. |
+| GET | `/v1/channels/{id}/voice/participants` | 6 | **Implemented.** Bearer; member. `200 { "participants": [VoiceParticipant] }` from the in-memory voice map (ordered `joined_at` ASC, `identity` ASC). Not persisted. |
 
-### 5.6 1:1 calls
+**Shapes**
+
+```json
+{
+  "url": "ws://127.0.0.1:7880",
+  "token": "<LiveKit JWT>",
+  "room_name": "ch:<channel_id>",
+  "expires_at": "2026-12-21T10:25:00.000Z",
+  "expires_in": 600
+}
+```
+
+```json
+{
+  "participants": [
+    { "identity": "<user uuid>", "user_id": "<uuid or null>", "name": "Ada", "joined_at": "2026-12-21T10:16:02.000Z" }
+  ]
+}
+```
+
+- `url` is the public LiveKit URL from `LIVEKIT_URL` (`ws://127.0.0.1:7880` in dev, `wss://livekit.<domain>` in production). `token` is a short-lived LiveKit JWT signed with `LIVEKIT_API_SECRET` (HS256, minted directly): `iss` = `LIVEKIT_API_KEY`, `sub` = user UUID, `name` = display name, `nbf`/`exp`, `metadata` = `{"user_id":"<uuid>"}`, and `video` grants `{ "roomJoin": true, "room": "ch:<channel_id>", "canPublish": true, "canSubscribe": true, "canPublishData": true, "canPublishSources": ["microphone"] }` — voice channels publish the microphone only. TTL is `VIMTO_VOICE_TOKEN_TTL_SECS` (default 600 s, bounds 30–3600); `expires_in`/`expires_at` reflect it. The token is never logged (debug output redacts it).
+- `VoiceParticipant`: `identity` is the LiveKit participant identity (the user's UUID string for Vimto-minted tokens); `user_id` is parsed from `identity` when it is a valid UUID, otherwise `null`; `name` is the display name reported by LiveKit; `joined_at` comes from LiveKit or server time when absent.
+- LiveKit is the source of truth for who is in a room; the API keeps an in-memory map (`VoiceStateStore` in `crates/voice`, not persisted) updated by verified webhooks (§5.7). The same data appears in `ready.voice_states` (Section 6.4).
+- Deleting a voice channel best-effort calls LiveKit's admin API (`RoomClient::delete_room` via `livekit-api`, for room `ch:<channel_id>`) and clears its voice state; admin-API failures are logged and never fail the REST request.
+
+### 5.6 1:1 calls (implemented — Phase 7 backend)
 
 | Method | Path | Phase | Notes |
 | --- | --- | --- | --- |
-| POST | `/v1/calls` | 7 | Start a 1:1 call (`callee_id`, `video` flag). Requires accepted friendship and no block; callee must not be busy. Emits `call.ring`; ~30 s ring timeout. |
-| POST | `/v1/calls/{id}/accept` | 7 | Callee accepts; response contains the callee's LiveKit token for `call:{call_id}` (with camera grant if `video` was set). Caller's token is issued on creation/accept as finalized in Phase 7. |
-| POST | `/v1/calls/{id}/decline` | 7 | Callee declines; emits `call.declined` / `call.ended`. |
-| POST | `/v1/calls/{id}/cancel` | 7 | Caller cancels before acceptance; emits `call.ended` (cancelled). |
+| POST | `/v1/calls` | 7 | **Implemented.** Bearer; body `{ "callee_id": "<uuid>", "video": true }` → `201 { "call": Call, "media": CallMedia }` (the caller's token; ring timer started; `call.ring` to the callee only). Rate-limited `call_create:user` 30/5 min/user. |
+| POST | `/v1/calls/{id}/accept` | 7 | **Implemented.** Callee only, while `ringing` → `200 { "call": Call, "media": CallMedia }` (`state: "accepted"`, `accepted_at` set; the callee's token). The ring timer becomes a no-op; `call.accepted` to both participants. |
+| POST | `/v1/calls/{id}/decline` | 7 | **Implemented.** Callee only, while `ringing` → `204` empty body. Emits `call.declined { call_id }` and then `call.ended { call_id, reason: "declined" }` to both participants. |
+| POST | `/v1/calls/{id}/cancel` | 7 | **Implemented.** Caller only, while `ringing` → `204` empty body. Emits `call.ended { call_id, reason: "cancelled" }` to both participants. |
+| POST | `/v1/calls/{id}/end` | 7 | **Implemented.** Either participant, while `accepted` → `204` empty body. Emits `call.ended { call_id, reason: "ended" }` to both participants. |
 
-### 5.7 Internal
+**Call model.** Calls are ephemeral and kept **in memory** (`CallRegistry` in `crates/voice`; single-instance) — no database table and no migration. `Call.state` is `"ringing"` or `"accepted"`. A call is removed from the registry as soon as it reaches a terminal state (declined, cancelled, timed out, ended); any later operation on that id returns `404 NOT_FOUND` "Call not found". **Busy** means the user has any ringing or accepted call; both participants stay busy until the call ends, is declined, is cancelled, or times out.
 
-| Method | Path | Phase | Notes |
-| --- | --- | --- | --- |
-| POST | `/internal/livekit/webhook` | 6 | LiveKit webhooks. JWT signature verified; not authenticated with user tokens; not part of `/v1`; never exposed through the public proxy. |
+**Shapes**
+
+```json
+{
+  "call": {
+    "id": "<uuidv7>",
+    "caller_id": "<uuid>",
+    "callee_id": "<uuid>",
+    "video": true,
+    "state": "ringing",
+    "created_at": "2026-12-21T10:15:00.000Z",
+    "accepted_at": null
+  },
+  "media": {
+    "url": "ws://127.0.0.1:7880",
+    "token": "<LiveKit JWT>",
+    "room_name": "call:<call_id>",
+    "expires_at": "2026-12-21T10:25:00.000Z",
+    "expires_in": 600
+  }
+}
+```
+
+- `CallMedia` goes to the caller on `POST /v1/calls` (the caller may join the room while ringing) and to the callee **only** on `POST /v1/calls/{id}/accept`. `token` is redacted from debug output and never logged.
+- **Tokens:** LiveKit JWT signed with `LIVEKIT_API_SECRET` (HS256); `iss` = `LIVEKIT_API_KEY`, `sub` = user UUID, `name` = display name, `nbf`/`exp`, `metadata` = `{"call_id":"<call_id>"}`; room `call:<call_id>`; grants `roomJoin`, `canPublish`, `canSubscribe`, `canPublishData` all `true`; `canPublishSources` is `["microphone"]` for audio calls (`video: false`) and `["microphone","camera"]` for video calls (`video: true`). TTL uses `VIMTO_VOICE_TOKEN_TTL_SECS` (default 600 s, bounds 30–3600).
+- **Ring timeout:** `POST /v1/calls` starts a timer (`VIMTO_CALL_RING_TIMEOUT_SECS`, default 30 s, bounds 5–120). If the call is still `ringing` when it fires, the call is removed, `call.ended { call_id, reason: "timeout" }` is sent to both participants, and LiveKit room `call:<call_id>` is deleted (best effort). Once the callee accepts, the timer is a no-op and no timeout event is emitted.
+
+**Create (`POST /v1/calls`) errors**, evaluated in this order:
+
+| Status | Code / message | When |
+| --- | --- | --- |
+| `400` | `BAD_REQUEST` — "Cannot call yourself" | `callee_id` equals the caller (malformed UUID/body → 400 as well). |
+| `404` | `NOT_FOUND` — "User not found" | Unknown callee. |
+| `403` | `FORBIDDEN` — "You can only call friends" | Not accepted friends, or a block exists in either direction. |
+| `409` | `CONFLICT` — "You are already in a call" | The caller has a ringing or accepted call. |
+| `409` | `CONFLICT` — "User is busy" | The callee has a ringing or accepted call. |
+| `429` | `TOO_MANY_REQUESTS` + `Retry-After` | `call_create:user` (30/5 min/user) exceeded. |
+
+**Accept / decline / cancel / end errors.** Precedence is participant check (`404`) → role check (`403`) → state check (`409`):
+
+| Condition | Result |
+| --- | --- |
+| Unknown call id, or the caller is neither the caller nor the callee of the call | `404 NOT_FOUND` — "Call not found" |
+| Caller calls `accept` | `403 FORBIDDEN` — "Only the callee can accept this call" |
+| Caller calls `decline` | `403 FORBIDDEN` — "Only the callee can decline this call" |
+| Callee calls `cancel` | `403 FORBIDDEN` — "Only the caller can cancel this call" |
+| `accept` / `decline` / `cancel` on an `accepted` call | `409 CONFLICT` — "Call is no longer ringing" |
+| `end` while the call is still `ringing` | `409 CONFLICT` — "Call has not been accepted" |
+| Any operation on a call already removed (declined, cancelled, timed out, ended) | `404 NOT_FOUND` — "Call not found" |
+
+**Signaling and cleanup.** `POST /v1/calls` emits `call.ring` to the callee's connections only. `accept` emits `call.accepted { call_id }` to both participants. `decline` emits `call.declined { call_id }` **then** `call.ended { call_id, reason: "declined" }` to both. `cancel` emits `call.ended { reason: "cancelled" }`; `end` emits `call.ended { reason: "ended" }`; a ring timeout emits `call.ended { reason: "timeout" }` — all to both participants. Non-participants receive no call events. When a call reaches a terminal state (decline, cancel, end, timeout), the API best-effort deletes LiveKit room `call:<call_id>` via `MediaAdmin::delete_room` (not called on create or accept); deletion failures are logged and never affect the REST response.
+
+**Client behavior (desktop, implemented):** accepted Friends rows expose **Call** and **Video call** (`video: true`). Incoming calls appear as an Accept / Decline ring (Escape declines); outgoing calls show "Calling…" with Cancel (Escape cancels); Escape never ends an active call. The caller connects with the token returned by `POST /v1/calls`; the callee receives a token only after `accept`. Microphone/camera are requested only after the explicit start/accept action. Starting or accepting a call leaves an active voice channel first, and voice Join/Switch is disabled while a call is active or ringing; declining a call keeps voice connected. Declined, cancelled, timeout (missed call), and ended calls surface as toasts.
+
+### 5.7 Internal: LiveKit webhook (implemented, Phase 6)
+
+`POST /internal/livekit/webhook` — receives LiveKit room events. Not under `/v1`; authenticated with a LiveKit-signed JWT instead of a user access token.
+
+- **Authentication:** LiveKit sends an HS256 JWT in the `Authorization: Bearer <jwt>` header signed with `LIVEKIT_API_SECRET`. The API verifies the signature, requires `iss` == `LIVEKIT_API_KEY`, and rejects missing, invalid, wrong-issuer, or expired tokens with `401 UNAUTHORIZED` (JSON envelope). No user Bearer token is involved.
+- **Body:** LiveKit's standard webhook JSON. Unparseable JSON → `400 BAD_REQUEST` "Invalid webhook payload".
+- **Handled events** (rooms named `ch:<channel_id>`):
+  - `participant_joined` — upsert the participant (LiveKit `identity`, `name`, `joinedAt`) into the channel's in-memory voice state.
+  - `participant_left` — remove that identity from the channel's voice state.
+  - `room_finished` — clear the channel's voice state.
+- Any state change publishes `voice.state.updated { channel_id, participants }` to all members of the channel's community (best effort).
+- Events for other rooms (`call:…`, malformed names), unknown event types, or unknown/non-voice channels are acknowledged and ignored. Every verified, parseable webhook returns `200 { "received": true }`, including ignored ones.
+- **Dev note:** in development the webhook is **enabled by default**: `infrastructure/livekit/livekit.dev.yaml` sets `webhook.api_key: devkey` and `webhook.urls: ["http://host.docker.internal:8080/internal/livekit/webhook"]`, and the dev `livekit` service declares `extra_hosts: ["host.docker.internal:host-gateway"]` so Linux Docker Engine resolves `host.docker.internal` too (Docker Desktop already maps it). Remove or comment the `webhook:` block in `livekit.dev.yaml` and recreate the `livekit` service to disable delivery. Delivery of real LiveKit room events to the webhook was not observed in the infra check (config enabled, container healthy, host API reachable). The production template `infrastructure/livekit/livekit.yaml` has placeholders for the public webhook URL (`https://<API_DOMAIN>/internal/livekit/webhook`).
 
 ### 5.8 Permission matrix
 
@@ -384,11 +523,11 @@ Roles are per community: `owner`, `admin`, `member`. There are no per-channel ov
 | Rotate community invite code | No | Yes | Yes |
 | Delete community / transfer ownership | No | No | Yes |
 
-Direct messages and 1:1 calls additionally require an **accepted friendship** and **no block** between the users.
+1:1 calls (§5.6) additionally require an **accepted friendship** and **no block** between the users. Direct messages are not part of v1.
 
-## 6. WebSocket protocol (implemented — Phase 3 gateway, Phase 4 events)
+## 6. WebSocket protocol (implemented — Phase 3 gateway, Phases 4–7 events)
 
-Wire types are authoritative in `crates/common/src/protocol.rs`. **Backend implemented; the desktop WebSocket client, presence UI, and chat UI are still pending**, so the protocol is currently exercised by the Rust integration tests (`server/api/tests/ws.rs`).
+Wire types are authoritative in `crates/common/src/protocol.rs`. The backend is implemented and tested (`server/api/tests/ws.rs`), and the desktop client (`apps/desktop/src/lib/realtime.ts`, `features/realtime/RealtimeProvider.tsx`) connects using this protocol for presence, workspace updates, chat, friends, voice channels (consuming `voice.state.updated` and `ready.voice_states`), and 1:1 calls (consuming `call.ring|accepted|declined|ended` and the `{call, media}` responses).
 
 ### 6.1 Connecting
 
@@ -444,6 +583,9 @@ Malformed JSON, unknown client commands, and frames with an unsupported `v` are 
     "online_user_ids": ["<uuid>", "..."],
     "read_state": [
       { "channel_id": "<uuid>", "last_read_message_id": "<uuid>", "updated_at": "..." }
+    ],
+    "voice_states": [
+      { "channel_id": "<uuid>", "participants": [ { "identity": "<user uuid>", "user_id": "<uuid>", "name": "Ada", "joined_at": "..." } ] }
     ]
   }
 }
@@ -455,6 +597,7 @@ Malformed JSON, unknown client commands, and frames with an unsupported `v` are 
 | `communities` | Communities the caller belongs to, in `GET /v1/communities` order (`joined_at` ASC), each with its channels in REST channel order (text then voice; `position`, `created_at`, `id`). `community.invite_code` follows the REST rule (only for owner/admin). |
 | `online_user_ids` | Sorted list of users currently online who share at least one community with the caller, **plus the caller themself**. |
 | `read_state` | The caller's `channel_reads` rows ordered by `channel_id` ASC; may be empty. |
+| `voice_states` | In-memory voice state (`VoiceState = { channel_id, participants: [VoiceParticipant] }`) for voice channels in the caller's communities that currently have participants. Empty channels are omitted; ordered `channel_id` ASC; may be empty. |
 
 ### 6.5 Presence
 
@@ -466,12 +609,15 @@ Malformed JSON, unknown client commands, and frames with an unsupported `v` are 
 
 ### 6.6 Server → client events (implemented)
 
-`Message` is the DTO from §5.4 (embedded `author`, `content: null` for tombstones); `Community` and `Channel` are the DTOs from §5.3.
+`Message` is the DTO from §5.4 (embedded `author`, `content: null` for tombstones); `Community` and `Channel` are the DTOs from §5.3; `VoiceParticipant` is the DTO from §5.5.
 
 | Type | Payload | Emitted when → recipients |
 | --- | --- | --- |
-| `ready` | `{ user, communities: [{ community, channels }], online_user_ids, read_state }` | Immediately after a successful upgrade → the new socket only. |
+| `ready` | `{ user, communities: [{ community, channels }], online_user_ids, read_state, voice_states }` | Immediately after a successful upgrade → the new socket only. |
 | `presence.updated` | `{ user_id, status: "online" \| "offline" }` | Presence transitions (Section 6.5). |
+| `friend.request.created` | `{ id, from_user_id, to_user_id, created_at }` | Someone sent the recipient a friend request → the recipient's connections only. |
+| `friendship.created` | `{ friendship: { id, user_a, user_b, requested_by, status: "accepted", created_at, updated_at } }` | A friend request was accepted → both users' connections. |
+| `friendship.removed` | `{ user_a, user_b }` (canonical pair) | A friendship row was deleted by `DELETE /v1/friends/{user_id}` or by blocking someone who had a friendship row → both users' connections. Declining does not emit it; blocking with no row emits nothing. |
 | `channel.created` | `{ channel: Channel }` | Channel created → all community members. |
 | `channel.updated` | `{ channel: Channel }` | Channel updated → all community members. |
 | `channel.deleted` | `{ id, community_id }` | Channel deleted → all community members. |
@@ -484,8 +630,16 @@ Malformed JSON, unknown client commands, and frames with an unsupported `v` are 
 | `message.updated` | `{ message: Message }` | Message edited (`edited_at` set) → all community members. |
 | `message.deleted` | `{ id, channel_id, deleted_at }` | First tombstone delete → all community members; repeated deletes emit nothing. |
 | `typing.started` | `{ channel_id, user_id }` | `typing.start` accepted and not coalesced → community members excluding the sender (all of the sender's connections are excluded). |
+| `voice.state.updated` | `{ channel_id, participants: [VoiceParticipant] }` | Verified LiveKit webhook changed a voice room's participants (`participant_joined`, `participant_left`, `room_finished`) → all members of the channel's community. Best effort. |
+| `call.ring` | `{ call_id, caller_id, callee_id, video }` | A call was created → the callee's connections only (`POST /v1/calls`). |
+| `call.accepted` | `{ call_id }` | The callee accepted → both participants' connections (`POST /v1/calls/{id}/accept`). |
+| `call.declined` | `{ call_id }` | The callee declined → both participants' connections; emitted immediately before `call.ended { call_id, reason: "declined" }`. |
+| `call.ended` | `{ call_id, reason }` where `reason` is `"declined"`, `"cancelled"`, `"timeout"`, or `"ended"` | The ringing call timed out (~`VIMTO_CALL_RING_TIMEOUT_SECS`, default 30 s) or the call was declined, cancelled by the caller, or ended by either participant → both participants' connections. |
 
-- Invite rotation emits no event. A same-role member PATCH no-op emits nothing. Deleting an already-tombstoned message emits nothing.
+- Invite rotation emits no event. A same-role member PATCH no-op emits nothing. Deleting an already-tombstoned message emits nothing. Blocking a user with no friendship row emits nothing.
+- Friend events go to the users involved (`friend.request.created` to the recipient only; `friendship.created` / `friendship.removed` to both users), not to community members. Call events go only to the two participants' connections; non-participants receive nothing.
+- A decline produces two frames in order: `call.declined { call_id }` then `call.ended { call_id, reason: "declined" }`. Cancels, timeouts, and hangups emit only `call.ended` with `cancelled`, `timeout`, or `ended` respectively. An accepted call never times out.
+- LiveKit webhooks for rooms named `call:<id>` are acknowledged and ignored by `POST /internal/livekit/webhook`; call rooms are managed by the call endpoints (best-effort room deletion on terminal states).
 - Event ordering follows the in-process broadcast; no ordering guarantee exists across different events beyond best effort.
 
 ### 6.7 Client → server commands (implemented)
@@ -494,20 +648,11 @@ Malformed JSON, unknown client commands, and frames with an unsupported `v` are 
 | --- | --- | --- |
 | `typing.start` | `{ "channel_id": "<uuid>" }` | The caller must be a member of a **text** channel. Broadcasts are coalesced per `(user, channel)` to at most one `typing.started` per 3 s (default; internal `Config.typing_coalesce_window`, no env var, test-overridable). Invalid payloads, non-members, voice channels, and unknown command types are silently ignored. |
 
-### 6.8 Planned events (Phase 5+ — not emitted yet)
+### 6.8 Event coverage
 
-The wire types for the friend events already exist in `crates/common/src/protocol.rs`, but nothing emits them until Phase 5 lands. Voice and call events are planned for Phases 6–7.
+All WebSocket events planned for v1 are implemented. `ServerEvent` in `crates/common/src/protocol.rs` is the complete server → client event list: `ready`, `presence.updated`, the `channel.*` / `community.*` events, the `message.*` / `typing.started` events, the friend events, `voice.state.updated`, and the four call events above. The only client → server command is `typing.start`. No further events or commands are planned for v1.
 
-| Type | Phase | Payload sketch (indicative) | Meaning |
-| --- | --- | --- | --- |
-| `friend.request.created` | 5 | `{ id, from_user_id, to_user_id, created_at }` | Friend request → the recipient only. |
-| `friendship.created` | 5 | `{ friendship: { user_a, user_b, requested_by, status, created_at, updated_at } }` | Request accepted → both users. |
-| `friendship.removed` | 5 | `{ user_a, user_b }` | Declined, unfriended, or removed by a block → both users. |
-| `voice.state.updated` | 6 | `{ channel_id, participants: [{ user_id, ... }] }` | Voice room participant list changed (verified LiveKit webhooks). |
-| `call.ring` | 7 | `{ call_id, caller_id, callee_id, video }` | Incoming 1:1 call for the callee. |
-| `call.accepted` | 7 | `{ call_id }` | Callee accepted; caller proceeds using its LiveKit token. |
-| `call.declined` | 7 | `{ call_id }` | Callee declined the call. |
-| `call.ended` | 7 | `{ call_id, reason }` | Call finished or aborted; `reason` indicative values: `declined`, `cancelled`, `timeout`, `ended` (final enum in Phase 7). Declines, cancels, and timeouts all end in `call.ended`. |
+> **Desktop UI status:** realtime presence, chat, Friends, voice channels, and 1:1 calls consume these events today. The full v1 desktop feature set is present; real microphone/camera capture and audible audio-video quality verification remain pending a human (automated voice/call E2E checks used headless Edge + fake media against the real API and dev LiveKit).
 
 ## 7. Versioning rules
 
@@ -516,15 +661,13 @@ The wire types for the friend events already exist in `crates/common/src/protoco
 3. **Additive changes are not breaking.** Adding an optional response field, a new event type, a new command type, or a new error code does not bump the version. Clients must ignore unknown fields and unknown `type` values (and must tolerate missing optional fields).
 4. **Breaking changes** (renaming/removing fields, changing semantics, changing auth headers) require a new version: a new `/v2` prefix for REST and/or `v: 2` for WebSocket. The old version stays available during a migration window, after which it is removed.
 5. **Never break the envelope.** Every REST error keeps `{ "error": { "code", "message" } }`; every WebSocket frame keeps `{ "v", "type", "payload" }`.
-6. **Single source of truth for wire types:** Rust types in `crates/common` (`protocol.rs` and the DTO modules) define the wire protocol; update this document in the same change whenever those types change. Phase 5+ payload sketches here are indicative until their phase lands.
+6. **Single source of truth for wire types:** Rust types in `crates/common` (`protocol.rs` and the DTO modules) define the wire protocol; update this document in the same change whenever those types change.
 
-## 8. Open items (planned phases)
+## 8. Open items (Phase 8 / later)
 
-Phases 0–4 are implemented and their contracts above are final. Remaining open items:
+Phases 0–7 contracts above are implemented and final. Remaining protocol-relevant items are production hardening that would change runtime behavior:
 
 | Item | Owning phase |
 | --- | --- |
-| Friend/block contracts: friend-request body fields, search response shape and its rate limit, whether a `search` bucket joins §4.6, block semantics on existing friendships | 5 |
-| Exact `voice.state.updated` participant fields, `voice/join` response fields, and any call-room variant; rate limit for LiveKit token issuance | 6 |
-| `call.ended` reason enum, LiveKit token delivery for caller vs. callee, `call.accepted` payload | 7 |
+| Trusted-proxy client-IP handling (`X-Forwarded-For` only from configured trusted proxies) and IPv6 `/64` rate-limit keying behind Caddy; refresh-token pruning job; TURN/TLS on 443 (layer-4 routing) | 8 / later |
 

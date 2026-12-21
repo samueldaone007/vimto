@@ -27,7 +27,9 @@ use vimto_presence::{
     DEFAULT_EVENT_BUS_CAPACITY, EventBus, InMemoryEventBus, InMemoryPresenceStore,
     InMemoryTicketStore, OfflineCallback, PresenceStore, TicketStore,
 };
-use vimto_voice::{InMemoryVoiceStateStore, LiveKitMediaAdmin, MediaAdmin, VoiceStateStore};
+use vimto_voice::{
+    CallRegistry, InMemoryVoiceStateStore, LiveKitMediaAdmin, MediaAdmin, VoiceStateStore,
+};
 
 use crate::config::Config;
 use crate::rate_limit::{InMemoryRateLimiter, RateLimiter, RateLimits};
@@ -87,6 +89,10 @@ pub struct AppState {
     pub voice_state: Arc<dyn VoiceStateStore>,
     /// Best-effort media-server admin calls (room deletion on channel delete).
     pub media_admin: Arc<dyn MediaAdmin>,
+    /// Ephemeral 1:1 call registry (ringing/accepted calls).
+    pub calls: Arc<CallRegistry>,
+    /// Ring timeout applied to newly created calls.
+    pub call_ring_timeout: Duration,
 }
 
 impl std::fmt::Debug for AppState {
@@ -103,6 +109,8 @@ impl std::fmt::Debug for AppState {
             .field("livekit_url", &self.livekit_url)
             .field("voice_state", &self.voice_state)
             .field("media_admin", &self.media_admin)
+            .field("calls", &self.calls)
+            .field("call_ring_timeout", &self.call_ring_timeout)
             .finish_non_exhaustive()
     }
 }
@@ -157,6 +165,7 @@ impl AppState {
             &config.livekit_api_key,
             &config.livekit_api_secret,
         ));
+        let calls = Arc::new(CallRegistry::new());
 
         Self {
             pool,
@@ -179,6 +188,8 @@ impl AppState {
             voice_token_ttl: Duration::from_secs(config.voice_token_ttl_secs),
             voice_state,
             media_admin,
+            calls,
+            call_ring_timeout: config.call_ring_timeout,
         }
     }
 }

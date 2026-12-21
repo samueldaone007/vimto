@@ -16,8 +16,30 @@ Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapp
 > requests with Accept/Decline/Block (outgoing shows Pending, no cancel endpoint), and a Blocked
 > tab with Unblock. Pending incoming requests appear as a stamped badge on the rail/compact entry
 > and Requests tab; realtime friend events and every `ready` resync keep lists current. Calling
-> and direct-message buttons are intentionally absent until later phases. Voice remains an honest
-> placeholder (Phase 6).
+> and direct-message buttons are intentionally absent until later phases. 1:1 Call and Video call
+> buttons now live on accepted friend rows (Phase 7 below).
+>
+> **Phase 6 (Voice channels) status:** voice channels now open a Cordial Press ON AIR pane with
+> explicit **Join voice** consent, **Switch here** when connected elsewhere, Mute / Deafen / Leave,
+> and a persistent sidebar ON AIR strip (desktop) or fixed mini-bar + expandable sheet (compact),
+> backed by the official `livekit-client` (2.26.3) SDK. Voice survives browsing channels and
+> Friends and disconnects on Leave, logout/unmount, deleted channel/community, or removal from the
+> community. Server voice-state participants render from `ready.voice_states` /
+> `voice.state.updated`. Real microphone/audio verification still needs a human; headless Edge
+> with fake media exercised the real LiveKit connection.
+>
+> **Phase 7 (1:1 calls) status:** accepted friend rows expose **Call** and **Video call** stamps.
+> A global app-modal `CallOverlay` handles outgoing ringing (**Cancel**), incoming
+> `alertdialog` ring (**Accept** / **Decline**, Escape declines, no media requested before Accept),
+> connecting, active voice card, active full-bleed video call (remote video, remote camera-off
+> placeholder, mirrored self-view PiP, **Mute microphone** / **Camera** / **End call**), reconnecting,
+> error and ended dispositions. Calls and voice channels are mutually exclusive (starting or
+> accepting a call leaves voice first; voice Join/Switch is disabled with a "Finish your call
+> first." hint while ringing/busy). Signalling uses the frozen `/v1/calls` REST routes plus
+> best-effort WS events (`call.ring`, `call.accepted`, `call.declined`, `call.ended`); media uses
+> real LiveKit rooms with the existing `livekit-client` 2.26.3. Microphone denial keeps an error
+> overlay with Try again/End call; camera denial continues audio-only with an inline notice and a
+> disabled camera toggle. Real microphone/camera/audio quality remains for a human to verify.
 
 ## Auth flows
 
@@ -149,10 +171,10 @@ raw casts.
   accessible dialogs/sheets/dropdowns (focus trap, Escape, `aria-modal`, focus return, scroll lock,
   inert background, live-region toasts). Owner/admin-only management entry points are hidden from
   members; server 403/404/409 messages are surfaced calmly and inline.
-- **Honest placeholders:** text channels print "Messages arrive in Phase 4"; voice channels print
-  "Voice channels arrive in a later phase" with no Join/mic controls. Empty states use the
-  Cordial Seal + Fraunces heading + Create/Join actions; loading uses flat skeletons; offline /
-  server errors offer Retry.
+- **Channel surfaces:** text channels render the Phase 4 message ledger; voice channels render the
+  Phase 6 ON AIR voice pane (roster, Join voice / Switch here, connected controls — see below).
+  Empty states use the Cordial Seal + Fraunces heading + Create/Join actions; loading uses flat
+  skeletons; offline / server errors offer Retry.
 - **Kept from Phase 1:** the Profile editor (now in a dialog, same PATCH-only-changed and
   `null`-clear semantics), direct Sign out (no confirmation), the browser memory-only note and
   the server health colophon (desktop sidebar/empty state, compact footer, profile dialog).
@@ -281,9 +303,10 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
   optimistically and then silently reconcile: Accept (`You and @x are now friends.`), Decline
   (`Request declined.`), Remove (`Removed @x.`), Block (`Blocked @x.`, removes friendship/requests
   and hides both from search; unblocking does not restore friendship), Unblock (`Unblocked @x.`).
-- **Limitations by design:** no Call/Video/DM buttons (arrive with Phase 6/7), no cancel/withdraw
-  outgoing request (no endpoint), no friendship restore on unblock, and no Friends presence cache
-  across reconnect — Unknown shows while the realtime connection is down.
+- **Limitations by design:** direct-message buttons remain absent; Call/Video call on accepted
+  friend rows arrive with Phase 7 (see below); no cancel/withdraw outgoing friend request (no
+  endpoint); no friendship restore on unblock; and no Friends presence cache across reconnect —
+  Unknown shows while the realtime connection is down.
 
 ### API contract — Phase 5
 
@@ -303,12 +326,266 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
 WS events consumed: `friend.request.created { id, from_user_id, to_user_id, created_at }`
 (recipient connections), `friendship.created { friendship }`, `friendship.removed { user_a, user_b }`.
 
+## Voice channels (Phase 6)
+
+- **Dependency:** `livekit-client` **2.26.3** (official LiveKit JS SDK, added with `pnpm add`).
+  It connects to the backend-minted LiveKit `url`/`token`; no token, room link or mic stream is
+  logged or persisted. The bundle grows by the SDK (~1 MB minified); `vite build` emits a
+  chunk-size warning but succeeds.
+- **Signalling client (`src/lib/voice.ts`):** typed `POST /v1/channels/{id}/voice/join` and
+  `GET /v1/channels/{id}/voice/participants` wrappers through `authedRequest` (single-flight
+  refresh, one retry), strict-ish response guards, `VoiceParticipant` / `VoiceStateEntry` types,
+  UUID helper and stable participant sorting (`joined_at` ASC, then `identity` ASC).
+- **Connection manager (`src/features/voice/useVoice.ts`, `VoiceProvider.tsx`):** a single
+  workspace-level state machine mounted inside `Workspace` (so it survives channel/community/Friends
+  navigation, and unmounts on sign-out/session expiry):
+  `idle → joining (token request → Room.connect → enable mic) → connected ⇄ reconnecting → idle`,
+  with `error` for failed attempts. LiveKit handles reconnects; `RoomEvent.Reconnecting` /
+  `Reconnected` and `ConnectionStateChanged` drive the `reconnecting` badge. Unexpected
+  `RoomEvent.Disconnected` leaves the room torn down and shows "Voice disconnected" with Retry.
+  Forced disconnect/toast rules: `channel.deleted` (joined channel) and a reconnect `ready` snapshot
+  missing the channel → toast "This voice channel is no longer available."; `community.deleted`
+  and `community.member.removed` for self → disconnect silently (workspace already notices);
+  Leave → toast "Left {channel}.". Logout/session expiry releases everything on unmount.
+- **Explicit microphone consent:** the mic is **never** requested by opening a community, selecting
+  a voice channel, or rendering the pane. Only activating **Join voice**, **Switch here**, or
+  **Try again** runs the sequence: `POST .../voice/join` → `new Room()` → attach listeners →
+  `room.connect(url, token)` → `room.startAudio()` (autoplay unlock) →
+  `room.localParticipant.setMicrophoneEnabled(true)`. If token fetch, connect, or mic permission
+  fails, the room is disconnected, listeners/audio elements are removed, and a clear error state is
+  shown (permission copy "Microphone access is blocked." with Try again/Dismiss; connect copy
+  "Couldn't connect to voice."; API 400/403/404/429 mapping with Retry-After countdown). No
+  half-connected room is left behind. Switching channels tears down the current room first, then
+  joins the new one; if switching fails the error state clearly says you are no longer connected.
+- **Controls & audio policy:**
+  - **Mute** (`aria-pressed` = muted; "Mute microphone"/"Unmute microphone") calls
+    `setMicrophoneEnabled(false/true)`. It is disabled while joining/reconnecting and while
+    deafened (title "Undeafen to change your microphone.").
+  - **Deafen** (`aria-pressed` = deafened; "Deafen"/"Undeafen") is **local only**: it mutes all
+    remote audio elements (`muted = true`, `volume = 0`) and mutes the local mic. The previous mute
+    state is remembered, so undeafening restores remote audio and either re-enables the mic (if it
+    was live before) or leaves it muted (if it was already muted). If the mic cannot be muted the
+    deafen is rolled back instead of claiming a false state.
+  - **Leave** (visible "Leave", accessible name "Leave voice"; per the frozen Phase 6 contract —
+    the older design copy called this "Disconnect") disconnects the room with `disconnect(true)`,
+    releases local tracks, detaches/removes all remote audio elements, resets mute/deafen, returns
+    to idle, and toasts "Left {channel}.". LiveKit notifies the server via webhook when the room
+    empties.
+  - **Remote media:** only `Track.Kind.Audio` tracks are attached (`TrackSubscribed` creates a
+    hidden `<audio data-vimto-voice-audio={identity}>` appended to `document.body`;
+    `TrackUnsubscribed`/participant disconnect/leave detach and remove them). Remote video is never
+    attached in v1 (`TrackSubscribed` ignores non-audio tracks).
+  - **Speaking:** `RoomEvent.ActiveSpeakersChanged` feeds the honey `CordialMeasure` ticks and
+    "Speaking" labels on tiles/ON AIR strips/sheet rows (static ticks under reduced motion; no
+    animation when nobody speaks). Muted/deafened flags use neutral secondary ink, never vermilion
+    or Cordial red.
+- **Roster & user mapping (`src/features/voice/roster.ts`):** while connected/joining a channel,
+  LiveKit `room.localParticipant` + `room.remoteParticipants` are authoritative for live state
+  (speaking, muted); server `ready.voice_states` / `voice.state.updated` participants are merged by
+  identity to supply names/joined_at and to render channels the user is not joined to. Identity →
+  `PublicUser` uses the signed-in user, the friends list, and best-effort `GET /v1/users/{id}`
+  lookups cached in memory; otherwise falls back to the LiveKit/server name or a short id
+  monogram. Ordering is stable (`joined_at` ASC, then identity ASC).
+- **Voice UI (`src/features/voice/VoiceChannelView.tsx`, `VoiceControls.tsx`, `VoiceBar.tsx`):**
+  - **Voice channel pane** (replaces the Phase 2 placeholder in `ChannelContent`): ON AIR strip
+    with honey tally, `~channel` Fraunces title, mono count, Measure meter and participant tiles
+    (avatar, display name, `@username`, "You" badge, Measure speaking indicator, Muted/Deafened
+    flags); empty state "No one's here yet" with mic-stays-off copy; action panel with **Join
+    voice** + explicit "Joining turns on your microphone" line when disconnected, **Switch here**
+    (with "You're connected to ~X.") when connected elsewhere, **Joining voice…** while connecting,
+    connected panel with visible muted/deafened flags, or the error alert with Try again/Dismiss.
+  - **Desktop persistent ON AIR bar:** docked at the bottom of the channel sidebar above the user
+    panel (does not cover the composer; stays visible while browsing text channels or Friends). It
+    shows the honey tally (outlined while reconnecting), **ON AIR**, channel name as a button that
+    navigates back to the voice channel (even from another community via
+    `openChannelInCommunity`), community context/count, `role="status"` connection text
+    ("Connected to X", "Reconnecting voice…", "Joining X…", or error via `role="alert"`), Measure
+    meter, Mute/Deafen toggles and danger-outline Leave; error state shows Try again/Leave.
+  - **Compact mini-bar + expanded sheet:** fixed 56 px + safe-area bar above the bottom edge with
+    an expand button (`aria-label="Voice controls for ~X"`, ON AIR tally, channel, community/count,
+    meter) plus 44 px Mute/Deafen/Leave icon buttons; `body:has(.voice-mini)` lifts toasts above
+    it. The bottom sheet (`role="dialog"`, `aria-modal`, portal, scrim/Escape close, focus trap,
+    focus returns to the mini-bar, closes without disconnecting) lists participant rows with
+    Measure/status and full labelled Mute/Deafen/Leave stamp controls plus **View channel**.
+  - **Channel rows:** voice rows show a stamped mono participant count from voice state (merged
+    with the live room while joined), a honey border when someone is speaking, and an accessible
+    name such as "lounge, voice channel, 2 people connected". Compact channel list uses the same
+    counts.
+- **Realtime (`src/lib/realtime.ts`, `RealtimeProvider.tsx`):** parser/types extended with
+  `ready.voice_states` (optional for older servers; malformed entries skipped) and
+  `voice.state.updated { channel_id, participants }`; `RealtimeProvider` exposes
+  `voiceStates: Record<channelId, VoiceParticipant[]>`, resets it from every `ready`, updates on
+  `voice.state.updated` (empty list removes the key), clears on `channel.deleted`, and prunes
+  community channels on `community.deleted` / self `community.member.removed`.
+- **Verified vs unverified (honest status):**
+  - Verified with headless Edge against real API `:8080`, real LiveKit `:7880`, and Vite `:1420`
+    using `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`: explicit consent
+    (0 `getUserMedia` calls before Join, ≥1 after), real LiveKit connect, Mute/Unmute,
+    Deafen/Undeafen (including restoring tracked mute state), hidden remote audio element for a
+    second user with `muted`/`volume` toggling under deafen, remote mute state propagation, channel
+    switch, connection persistence while browsing `#general` and Friends, bar channel navigation,
+    compact mini-bar/sheet + 44 px targets + 390 px no-overflow, Leave cleanup, two-user roster
+    and disconnect updates, synthetic `voice.state.updated` roster/sidebar rendering, and
+    `channel.deleted` force-disconnect + toast. Permission-denied path verified with CDP
+    `Browser.setPermission` (`Microphone access is blocked.`, Try again/Dismiss, no half-connected
+    controls/audio, then grant + Try again connects). Friends real-API E2E (search → add →
+    recipient toast/badge → accept → friends list → remove → re-add → block/Blocked tab → search
+    hidden → unblock → search again, live `GET /v1/blocks` 200) passed 18/18.
+  - **Not verified:** real human microphone capture, speaker playback / audible audio quality,
+    acoustic speaking levels, real LiveKit webhook delivery (the dev config now enables the
+    `webhook:` block at `http://host.docker.internal:8080/internal/livekit/webhook`, but the
+    webhook-fed voice participants path was not re-run after that change; Phase 6 server state was
+    exercised through a synthetic `voice.state.updated` frame), and physical Android device
+    touch/permissions. 1:1 calls and camera/video are covered in the Phase 7 section below.
+
+### API contract — Phase 6
+
+| Method | Path | Body → Response |
+| --- | --- | --- |
+| POST | `/v1/channels/{id}/voice/join` | → `200 { url, token, room_name: "ch:<channel_id>", expires_at, expires_in }` (Bearer member; 400 text channel "Channel is not a voice channel"; 404 non-member/unknown; 429 30/5 min/user + Retry-After) |
+| GET | `/v1/channels/{id}/voice/participants` | → `200 { participants: VoiceParticipant[] }` (server in-memory webhook state; may lag/be empty) |
+
+`VoiceParticipant = { identity, user_id: Uuid|null, name: string|null, joined_at }`.
+WS: `voice.state.updated { channel_id, participants }` to all community members; `ready` snapshot
+adds `voice_states: [{ channel_id, participants }]` (only non-empty channels).
+
+## Calls — 1:1 voice & video (Phase 7)
+
+- **Signalling (`src/lib/calls-api.ts`):** typed `startCall(calleeId, video)`,
+  `acceptCall`, `declineCall`, `cancelCall`, `endCall` through `authedRequest` (single-flight
+  refresh + one retry) with runtime guards for `Call` / `CallResponse` / `CallMedia` (reuses the
+  Phase 6 media shape). Tokens are never logged or persisted.
+- **Realtime (`src/lib/realtime.ts`):** `call.ring { call_id, caller_id, callee_id, video }`,
+  `call.accepted { call_id }`, `call.declined { call_id }`, `call.ended { call_id, reason:
+  "declined"|"cancelled"|"timeout"|"ended" }` parsed tolerantly; existing events unchanged. Calls
+  are ephemeral and not in `ready`. Peer identity → display info is resolved from the Friends row
+  (outgoing) or `GET /v1/users/{id}` (incoming) with an in-memory per-session cache and short-id
+  monogram fallback.
+- **State manager (`src/features/calls/CallsProvider.tsx`):** a global `CallsProvider` mounted
+  inside `VoiceProvider` in `Workspace` (so it renders one portal overlay above any view including
+  Friends/compact and unmounts on sign-out). One call at a time:
+  `idle → outgoing | incoming → connecting → active ⇄ reconnecting → idle` plus `error` (media
+  failures) and `ended` (connection-lost disposition auto-dismissed after 2 s).
+  - **Caller:** friend row **Call** / **Video call** → `POST /v1/calls` → `outgoing` overlay
+    (“Calling {name}…”, “Ringing…” after the request is confirmed, **Cancel** → `POST cancel`,
+    Escape cancels). `call.accepted` → `connecting` → LiveKit connect with saved caller media →
+    `active`.
+  - **Callee:** `call.ring` addressed to self while idle → `incoming` `alertdialog` with caller
+    avatar/name/`@username`, “Incoming voice/video call”, **Decline** (`POST decline`) and
+    **Accept** (`POST accept` → `connecting` → LiveKit connect with callee media → `active`).
+    Escape declines incoming (frozen Phase 7 contract; the older design note said Escape was
+    ignored). Ringing while already busy is best-effort declined via the API. 30 s timeout,
+    decline, cancel, remote end and missed-call toasts come from the WS events; closed call ids are
+    remembered briefly so duplicate events (`call.declined` + `call.ended`) cannot double-handle.
+  - **Exclusivity with voice channels:** starting or accepting a call calls
+    `voice.leave({ silent: true })` first, tearing down any active voice room/tracks; declining an
+    incoming call while in voice keeps the voice connection. While a call is
+    ringing/connecting/active/reconnecting (or starting), the voice pane’s **Join voice** /
+    **Switch here** buttons are disabled with the inline hint **“Finish your call first.”**; after
+    the call ends the voice UI returns to normal idle state (no auto-rejoin).
+  - **Media (`livekit-client` 2.26.3):** `new Room()` → attach listeners → `room.connect(url,
+    token)` → `startAudio()` → `setMicrophoneEnabled(true)` → for video calls
+    `setCameraEnabled(true)`. Explicit consent: no `getUserMedia` for mic/camera before Start call
+    (caller only requests while connecting after accept) or Accept (callee); verified by
+    instrumenting `navigator.mediaDevices.getUserMedia`. Remote audio subscribes to a hidden
+    `<audio data-vimto-call-audio>` element (exactly one audio path); remote video is attached to
+    a muted `<video data-vimto-call-remote-video>` filling the stage; local camera is a muted
+    mirrored `<video data-vimto-call-self-video>` in the self-view PiP. All listeners, audio/video
+    elements, local tracks and the room are detached/disconnected on end, remote
+    `ParticipantDisconnected`, `RoomEvent.Disconnected`, reconnect timeout, error or unmount.
+    Track/participant events keep remote camera on/off (placeholder “{Name}'s camera is off”) and
+    self-view (“Camera off”) in sync; `ActiveSpeakersChanged` drives the honey CordialMeasure and
+    the voice-card avatar speaking ring (static under reduced motion).
+  - **Failures & permissions:** LiveKit connect failure cleans up, best-effort `POST end`, and
+    shows a `Close` error overlay so neither side is stranded. Microphone denied/unavailable
+    tears down the half-connected room and keeps an error overlay with **Try again** (reconnect
+    with the stored media token) and **End call**; if the peer already hung up, the blocked-mic
+    error stays visible until the user resolves it. Camera denied/unavailable on a video call
+    continues **audio only**: inline notice “Camera unavailable — audio only.”, Camera toggle
+    disabled/off, self-view placeholder; the peer sees the camera-off avatar. Mid-call camera
+    re-enable denial shows a toast and reverts the toggle. `Reconnecting`/`ConnectionStateChanged`
+    drives the reconnecting overlay with media toggles disabled (End call stays active); restored
+    within 10 s resumes, otherwise the call ends with “Call ended — connection lost.” and a toast.
+    Local **End call** persists `POST /end` best-effort (404 still cleans up locally); the other
+    side receives `call.ended` (or sees the LiveKit participant leave) → cleanup + toast (“Call
+    ended.”, “Call declined.”, “Missed call from {name}.”, “No answer.”).
+- **Call overlay (`src/features/calls/CallOverlay.tsx`, `src/styles/calls.css`):** portaled to
+  `document.body` at `--z-call-overlay`, fixed warm-dark stage tokens in both themes, `#root`
+  marked `inert` while open, focus trapped, initial focus on the heading container, focus returns
+  to the invoking call button (or fallback main content) on close, toasts shift to top-center
+  while the overlay is open. Incoming/outgoing cards use 112 px avatar stamp, Fraunces headline,
+  `@username`, mono overline + 8 px honey tally, **Decline** danger-outline + **Accept** primary /
+  **Cancel** secondary (≥48 px). Connecting card shows “Connecting…” + **End call**. Active voice
+  call is a centered 560 px card with ON AIR overline, 112 px speaking-ring avatar, CordialMeasure,
+  “Connected” + `mm:ss` timer, muted flags, and circular neutral Mute/Camera toggles + solid
+  vermilion **End call** (60 px). Active video call fills the viewport with remote video or
+  camera-off avatar/copy, top scrim header (ON AIR, name, Connected · timer, signals) and bottom
+  scrim control cluster; self-view PiP is 120×160 desktop / 96×128 compact, mirrored, `aria-hidden`;
+  compact 390 px has no horizontal overflow and controls stay ≥44–60 px inside safe areas. Toggle
+  semantics: Mute aria-label swaps “Mute microphone”/“Unmute microphone” with `aria-pressed` =
+  muted; Camera aria-label swaps “Turn camera off”/“Turn camera on” with `aria-pressed` = camera on
+  (visible “Camera”/“Camera off” label; task contract wording — the design doc originally named
+  the accessible control “Camera”); End call is always labelled “End call”. Hidden polite/alert
+  live region announces state transitions (not the timer each second).
+- **Entry points (`FriendsView.tsx`):** each accepted friend row has visible keyboard-reachable
+  **Call @username** (phone icon) and **Video call @username** (video icon) stamp icon buttons
+  (44 px on coarse pointers/compact; always visible on desktop rows); they are disabled during a
+  local call or 429 cooldown and `startCall` ignores re-entry. Mapped start-call failures
+  (400 self, 403 not friends, 404 missing, 409 already in a call / user busy, 429 Retry-After
+  countdown, connectivity) are toasted.
+- **Verified (headless Edge + fake media devices against live API `:8080` + real LiveKit `:7880`):**
+  - Main calls E2E **32/32**: friends via real UI → Call/Video buttons → outgoing/incoming
+    overlays (alertdialog/ARIA, focus heading, zero `getUserMedia` before Accept) → Decline (both
+    close, toast, focus returns to invoker) → Cancel path (“Missed call from …”) → accepted real
+    LiveKit video call (mic + camera requests only after Accept, remote video + mirrored self-view
+    frames on both sides, single hidden remote-audio path, muted remote video) → timer ticks →
+    camera off/on reflected on both sides (camera-off placeholder/avatar) → Mute propagates remote
+    Muted flag → compact 390 px overlay layout (self-view 96×128, 52 px toggles, 60 px End call,
+    no overflow) → End call closes both overlays with “Call ended.” toast and removes all media
+    elements → voice-call variant (incoming/active copy, audio-only `getUserMedia`, no Camera
+    control, avatar + Measure card, remote audio only) → remote End call.
+  - Exclusivity E2E **7/7**: start call while in voice leaves voice first; accept call while in
+    voice leaves voice first and connects; decline while in voice keeps voice; voice pane Join
+    disabled with “Finish your call first.” hint while ringing, re-enabled after decline.
+  - Camera-denied E2E **5/5** (CDP permission camera denied, mic granted): call connects audio
+    only, inline “Camera unavailable — audio only.” notice, disabled Camera toggle off, self-view
+    “Camera off”, peer sees Alice’s camera-off placeholder; Alice still receives Bob’s video; end
+    clean.
+  - Mic-denied E2E **3/3** (CDP microphone denied, caller): error overlay “Microphone access is
+    blocked.” with Try again + End call, zero media elements, no half-connected room, survives
+    peer hangup, End call closes and releases `inert`.
+  - API smoke: `POST /v1/calls` 201 shape `{call, media}`, busy 409, cancel 204, accept 200,
+    end 204.
+- **Not verified / notes:** real human microphone and camera capture, audio/video quality,
+  speaker output, and physical Android/Tauri device permissions/performance remain unverified
+  (headless fake devices produce a synthetic test pattern/tone); the live busy-error path was
+  only checked at the API level (UI mapping exists); 30 s ring timeout and the 10 s reconnect
+  timeout were not waited out in E2E; camera/mic device-revocation mid-call aside from toggles
+  was not exercised. The dev LiveKit webhook block is now enabled by infra for voice-state
+  participants; call rooms are ephemeral and do not use server voice state.
+
+### API contract — Phase 7
+
+| Method | Path | Auth / Body → Response |
+| --- | --- | --- |
+| POST | `/v1/calls` | Bearer `{ callee_id, video }` → `201 { call, media }` (400 “Cannot call yourself”, 403 only friends, 404 user not found, 409 already in a call / user busy, 429 Retry-After) |
+| POST | `/v1/calls/{id}/accept` | Bearer (callee, ringing) → `200 { call, media }` (403 only callee, 409 not ringing, 404) |
+| POST | `/v1/calls/{id}/decline` | Bearer (callee, ringing) → `204` (403/409/404) |
+| POST | `/v1/calls/{id}/cancel` | Bearer (caller, ringing) → `204` (403 only caller, 409/404) |
+| POST | `/v1/calls/{id}/end` | Bearer (either, accepted) → `204` (409 not accepted, 404) |
+
+`Call = { id, caller_id, callee_id, video, state: "ringing"|"accepted", created_at,
+accepted_at|null }`; `media` has the same shape as Phase 6 voice join (`url`, `token`,
+`room_name: "call:<id>"`, `expires_at`, `expires_in`). WS events: `call.ring`,
+`call.accepted`, `call.declined`, `call.ended { call_id, reason }`.
+
 ## Prerequisites
 
 | Tool | Notes |
 | --- | --- |
 | Node.js | 20.19+ or 22.12+ (developed on v24.21) |
 | pnpm | 12.15.0 is pinned via `packageManager` in `package.json` |
+| LiveKit server (voice) | Dev default `ws://127.0.0.1:7880` (see `infrastructure/livekit/livekit.dev.yaml`); the backend must be configured with the matching LiveKit URL/keys. Production uses `wss://livekit.<domain>` via Caddy. |
 | Rust | stable toolchain, 1.77.2+ (for the Tauri shell) |
 | Windows build tools | MSVC C++ Build Tools + Windows SDK (Tauri's standard Windows prerequisites) |
 | WebView2 | Preinstalled on Windows 10/11; otherwise install the Evergreen Runtime |
@@ -334,6 +611,7 @@ pnpm tauri dev      # run the Tauri desktop window (starts `pnpm dev` for you)
 port **1420** (`strictPort: true`) because `src-tauri/tauri.conf.json` points `devUrl` at
 `http://localhost:1420`. No JavaScript dependencies were added in Phase 1; the only extra crate is
 `keyring` in the Tauri shell, and both fonts are vendored files (not npm dependencies).
+Phase 6 added the only runtime UI dependency, `livekit-client` 2.26.3 (reused by Phase 7 calls).
 
 Rust-side sanity check without launching the app:
 
@@ -393,7 +671,9 @@ apps/desktop/
 │  │  ├─ communities-api.ts   # typed Phase 2 communities/members/channels endpoints + guards
 │  │  ├─ messages-api.ts      # typed Phase 4 messages/read-state endpoints + guards
 │  │  ├─ friends-api.ts       # typed Phase 5 friends/requests/blocks/search endpoints + guards
-│  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser
+│  │  ├─ voice.ts             # typed Phase 6 voice join/participants endpoints + voice wire types/guards
+│  │  ├─ calls-api.ts         # typed Phase 7 call start/accept/decline/cancel/end endpoints + guards
+│  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser (voice + call events)
 │  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
 │  ├─ components/             # CordialMotifs, Wordmark, Brand, Icon, Button, IconButton, TextField,
@@ -403,12 +683,16 @@ apps/desktop/
 │  │                          # PresenceIndicator
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh), LoginForm, RegisterForm,
 │  │                          # AuthScreen (poster + slip), SplashScreen, RestoreFailedScreen, validation, error-copy
-│  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, status)
+│  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, voiceStates)
 │  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, CommunityRail, ChannelSidebar,
 │  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
 │  │                          # CommunitySettingsDialog (General/Invites/Members/Channels), validation
 │  ├─ features/chat/          # useMessages, TextChannelView, MessageLedger, MessageComposer, TypingIndicator, DateDivider
 │  ├─ features/friends/       # useFriends, FriendsView, AddFriendSearch
+│  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine), roster, VoiceChannelView,
+│  │                          # VoiceControls, VoiceBar (desktop sidebar strip, compact mini-bar + sheet)
+│  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
+│  │                          # connecting, active voice/video, reconnecting, error, ended)
 │  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor, HealthIndicator
 │  ├─ styles/
 │  │  ├─ tokens.css           # Cordial Press tokens generated from docs/design/DESIGN_TOKENS.md (both @font-face)
@@ -418,7 +702,9 @@ apps/desktop/
 │  │  ├─ shell.css            # Phase 1 leaf/masthead/colophon styles kept for shared leaf/profile editor
 │  │  ├─ workspace.css        # Phase 2 workspace, compact stack, dialogs/sheets, menus, settings, toasts
 │  │  ├─ chat.css             # Phase 3/4 ledger rows, composer slip, typing, unread, presence, banners
-│  │  └─ friends.css          # Phase 5 Friends surface, rail Friends plate, compact entry, presence/rows
+│  │  ├─ friends.css          # Phase 5 Friends surface, rail Friends plate, compact entry, presence/rows
+│  │  ├─ voice.css            # Phase 6 voice pane, ON AIR strip/tiles, sidebar bar, compact mini-bar/sheet
+│  │  └─ calls.css            # Phase 7 call overlay stage/cards/controls, video stage + PiP, friend call buttons
 │  └─ assets/fonts/
 │     ├─ fraunces-latin-full-normal.woff2   # Fraunces variable (Latin, 121,016 bytes)
 │     ├─ OFL.txt                            # SIL OFL 1.1 for Fraunces
@@ -550,3 +836,20 @@ softer than a dedicated simplified small-size drawing).
   connection error. Check `VITE_API_URL` and use **Retry** in the colophon.
 - **Port 1420 already in use**: another Vite instance is running; stop it (the strict port is
   intentional so Tauri always finds the right server).
+- **Voice join fails with "Couldn't connect to voice."**: check that the LiveKit server is
+  reachable at the `url` returned by `POST /v1/channels/{id}/voice/join` (dev
+  `ws://127.0.0.1:7880`) and that the backend's LiveKit URL/API key/secret match the server.
+- **"Microphone access is blocked."**: the browser/webview denied the microphone. Allow microphone
+  access for the app origin (or OS privacy settings) and press **Try again**; the microphone is
+  only requested after **Join voice** / **Switch here** / **Join call** / **Video call** /
+  **Accept** / **Try again**.
+- **"Camera unavailable — audio only." on a video call**: camera permission was denied or no
+  camera is available; the call continues over audio, the Camera toggle is disabled, and the peer
+  sees your camera-off avatar. Allow camera access and start a new call to send video.
+- **"Couldn't connect the call."**: check LiveKit reachability for `POST /v1/calls` media URLs
+  (`ws://127.0.0.1:7880` in dev) and that the backend LiveKit URL/key/secret match the server. The
+  client best-effort ends the call so the peer is not stranded.
+- **Voice rows show no participants for channels you are not in**: the server roster comes from
+  LiveKit webhooks (`POST /internal/livekit/webhook`), which require the LiveKit `webhook:` block
+  (enabled in the dev config) and a reachable API URL from the LiveKit container. While you are
+  connected, your own room roster still updates live via the LiveKit SDK.

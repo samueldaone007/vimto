@@ -28,6 +28,8 @@ import { JoinCommunityDialog } from './JoinCommunityDialog';
 import { useWorkspace } from './useWorkspace';
 import { useFriends } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
+import { VoiceProvider } from '../voice/VoiceProvider';
+import { CallsProvider } from '../calls/CallsProvider';
 
 export interface CommunitiesWorkspaceProps {
   user: PublicUser;
@@ -131,6 +133,11 @@ export function CommunitiesWorkspace({
     workspace.selectChannel(channelId);
   }
 
+  function goToVoice(channelId: string, communityId: string): void {
+    setView('community');
+    workspace.openChannelInCommunity(communityId, channelId);
+  }
+
   const dialogs = (
     <>
       <CreateCommunityDialog
@@ -188,37 +195,14 @@ export function CommunitiesWorkspace({
     </>
   );
 
-  if (!isDesktop) {
-    return (
-      <>
-        <CompactWorkspace
-          workspace={workspace}
-          user={user}
-          sessionPersisted={sessionPersisted}
-          onSignOut={handleSignOut}
-          onOpenCreate={() => setDialog('create')}
-          onOpenJoin={() => setDialog('join')}
-          onOpenProfile={() => setDialog('profile')}
-          onOpenSettings={openSettings}
-          onRequestLeave={requestLeave}
-          view={view}
-          onOpenFriends={() => setView('friends')}
-          onCloseFriends={() => {
-            setView('community');
-            workspace.selectCommunity(null);
-          }}
-          friends={friends}
-        />
-        {dialogs}
-      </>
-    );
-  }
-
   const community = selectedCommunity;
   const communityIndex = community ? workspace.communities.findIndex((item) => item.id === community.id) + 1 : 0;
 
   return (
-    <div className="ws ws--desktop">
+    <VoiceProvider user={user} friends={friends.friends} pushToast={workspace.pushToast}>
+      <CallsProvider user={user} pushToast={workspace.pushToast}>
+        {isDesktop ? (
+        <div className="ws ws--desktop">
       <CommunityRail
         communities={workspace.communities}
         communitiesStatus={workspace.communitiesStatus}
@@ -248,6 +232,7 @@ export function CommunitiesWorkspace({
               onSignOut={handleSignOut}
               onRequestLeave={requestLeave}
               onActivateChannel={activateChannel}
+              onNavigateToVoice={goToVoice}
             />
           ) : null}
           <main
@@ -327,8 +312,30 @@ export function CommunitiesWorkspace({
           </footer>
         </main>
       )}
-
+        </div>
+      ) : (
+        <CompactWorkspace
+          workspace={workspace}
+          user={user}
+          sessionPersisted={sessionPersisted}
+          onSignOut={handleSignOut}
+          onOpenCreate={() => setDialog('create')}
+          onOpenJoin={() => setDialog('join')}
+          onOpenProfile={() => setDialog('profile')}
+          onOpenSettings={openSettings}
+          onRequestLeave={requestLeave}
+          view={view}
+          onOpenFriends={() => setView('friends')}
+          onCloseFriends={() => {
+            setView('community');
+            workspace.selectCommunity(null);
+          }}
+          friends={friends}
+          onNavigateToVoice={goToVoice}
+        />
+      )}
       {dialogs}
-    </div>
+      </CallsProvider>
+    </VoiceProvider>
   );
 }

@@ -19,6 +19,7 @@ use tower_http::{
 use crate::{AppState, config::Config, error::AppError};
 
 pub mod auth;
+pub mod calls;
 pub mod communities;
 pub mod messages;
 pub mod social;
@@ -105,6 +106,11 @@ pub fn router(state: AppState, config: &Config) -> Router {
             "/channels/{id}/voice/participants",
             get(voice::list_voice_participants),
         )
+        .route("/calls", post(calls::start_call))
+        .route("/calls/{id}/accept", post(calls::accept_call))
+        .route("/calls/{id}/decline", post(calls::decline_call))
+        .route("/calls/{id}/cancel", post(calls::cancel_call))
+        .route("/calls/{id}/end", post(calls::end_call))
         .route(
             "/messages/{id}",
             patch(messages::edit_message).delete(messages::delete_message),

@@ -25,6 +25,8 @@ import type { SettingsTab } from './CommunitySettingsDialog';
 import type { WorkspaceController } from './useWorkspace';
 import type { FriendsController } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
+import { useVoiceContext } from '../voice/VoiceProvider';
+import { CompactVoiceBar } from '../voice/VoiceBar';
 
 export interface CompactWorkspaceProps {
   workspace: WorkspaceController;
@@ -40,6 +42,7 @@ export interface CompactWorkspaceProps {
   onOpenFriends: () => void;
   onCloseFriends: () => void;
   friends: FriendsController;
+  onNavigateToVoice?: (channelId: string, communityId: string) => void;
 }
 
 export function CompactWorkspace({
@@ -56,7 +59,9 @@ export function CompactWorkspace({
   onOpenFriends,
   onCloseFriends,
   friends,
+  onNavigateToVoice,
 }: CompactWorkspaceProps) {
+  const voice = useVoiceContext();
   const isFriends = view === 'friends';
   const community = isFriends ? null : workspace.selectedCommunity;
   const channel = isFriends ? null : workspace.selectedChannel;
@@ -98,7 +103,7 @@ export function CompactWorkspace({
   }
 
   return (
-    <div className="ws ws--compact">
+    <div className={voice.isVoiceActive ? 'ws ws--compact has-voice-bar' : 'ws ws--compact'}>
       <header className="compact-bar">
         <div className="compact-bar__left">
           {backLabel ? (
@@ -226,6 +231,8 @@ export function CompactWorkspace({
         <HealthIndicator />
         <ConnectionStatus />
       </footer>
+
+      <CompactVoiceBar onNavigate={onNavigateToVoice ?? (() => undefined)} />
     </div>
   );
 }
@@ -430,6 +437,7 @@ function CompactChannelList({
   onRequestLeave: () => void;
 }) {
   const [createOpen, setCreateOpen] = useState(false);
+  const voice = useVoiceContext();
   const channels = workspace.channels;
   const canManage = community.role === 'owner' || community.role === 'admin';
   const textChannels = channels.filter((channel) => channel.kind === 'text');
@@ -541,6 +549,8 @@ function CompactChannelList({
                       index={channels.findIndex((item) => item.id === channel.id) + 1}
                       active={false}
                       onSelect={() => workspace.selectChannel(channel.id)}
+                      voiceCount={voice.participantCountFor(channel.id)}
+                      voiceSpeaking={voice.hasSpeakingFor(channel.id)}
                     />
                   </li>
                 ))}
