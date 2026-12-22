@@ -18,6 +18,7 @@ import { API_BASE_URL, ApiError } from './api';
 import { parsePublicUser } from './auth-api';
 import { isChannelKind, isRole, parseChannel, parseCommunity, type Channel, type Community, type Role } from './communities-api';
 import { parseChannelRead, parseMessage, type ChannelRead, type Message } from './messages-api';
+import { parseDirectMessage, type DirectMessage } from './dms-api';
 import { parseFriendship, type Friendship } from './friends-api';
 import {
   parseVoiceParticipantList,
@@ -59,6 +60,10 @@ export type RealtimeClientEvent =
   | { type: 'message.updated'; message: Message }
   | { type: 'message.deleted'; id: string; channelId: string; deletedAt: string }
   | { type: 'typing.started'; channelId: string; userId: string }
+  | { type: 'dm.message.created'; message: DirectMessage }
+  | { type: 'dm.message.updated'; message: DirectMessage }
+  | { type: 'dm.message.deleted'; id: string; conversationId: string; deletedAt: string }
+  | { type: 'dm.typing.started'; conversationId: string; userId: string }
   | { type: 'friend.request.created'; id: string; fromUserId: string; toUserId: string; createdAt: string }
   | { type: 'friendship.created'; friendship: Friendship }
   | { type: 'friendship.removed'; userA: string; userB: string }
@@ -214,6 +219,24 @@ export function parseServerFrame(text: string): RealtimeClientEvent | null {
       if (typeof channel_id !== 'string' || typeof user_id !== 'string') return null;
       return { type: 'typing.started', channelId: channel_id, userId: user_id };
     }
+    case 'dm.message.created':
+    case 'dm.message.updated': {
+      const message = parseDirectMessage(payload.message);
+      if (!message) return null;
+      return raw.type === 'dm.message.created'
+        ? { type: 'dm.message.created', message }
+        : { type: 'dm.message.updated', message };
+    }
+    case 'dm.message.deleted': {
+      const { id, conversation_id, deleted_at } = payload;
+      if (typeof id !== 'string' || typeof conversation_id !== 'string' || typeof deleted_at !== 'string') return null;
+      return { type: 'dm.message.deleted', id, conversationId: conversation_id, deletedAt: deleted_at };
+    }
+    case 'dm.typing.started': {
+      const { conversation_id, user_id } = payload;
+      if (typeof conversation_id !== 'string' || typeof user_id !== 'string') return null;
+      return { type: 'dm.typing.started', conversationId: conversation_id, userId: user_id };
+    }
     case 'friend.request.created': {
       const { id, from_user_id, to_user_id, created_at } = payload;
       if (
@@ -357,6 +380,17 @@ export class RealtimeClient {
       socket.send(JSON.stringify({ v: 1, type: 'typing.start', payload: { channel_id: channelId } }));
     } catch {
       /* best-effort; never throw into the composer */
+    }
+  }
+
+  sendDmTyping(conversationId: string): void {
+    if (this.disposed || !this.gotReady || this.status !== 'connected') return;
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
+    try {
+      socket.send(JSON.stringify({ v: 1, type: 'dm.typing.start', payload: { conversation_id: conversationId } }));
+    } catch {
+      /* best-effort; never throw into the DM composer */
     }
   }
 

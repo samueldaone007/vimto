@@ -39,9 +39,11 @@ export interface WorkspaceSidebarProps {
   onSelectCommunity: (communityId: string) => void;
   onCreateCommunity: () => void;
   onJoinCommunity: () => void;
-  view: 'community' | 'friends';
+  view: 'community' | 'friends' | 'dms';
+  unreadTotal: number;
   friends: FriendsController;
   friendsTab: FriendsTab;
+  onSelectMessages: () => void;
   onSelectFriends: () => void;
   onSelectFriendsTab: (tab: FriendsTab) => void;
   onOpenProfile: () => void;
@@ -76,8 +78,10 @@ export function WorkspaceSidebar({
   onCreateCommunity,
   onJoinCommunity,
   view,
+  unreadTotal,
   friends,
   friendsTab,
+  onSelectMessages,
   onSelectFriends,
   onSelectFriendsTab,
   onOpenProfile,
@@ -96,9 +100,13 @@ export function WorkspaceSidebar({
 
   const channels = workspace.channels;
   const canManage = community ? community.role === 'owner' || community.role === 'admin' : false;
-  const activeIndex = channels.findIndex((channel) => channel.id === workspace.selectedChannelId);
+  const activeChannelId = view === 'community' ? workspace.selectedChannelId : null;
+  const activeIndex = channels.findIndex((channel) => channel.id === activeChannelId);
 
   const isFriendsView = view === 'friends';
+  const isDmsView = view === 'dms';
+  const messagesLabel =
+    unreadTotal > 0 ? `Direct messages, ${unreadTotal} unread` : 'Direct messages';
   const onlineCount =
     browserOnline && realtimeStatus === 'connected'
       ? friends.friends.filter((friend) => onlineUserIds.has(friend.id)).length
@@ -143,7 +151,7 @@ export function WorkspaceSidebar({
     ...communities.map((item) => ({
       id: `community-${item.id}`,
       label: item.name,
-      icon: !isFriendsView && item.id === selectedCommunityId ? ('check' as const) : undefined,
+      icon: view === 'community' && item.id === selectedCommunityId ? ('check' as const) : undefined,
       onSelect: () => onSelectCommunity(item.id),
     })),
     {
@@ -278,6 +286,26 @@ export function WorkspaceSidebar({
           ) : null}
         </div>
 
+        <nav className="ws-primary-nav" aria-label="Workspace sections">
+          <button
+            type="button"
+            className={isDmsView ? 'ws-primary-nav__row ws-primary-nav__row--active' : 'ws-primary-nav__row'}
+            aria-label={messagesLabel}
+            aria-current={isDmsView ? 'page' : undefined}
+            onClick={onSelectMessages}
+          >
+            <span className="ws-primary-nav__icon" aria-hidden="true">
+              <Icon name="message-square" size={18} />
+            </span>
+            <span className="ws-primary-nav__label">Messages</span>
+            {unreadTotal > 0 ? (
+              <span className="ws-primary-nav__badge type-mono" aria-hidden="true">
+                {capCount(unreadTotal)}
+              </span>
+            ) : null}
+          </button>
+        </nav>
+
         {isFriendsView ? (
           <nav className="ws-nav" aria-label="People filters">
             {FRIEND_FILTERS.map((filter) => {
@@ -344,7 +372,7 @@ export function WorkspaceSidebar({
                   <li key={channel.id}>
                     <ChannelRow
                       channel={channel}
-                      active={channel.id === workspace.selectedChannelId}
+                      active={channel.id === activeChannelId}
                       unread={channel.kind === 'text' && workspace.isChannelUnread(channel.id)}
                       tabIndex={rowTabIndex(index)}
                       onSelect={() => onActivateChannel(channel.id)}

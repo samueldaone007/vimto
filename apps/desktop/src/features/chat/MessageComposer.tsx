@@ -22,6 +22,10 @@ export interface MessageComposerProps {
   /** Read-only when offline or reconnecting; draft is preserved. */
   disabledReason: 'offline' | 'reconnecting' | null;
   cooldownActive: boolean;
+  /** Optional overrides used by direct messages (channel composer defaults unchanged). */
+  placeholder?: string;
+  formLabel?: string;
+  fieldLabel?: string;
 }
 
 export function MessageComposer({
@@ -33,7 +37,12 @@ export function MessageComposer({
   sending,
   disabledReason,
   cooldownActive,
+  placeholder = 'Write a message…',
+  formLabel,
+  fieldLabel,
 }: MessageComposerProps) {
+  const resolvedFormLabel = formLabel ?? `Message #${channelName}`;
+  const resolvedFieldLabel = fieldLabel ?? `Message #${channelName}`;
   const generatedId = useId();
   const fieldId = `${generatedId}-message`;
   const helpId = `${generatedId}-help`;
@@ -104,9 +113,9 @@ export function MessageComposer({
         </p>
       ) : null}
 
-      <form className="composer" aria-label={`Message #${channelName}`} onSubmit={handleSubmit} aria-busy={sending || undefined}>
+      <form className="composer" aria-label={resolvedFormLabel} onSubmit={handleSubmit} aria-busy={sending || undefined}>
         <label className="visually-hidden" htmlFor={fieldId}>
-          Message #{channelName}
+          {resolvedFieldLabel}
         </label>
         <textarea
           ref={textareaRef}
@@ -115,7 +124,7 @@ export function MessageComposer({
           className="composer__field"
           value={value}
           rows={1}
-          placeholder="Write a message…"
+          placeholder={placeholder}
           readOnly={readOnly}
           aria-disabled={readOnly || undefined}
           aria-describedby={describedBy}

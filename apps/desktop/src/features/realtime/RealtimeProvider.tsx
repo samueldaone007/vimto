@@ -38,6 +38,7 @@ export interface RealtimeContextValue {
   voiceStates: Readonly<Record<string, VoiceParticipant[]>>;
   subscribe: (listener: (event: RealtimeClientEvent) => void) => () => void;
   sendTyping: (channelId: string) => void;
+  sendDmTyping: (conversationId: string) => void;
   reconnectNow: () => void;
 }
 
@@ -205,6 +206,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     clientRef.current?.sendTyping(channelId);
   }, []);
 
+  const sendDmTyping = useCallback((conversationId: string): void => {
+    clientRef.current?.sendDmTyping(conversationId);
+  }, []);
+
   const reconnectNow = useCallback((): void => {
     clientRef.current?.reconnectNow();
   }, []);
@@ -219,9 +224,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       voiceStates,
       subscribe,
       sendTyping,
+      sendDmTyping,
       reconnectNow,
     }),
-    [status, attempt, browserOnline, onlineUserIds, readyGeneration, voiceStates, subscribe, sendTyping, reconnectNow],
+    [status, attempt, browserOnline, onlineUserIds, readyGeneration, voiceStates, subscribe, sendTyping, sendDmTyping, reconnectNow],
   );
 
   return <RealtimeContext.Provider value={value}>{children}</RealtimeContext.Provider>;

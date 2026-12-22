@@ -64,11 +64,13 @@ export interface FriendsViewProps {
   compact?: boolean;
   tab: FriendsTab;
   onTabChange: (tab: FriendsTab) => void;
+  /** POST /v1/dms { user_id } and navigate to that conversation (errors toasted by parent). */
+  onMessageFriend: (friend: PublicUser) => Promise<void> | void;
 }
 
 type PendingRequestAction = { id: string; action: 'accept' | 'decline' } | null;
 
-export function FriendsView({ friends, user, compact = false, tab, onTabChange }: FriendsViewProps) {
+export function FriendsView({ friends, user, compact = false, tab, onTabChange, onMessageFriend }: FriendsViewProps) {
   const { status: realtimeStatus, browserOnline, onlineUserIds, voiceStates } = useRealtime();
   const calls = useCalls();
 
@@ -84,6 +86,17 @@ export function FriendsView({ friends, user, compact = false, tab, onTabChange }
 
   const [pendingRequest, setPendingRequest] = useState<PendingRequestAction>(null);
   const [requestAlert, setRequestAlert] = useState<string | null>(null);
+  const [messagingId, setMessagingId] = useState<string | null>(null);
+
+  async function handleMessageFriend(friend: PublicUser): Promise<void> {
+    if (messagingId !== null) return;
+    setMessagingId(friend.id);
+    try {
+      await onMessageFriend(friend);
+    } finally {
+      setMessagingId(null);
+    }
+  }
 
   const [removeTarget, setRemoveTarget] = useState<PublicUser | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -275,6 +288,21 @@ export function FriendsView({ friends, user, compact = false, tab, onTabChange }
                     </span>
                   </div>
                   <div className="friend-row__actions">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      iconLeft="message-square"
+                      aria-label={`Message @${friend.username}`}
+                      title={`Message ${friend.display_name}`}
+                      loading={messagingId === friend.id}
+                      loadingLabel="Opening…"
+                      disabled={messagingId !== null && messagingId !== friend.id}
+                      className="friend-row__action friend-row__action--message"
+                      onClick={() => void handleMessageFriend(friend)}
+                    >
+                      Message
+                    </Button>
                     <Button
                       type="button"
                       variant="ghost"

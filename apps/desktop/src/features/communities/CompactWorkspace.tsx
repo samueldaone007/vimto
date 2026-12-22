@@ -28,6 +28,9 @@ import type { SettingsTab } from './CommunitySettingsDialog';
 import type { WorkspaceController } from './useWorkspace';
 import type { FriendsController, FriendsTab } from '../friends/useFriends';
 import { FriendsView } from '../friends/FriendsView';
+import { DmChat } from '../dms/DmChat';
+import { DmConversationList } from '../dms/DmConversationList';
+import type { DmsController } from '../dms/useDms';
 import { useVoiceContext } from '../voice/VoiceProvider';
 import { CompactVoiceBar } from '../voice/VoiceBar';
 import { SessionPersistenceNote } from '../auth/SessionPersistenceNote';
@@ -43,12 +46,16 @@ export interface CompactWorkspaceProps {
   onOpenProfile: () => void;
   onOpenSettings: (communityId: string | null, tab?: SettingsTab) => void;
   onRequestLeave: (community: Community) => void;
-  view: 'community' | 'friends';
+  view: 'community' | 'friends' | 'dms';
   friendsTab: FriendsTab;
   onSelectFriendsTab: (tab: FriendsTab) => void;
   onOpenFriends: () => void;
   onCloseFriends: () => void;
   friends: FriendsController;
+  dms: DmsController;
+  onMessageFriend: (friend: PublicUser) => Promise<void> | void;
+  onOpenMessages: () => void;
+  onCloseMessages: () => void;
   onNavigateToVoice?: (channelId: string, communityId: string) => void;
 }
 
@@ -69,48 +76,76 @@ export function CompactWorkspace({
   onOpenFriends,
   onCloseFriends,
   friends,
+  dms,
+  onMessageFriend,
+  onOpenMessages,
+  onCloseMessages,
   onNavigateToVoice,
 }: CompactWorkspaceProps) {
   const voice = useVoiceContext();
   const pwa = usePwaInstall();
   const callPush = useCallPushNotifications(pushToast);
   const isFriends = view === 'friends';
-  const community = isFriends ? null : workspace.selectedCommunity;
-  const channel = isFriends ? null : workspace.selectedChannel;
+  const isDms = view === 'dms';
+  const community = isFriends || isDms ? null : workspace.selectedCommunity;
+  const channel = isFriends || isDms ? null : workspace.selectedChannel;
 
-  const screen: 'communities' | 'channels' | 'channel' | 'friends' = isFriends
+  const screen: 'communities' | 'channels' | 'channel' | 'friends' | 'dms' | 'dm-chat' = isFriends
     ? 'friends'
-    : channel && community
-      ? 'channel'
-      : community
-        ? 'channels'
-        : 'communities';
+    : isDms
+      ? dms.selectedId
+        ? 'dm-chat'
+        : 'dms'
+      : channel && community
+        ? 'channel'
+        : community
+          ? 'channels'
+          : 'communities';
 
+  const dmPeer = dms.selectedConversation?.peer ?? null;
   const title =
     screen === 'friends'
       ? 'Friends'
-      : screen === 'channel' && channel
-        ? channel.name
-        : screen === 'channels' && community
-          ? community.name
-          : null;
-  const subtitle = screen === 'channel' ? community?.name ?? null : null;
+      : screen === 'dms'
+        ? 'Messages'
+        : screen === 'dm-chat'
+          ? dmPeer?.display_name ?? 'Direct message'
+          : screen === 'channel' && channel
+            ? channel.name
+            : screen === 'channels' && community
+              ? community.name
+              : null;
+  const subtitle =
+    screen === 'channel'
+      ? community?.name ?? null
+      : screen === 'dm-chat' && dmPeer
+        ? `@${dmPeer.username}`
+        : null;
   const backLabel =
     screen === 'friends'
       ? 'Back to communities'
-      : screen === 'channel'
-        ? 'Back to channels'
-        : screen === 'channels'
-          ? 'Back to communities'
-          : null;
+      : screen === 'dms'
+        ? 'Back to communities'
+        : screen === 'dm-chat'
+          ? 'Back to messages'
+          : screen === 'channel'
+            ? 'Back to channels'
+            : screen === 'channels'
+              ? 'Back to communities'
+              : null;
 
   function handleBack(): void {
-    if (screen === 'friends') onCloseFriends();
+    if (screen === 'dm-chat') dms.selectConversation(null);
+    else if (screen === 'dms') onCloseMessages();
+    else if (screen === 'friends') onCloseFriends();
     else if (screen === 'channel') workspace.selectChannel(null);
     else if (screen === 'channels') workspace.selectCommunity(null);
   }
 
+  const unread = dms.unreadTotal;
+  const messagesMenuLabel = unread > 0 ? `Messages, ${unread} unread` : 'Messages';
   const navigationItems = [
+    { id: 'messages', label: messagesMenuLabel, icon: 'message-square' as const, onSelect: onOpenMessages },
     { id: 'friends', label: 'Friends', icon: 'users' as const, onSelect: onOpenFriends },
     { id: 'create', label: 'Create a community', icon: 'plus' as const, onSelect: onOpenCreate },
     { id: 'join', label: 'Join with code', icon: 'log-in' as const, onSelect: onOpenJoin },
@@ -153,6 +188,10 @@ export function CompactWorkspace({
   const voiceBar: ReactNode = (
     <CompactVoiceBar onNavigate={onNavigateToVoice ?? (() => undefined)} />
   );
+  const mainClass =
+    screen === 'channel' || screen === 'dms' || screen === 'dm-chat'
+      ? `compact-main compact-main--channel${screen === 'dms' || screen === 'dm-chat' ? ' compact-main--dms' : ''}`
+      : 'compact-main';
 
   return (
     <div className={voice.isVoiceActive ? 'ws ws--compact has-voice-bar' : 'ws ws--compact'}>
@@ -211,13 +250,26 @@ export function CompactWorkspace({
       <SessionPersistenceNote persisted={sessionPersisted} className="compact-memory" />
       <PwaInstallHint className="compact-pwa-hint" />
 
-      <main
-        id="ws-main"
-        className={screen === 'channel' ? 'compact-main compact-main--channel' : 'compact-main'}
-        tabIndex={-1}
-        data-dialog-fallback
-      >
+      <main id="ws-main" className={mainClass} tabIndex={-1} data-dialog-fallback>
         {workspace.notice ? <NoticeBand notice={workspace.notice} onDismiss={workspace.dismissNotice} /> : null}
+
+        {screen === 'dms' ? (
+          <DmConversationList
+            conversations={dms.conversations}
+            status={dms.listStatus}
+            error={dms.listError}
+            selectedId={dms.selectedId}
+            currentUserId={user.id}
+            compact
+            onSelect={dms.selectConversation}
+            onRetry={dms.retryList}
+            onOpenFriends={onOpenFriends}
+          />
+        ) : null}
+
+        {screen === 'dm-chat' && dms.selectedId ? (
+          <DmChat key={dms.selectedId} dms={dms} currentUser={user} compact />
+        ) : null}
 
         {screen === 'friends' ? (
           <FriendsView
@@ -226,6 +278,7 @@ export function CompactWorkspace({
             compact
             tab={friendsTab}
             onTabChange={onSelectFriendsTab}
+            onMessageFriend={onMessageFriend}
           />
         ) : null}
 
@@ -238,6 +291,8 @@ export function CompactWorkspace({
             onRequestLeave={onRequestLeave}
             onOpenFriends={onOpenFriends}
             pendingFriends={friends.pendingIncoming}
+            dmsUnread={dms.unreadTotal}
+            onOpenMessages={onOpenMessages}
           />
         ) : null}
 
@@ -278,6 +333,8 @@ function CompactCommunities({
   onRequestLeave,
   onOpenFriends,
   pendingFriends,
+  dmsUnread,
+  onOpenMessages,
 }: {
   workspace: WorkspaceController;
   onOpenCreate: () => void;
@@ -286,6 +343,8 @@ function CompactCommunities({
   onRequestLeave: (community: Community) => void;
   onOpenFriends: () => void;
   pendingFriends: number;
+  dmsUnread: number;
+  onOpenMessages: () => void;
 }) {
   const { communities, communitiesStatus, communitiesError, retryCommunities } = workspace;
   const badge = pendingFriends > 99 ? '99+' : String(pendingFriends);
@@ -293,6 +352,7 @@ function CompactCommunities({
     pendingFriends > 0
       ? `Friends, ${badge} pending ${pendingFriends === 1 ? 'request' : 'requests'}`
       : 'Friends';
+  const messagesLabel = dmsUnread > 0 ? `Direct messages, ${dmsUnread} unread` : 'Direct messages';
 
   let content: ReactNode;
   if (communitiesStatus === 'loading') {
@@ -414,6 +474,30 @@ function CompactCommunities({
   return (
     <section className="compact-screen compact-screen--communities" aria-label="Communities">
       <h1 className="visually-hidden">Communities</h1>
+      <button
+        type="button"
+        className="compact-friends-entry compact-messages-entry"
+        aria-label={messagesLabel}
+        onClick={onOpenMessages}
+      >
+        <span className="compact-friends-entry__icon" aria-hidden="true">
+          <Icon name="message-square" size={20} />
+        </span>
+        <span className="compact-friends-entry__text">
+          <span className="compact-friends-entry__title">Messages</span>
+          <span className="compact-friends-entry__meta">
+            {dmsUnread > 0
+              ? `${dmsUnread} unread ${dmsUnread === 1 ? 'message' : 'messages'}`
+              : 'Direct messages with friends'}
+          </span>
+        </span>
+        {dmsUnread > 0 ? (
+          <span className="badge compact-friends-entry__badge" aria-hidden="true">
+            {dmsUnread > 99 ? '99+' : String(dmsUnread)}
+          </span>
+        ) : null}
+        <Icon name="chevron-right" size={18} className="compact-friends-entry__chevron" />
+      </button>
       <button
         type="button"
         className="compact-friends-entry"

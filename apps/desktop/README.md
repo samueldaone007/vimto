@@ -281,9 +281,10 @@ the web service worker or shows install hints.
 
 ## Call notifications (Web Push, hosted PWA)
 
-Hosted web/PWA builds can show a Web Push notification when someone calls while Vimto is
-backgrounded or closed. This is **call-ring only** for now (no message or friend-request pushes).
-Tauri builds, Vite dev, and non-secure origins never register or use Web Push.
+Hosted web/PWA builds can show a Web Push notification when someone calls or sends a 1:1
+direct message while Vimto is backgrounded or closed. This covers the frozen `call.ring` and
+`dm.message` payloads (no friend-request pushes yet). Tauri builds, Vite dev, and non-secure
+origins never register or use Web Push.
 
 - **Backend contract (frozen):** `GET /v1/push/config` → `{ enabled, public_key }`;
   `POST /v1/push/subscriptions` (body = `PushSubscription.toJSON()`: `endpoint` + `keys.p256dh` +
@@ -334,16 +335,24 @@ Tauri builds, Vite dev, and non-secure origins never register or use Web Push.
     `sessionStorage` is used.
 - **Service worker (`public/sw.js` → `dist/sw.js`):** the build-injected precache/fetch logic is
   unchanged; the worker adds:
-  - `push`: parses `event.data.json()` safely; ignores malformed/non-`call.ring` payloads. When
-    any window client is visible (`clients.matchAll({ type: 'window', includeUncontrolled: true
-    })`), it does nothing (the foreground app rings via WebSocket). Otherwise
-    `registration.showNotification(caller_name || 'Vimto', { body: 'Incoming video call — tap to
-    answer' | 'Incoming voice call — tap to answer', tag: 'call-<call_id>', renotify: true,
-    requireInteraction: true, data: { url: payload.url || '/?call=<call_id>' }, icon/badge:
-    '/icons/icon-192.png' })`. No `actions`/`vibrate` (iOS-safe).
+  - `push`: parses `event.data.json()` safely; ignores malformed/other payloads (only `call.ring`
+    and `dm.message` are handled). When any window client is visible (`clients.matchAll({ type:
+    'window', includeUncontrolled: true })`), it does nothing (the foreground app already rings /
+    updates via WebSocket). Otherwise:
+    - `call.ring` → `registration.showNotification(caller_name || 'Vimto', { body: 'Incoming
+      video call — tap to answer' | 'Incoming voice call — tap to answer', tag: 'call-<call_id>',
+      renotify: true, requireInteraction: true, data: { url: payload.url || '/?call=<call_id>' },
+      icon/badge: '/icons/icon-192.png' })`.
+    - `dm.message` → `registration.showNotification(sender_name || 'Vimto', { body: 'New message
+      — tap to open', tag: 'dm-<conversation_id>', renotify: true, data: { url: payload.url ||
+      '/?dm=<conversation_id>' }, icon/badge: '/icons/icon-192.png' })` (no `requireInteraction`,
+      no message content in the payload). Payload: `{ type: 'dm.message', conversation_id,
+      message_id, sender_id, sender_name, url: '/?dm=<conversation_id>' }` (server TTL 3600 s).
+    No `actions`/`vibrate` (iOS-safe).
   - `notificationclick`: closes the notification, resolves a same-origin target URL from
     `notification.data.url`, focuses an existing window client and navigates it to the target
-    (falling back to `clients.openWindow(target)` when no window client exists).
+    (falling back to `clients.openWindow(target)` when no window client exists). Works for both
+    `/?call=...` and `/?dm=<conversation_id>` targets.
 - **Notification click → in-app ring (`CallsProvider`):** after authentication is ready (hosted
   cookie restore included), the provider parses `/?call=<uuid>&from=<uuid>&video=0|1`. Valid
   UUIDs clear the query immediately via `history.replaceState` (so reloads do not re-ring), fetch
@@ -358,19 +367,28 @@ Tauri builds, Vite dev, and non-secure origins never register or use Web Push.
   tap **Accept** to connect; the backend ring timeout (30 s) and the 35 s fallback bound the ring.
 - **Limits:** Web Push needs OS/browser push service reachability (Apple/Google/Mozilla
   endpoints; real delivery cannot be verified headlessly), iOS requires installed standalone PWA
-  + iOS 16.4+, and background calls still depend on the in-app ring/Accept flow. Only call-ring
-  push events are handled; no Push for messages/friends yet.
+  + iOS 16.4+, and background calls still depend on the in-app ring/Accept flow. `call.ring` and
+  `dm.message` are the only push events handled; friend-request pushes are not implemented yet.
+  DM pushes deliberately carry no message content and fall back to the OS notification sound.
+- **DM notification click → chat (`Workspace`):** opening `/?dm=<conversation_id>` after
+  authentication and the DM list load validates the UUID, clears the query with
+  `history.replaceState({}, '', pathname)`, selects that conversation (or shows the info toast
+  “Conversation not found.”). A compact push click lands directly in the chat with Back to
+  messages. A valid call push seed takes priority if both are present (see Direct messages).
 - **Verification status:** service-worker `push`/`notificationclick` handlers were verified in a
-  Node `vm` sandbox with mocked `self`/`clients`/`registration.showNotification` (visible/hidden
-  clients, malformed payloads, focus+navigate and openWindow paths, cross-origin sanitization).
-  UI flows were verified in headless Edge against a local static build with mocked
-  `/v1/push/*`, `Notification`, `PushManager` subscription and `WebSocket` (enable/disable
-  payloads+toasts, 429 countdown, 503, denied, server-disabled, iOS non-standalone guidance and
-  iOS standalone enable, logout DELETE without unsubscribe, login auto-sync, URL seed with
-  caller lookup, query clearing, duplicate WS ring, Accept 404/Decline 409 stale toasts,
-  WS `call.ended` and ~35 s fallback). Real hosted push delivery (backend → Apple/Google push
-  service → installed device) still needs the backend push endpoints/VAPID config deployed and a
-  real iPhone/Android device check.
+  Node `vm` sandbox with mocked `self`/`clients`/`registration.showNotification` **17/17**
+  (existing `call.ring` voice/video/fallback/visible-suppression/malformed/external-URL cases
+  remain, plus `dm.message` title/body/tag/url/icon/badge, no `requireInteraction`, visible-client
+  suppression, missing conversation id ignored, unknown types ignored, and `notificationclick`
+  same-origin `/...?dm=...` focus+navigate/openWindow/fallback paths). Earlier call-notification
+  UI flows were also verified in headless Edge with mocked `/v1/push/*`, `Notification`,
+  `PushManager` subscription and `WebSocket` (enable/disable payloads+toasts, 429 countdown, 503,
+  denied, server-disabled, iOS guidance, logout DELETE without unsubscribe, login auto-sync, call
+  URL seed with caller lookup, call query clearing, duplicate WS ring, stale accept/decline toasts,
+  WS `call.ended` and ~35 s fallback). Real-time foreground DM flows and message delivery are
+  verified against mocked `/v1/*`, `WebSocket` and `AudioContext` in headless Edge (see Direct
+  messages → Verification status); real hosted push delivery (backend → Apple/Google push service
+  → installed device) still needs the backend DM push payload deployed and a real device check.
 
 ## Microphone & speaker selection (voice channels & calls)
 
@@ -666,7 +684,9 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
   shows 36 px avatar, name, `@username`, live presence (Online/Offline/Unknown dot + text from
   the shared realtime online set, greyed/dashed Unknown while disconnected), **Voice** / **Video**
   actions, and a keyboard-reachable more menu (hover/focus on fine pointers, visible 44 px on
-  touch) with **Remove friend** and **Block** confirm dialogs. Empty states are plain copy.
+  touch) with **Remove friend** and **Block** confirm dialogs. Each accepted row also has a
+  **Message** action (`aria-label="Message @username"`) that calls `POST /v1/dms { user_id }`
+  and opens that 1:1 conversation; Call/Video remain intact. Empty states are plain copy.
   **Online tab:** only friends who are online or in voice, with the same 36 px row, green status
   dot and Voice/Video actions. **Requests tab:** incoming rows (avatar, name, `@username`, mono
   created date, "Wants to be friends", presence, **Accept** / **Decline**, Block menu) with
@@ -684,10 +704,10 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
   optimistically and then silently reconcile: Accept (`You and @x are now friends.`), Decline
   (`Request declined.`), Remove (`Removed @x.`), Block (`Blocked @x.`, removes friendship/requests
   and hides both from search; unblocking does not restore friendship), Unblock (`Unblocked @x.`).
-- **Limitations by design:** direct-message buttons remain absent; Call/Video call on accepted
-  friend rows arrive with Phase 7 (see below); no cancel/withdraw outgoing friend request (no
-  endpoint); no friendship restore on unblock; and no Friends presence cache across reconnect —
-  Unknown shows while the realtime connection is down.
+- **Limitations by design:** no cancel/withdraw outgoing friend request (no endpoint); no
+  friendship restore on unblock; and no Friends presence cache across reconnect — Unknown shows
+  while the realtime connection is down. Direct messages are 1:1 and friends-only (see below);
+  starting a conversation requires an accepted friendship (`POST /v1/dms` 403 otherwise).
 
 ### API contract — Phase 5
 
@@ -706,6 +726,144 @@ channel name 1–32 `[a-z0-9_-]` (normalized lowercase; duplicate 409), topic �
 
 WS events consumed: `friend.request.created { id, from_user_id, to_user_id, created_at }`
 (recipient connections), `friendship.created { friendship }`, `friendship.removed { user_a, user_b }`.
+
+## Direct messages (1:1, friends-only)
+
+Private 1:1 chat with accepted friends across hosted web, compact mobile-width layouts and Tauri
+desktop. All DM state is in memory (no `localStorage`/`sessionStorage`, no new dependencies,
+Modern Cordial tokens only). The backend contract is frozen and implemented concurrently; the
+frontend was built against it and verified with mocked `/v1/*`, `WebSocket` and `AudioContext`.
+
+- **API client (`src/lib/dms-api.ts`):** typed `DirectConversation`, `DirectMessage`, `DirectRead`
+  DTOs with strict runtime parsers (`parseDirectConversation`, `parseDirectMessage`,
+  `parseDirectRead`, UUID helper for URL seeds) and `authedRequest` functions:
+  - `GET /v1/dms` → `{ conversations }` (recent-activity order, empty conversations included,
+    `unread_count` from server).
+  - `POST /v1/dms { user_id }` → `201` new / `200` existing `{ conversation }`.
+  - `GET /v1/dms/{conversation_id}/messages?before=<uuid>&limit=50` → newest-first
+    `{ messages, next_before }` (tombstones included, exclusive `before` cursor).
+  - `POST /v1/dms/{conversation_id}/messages { content }` → `201 { message }`.
+  - `PATCH /v1/dms/messages/{message_id} { content }` → `200 { message }` (author only).
+  - `DELETE /v1/dms/messages/{message_id}` → `200 { message }` tombstone (author only, idempotent).
+  - `POST /v1/dms/{conversation_id}/read { last_read_message_id }` → `200 { read }`
+    (forward-only on the server).
+  - Error mapping (`describeDmStartError`, `describeDmSendError`, `describeDmListFailure`,
+    `describeDmHistoryFailure`, `describeDmEditError`, `describeDmDeleteError`): start 400
+    “Cannot message yourself.” / 404 “User not found.” / 403 “You can only message friends.” /
+    429 countdown; send 403 “You can only message friends.” / 404 “This conversation is no longer
+    available.” (plus list refresh) / 429 “You're sending messages too quickly. Try again in Ns.”
+    with `Retry-After` countdown / 400 server copy; offline copy (“You're offline. Reconnect to
+    send messages.”); edit 403 server copy, 409 “This message has been deleted.” and 404 “This
+    message is no longer available.”; delete 404/409 stale copy. `4,000` Unicode code points max.
+- **Realtime (`src/lib/realtime.ts`, `src/features/realtime/RealtimeProvider.tsx`):** parser/types
+  add `dm.message.created` / `dm.message.updated` (`{ message }`), `dm.message.deleted`
+  (`{ id, conversation_id, deleted_at }`) and `dm.typing.started`
+  (`{ conversation_id, user_id }`); unknown/malformed frames are still ignored without closing
+  the socket. `RealtimeClient.sendDmTyping(conversationId)` sends
+  `{ v: 1, type: "dm.typing.start", payload: { conversation_id } }` only while ready/connected;
+  `RealtimeProvider` exposes `sendDmTyping`. Every realtime `ready` (initial/reconnect) silently
+  refetches `GET /v1/dms` and the selected conversation's latest history page; `useDms` merges
+  pages by message id (no duplicates/reordering, tombstones never resurrected, loaded older pages
+  kept, up to a few catch-up pages when a full page is all new).
+- **State (`src/features/dms/useDms.ts`):** workspace-level hook so unread totals and tones stay
+  live outside the DM view. Holds conversations, selection, active history (newest page 50 +
+  `Load older` pagination via `next_before`), messages/send/cooldown state, typing TTL, and
+  dedupe/read bookkeeping. Own REST send appends the returned message and records its id so the
+  later own WS `dm.message.created` echo is ignored by id; live peer events update the active
+  stream and the list preview/unread count; events for an unknown conversation trigger a silent
+  list refetch. Edit/delete events upsert/tombstone matching rows and list previews.
+- **Entry points & layout (desktop + compact):**
+  - Desktop sidebar has a primary **Messages** row (icon + visible “Messages”) with the total
+    unread badge (capped at `99+` visually); its accessible name is `Direct messages, N unread`
+    (or `Direct messages` when zero) and it gets `aria-current="page"` in the DM view.
+  - Compact top-bar navigation sheet starts with **Messages, N unread**, and the compact
+    Communities root includes a Messages card with the same accessible label and badge.
+  - Accepted friend rows have **Message** (`aria-label="Message @username"`) beside Voice/Video
+    on desktop and compact; it POSTs `/v1/dms { user_id }` (201 new/200 existing), selects the
+    conversation and switches to the DM view. Start failures toast mapped copy and stay put.
+  - Desktop (`features/dms/DmWorkspace.tsx`): 280 px conversation list (`<nav aria-label="Direct
+    messages">`, buttons with `aria-current`) + chat pane. With no selection the chat pane shows
+    “Your messages” with a Message a friend action. Compact (`390 px` verified): single-pane list
+    → chat, visible Back to communities / Back to messages buttons, 44 px touch targets for Back,
+    rows, Send, Load older and message action menus, safe-area bottom padding on list/composer,
+    no horizontal overflow.
+- **Conversation list (`DmConversationList.tsx`):** peer avatar, display name, `@username`,
+  last-message preview (`You: …` for own; “This message was deleted.” for tombstones; “No
+  messages yet” for empty), mono time (same-day time, else short date), unread pill and active
+  highlight. Exact empty copy “No direct messages yet.” / “Message a friend to start chatting.”
+  with a Message a friend action; 5-row loading skeleton; error state with Try again.
+- **Chat (`DmChat.tsx`, `DmMessageRow.tsx`):** peer avatar/name/`@username` header; same
+  editorial row styling as channels (32 px avatar, date dividers, 7-minute same-author grouping,
+  hover/focus mono timestamp, pre-wrap bodies). Own messages are visually accented and labelled
+  “You” with `message-row--own`; peers show their display name. Empty conversation shows “Say hi
+  to {display_name}.” (body names `@username`). Skeleton while history loads; history errors with
+  Retry; “Load older messages” button (and scroll-to-top) pages with `next_before` while
+  preserving scroll anchor; “Beginning of conversation” marker at the end; newest at bottom with
+  auto-scroll / New messages pill behavior. Own rows have a keyboard-reachable actions menu:
+  **Edit message** (inline textarea, Enter save on fine pointers, Escape cancel, `(edited)`
+  marker) and **Delete message** (ConfirmDialog “Delete message?” / “This can't be undone.”),
+  rendering “This message was deleted.” tombstones. Stale edit/delete 404/409 marks the row a
+  tombstone, refetches the latest page and shows a toast.
+- **Composer:** reuses `MessageComposer` (extended with optional DM placeholder/label props) —
+  auto-growing textarea, placeholder `Message {display_name}…`, accessible label `Message
+  {display_name}`, Enter sends / Shift+Enter newline on fine pointers, Send button everywhere,
+  4,000-char limit/counter. Send failures keep the draft and show inline alerts: 403, 404 (also
+  refreshes the list; unavailable conversation pane if it vanished), 429 with live `Retry-After`
+  countdown and disabled Send until it expires, offline/reconnecting read-only helper copy.
+- **Unread / read markers:** opening a conversation optimistically clears its pill and, once the
+  newest page is ready while the tab is visible + focused, posts `POST /read` with the newest
+  message id (debounced ~160 ms). Live peer messages while that conversation is active and the
+  tab is visible + focused schedule the same debounced read marker and never increment unread.
+  While blurred or hidden they append to the open stream, increment the conversation/total
+  badge, do not post read, and play the message tone; `focus` / `visibilitychange` visible marks
+  the latest message read and clears unread. Switching away retains server totals on refetch;
+  the sidebar/nav/root badges update live; optimistic forward-only `last_read_message_id` updates
+  follow successful read responses.
+- **Typing:** while the draft is non-empty, `dm.typing.start` is sent at most once per 3 seconds
+  (throttle resets on conversation switch/send). Peer `dm.typing.started` (own id, other
+  conversation, malformed and non-peer ids ignored) shows the existing quiet dots line
+  “{display_name} is typing…” for ~4 seconds after the last signal; cleared on peer message,
+  conversation switch and realtime `ready`.
+- **Cordial Tones:** live WS `dm.message.created` from the peer (author != self, non-tombstone)
+  plays `playSound('message.received')` unless the user is actively viewing that conversation
+  with the document visible and focused; own messages/echoes never sound; reconnect/history/list
+  backfills never sound; duplicate created events are deduped. Call-active suppression, category
+  toggles and volume remain owned by `sounds.ts` (unchanged).
+- **URL seed `/?dm=<conversation_id>`:** handled in `Workspace` once authenticated and
+  `dm.listStatus === 'ready'`. A valid UUID clears the query with
+  `history.replaceState({}, '', pathname)` immediately; if the conversation is in the loaded list
+  it is selected and the DM view opens (compact lands directly in chat with Back to messages);
+  otherwise an info toast says “Conversation not found.” and the normal view stays. Invalid UUIDs
+  are ignored. A valid `/?call=<uuid>&from=<uuid>` push seed takes priority (CallsProvider clears
+  it first and shows the call overlay); clicking a DM Web Push notification reloads/reopens the
+  app at `/?dm=…` and follows the same seed path.
+- **Web Push (`public/sw.js`):** `dm.message` pushes are handled beside `call.ring` as described
+  in **Call notifications** above: suppressed while any app window is visible; otherwise title
+  `sender_name || 'Vimto'`, body “New message — tap to open”, tag `dm-<conversation_id>`,
+  `renotify: true`, no `requireInteraction`, `data.url = payload.url || '/?dm=<conversation_id>'`,
+  icon/badge `/icons/icon-192.png`. Payload has no message content; OS notification sound applies
+  when the app is closed.
+- **Limits & known gaps:** 1:1 only (no group DMs in the frozen contract); friends-only (starting
+  or sending returns 403 otherwise); 60 messages/min send limit (429 + `Retry-After` countdown);
+  conversation history stays readable after unfriend/block while sending is refused by the
+  server; push payloads contain no content; no notification grouping beyond the per-conversation
+  `tag`; real push delivery (backend → push service → device) and real backend integration were
+  not live when this frontend landed (backend teammate implementing concurrently); Cordial Tones
+  only play while Vimto is open (closed app uses the OS notification sound).
+- **Verification status:** `pnpm --dir apps/desktop typecheck` pass; `pnpm --dir apps/desktop
+  build` pass (default env); `node --check dist/sw.js` pass with both `call.ring` and `dm.message`
+  handlers. SW Node `vm` sandbox **17/17** (6 call.ring regression + 7 dm.message + 4
+  notificationclick cases). Headless Edge/CDP harness against the built bundle with mocked
+  `/v1/*` (including auth login), WebSocket, and AudioContext: **111/111 checks** covering
+  sidebar/nav badges, list/empty/loading/error/skeletons, open+read, limit=50 + Load older
+  pagination, send + own echo dedupe, typing throttle/indicator/TTL/own+malformed ignore, active
+  visible read vs blurred/hidden tone+unread+refocus marks read, edit `(edited)`, delete
+  tombstone, stale 409 edit toast+refresh, 403/404 send copy and draft preservation, 429 countdown
+  with disabled Send, offline copy, WS reconnect refetch/dedupe/no-backfill-tone, unknown
+  conversation refetch, URL seeds valid/missing/invalid, friend Message action + start 403,
+  compact 390 px list→chat Back/touch targets/no overflow, compact friend action + compact seed,
+  zero storage, zero console errors/uncaught exceptions. Real backend DM endpoints/WS/push
+  delivery and actual audible sound output still need a live staging/device check.
 
 ## Voice channels (Phase 6)
 
@@ -1041,7 +1199,7 @@ apps/desktop/
 ├─ .env.example               # VITE_API_URL=http://127.0.0.1:8080 (+ commented VITE_WEB_COOKIE_SESSIONS=true)
 ├─ public/
 │  ├─ manifest.webmanifest    # PWA manifest (Vimto, standalone, theme #111110, Meet V icons)
-│  ├─ sw.js                   # service worker template (build injects BUILD_ID + precache list into dist/sw.js)
+│  ├─ sw.js                   # service worker template (build injects BUILD_ID + precache; push handlers for call.ring + dm.message)
 │  └─ icons/                  # icon-192.png, icon-512.png, maskable-512.png, apple-touch-icon.png
 ├─ src/
 │  ├─ main.tsx                # createRoot + StrictMode, theme hook, PWA init/SW registration, CSS imports
@@ -1054,9 +1212,10 @@ apps/desktop/
 │  │  ├─ communities-api.ts   # typed Phase 2 communities/members/channels endpoints + guards
 │  │  ├─ messages-api.ts      # typed Phase 4 messages/read-state endpoints + guards
 │  │  ├─ friends-api.ts       # typed Phase 5 friends/requests/blocks/search endpoints + guards
+│  │  ├─ dms-api.ts           # typed 1:1 DM endpoints, strict DTO parsers, UUID seed helper + DM error copy
 │  │  ├─ voice.ts             # typed Phase 6 voice join/participants endpoints + voice wire types/guards
 │  │  ├─ calls-api.ts         # typed Phase 7 call start/accept/decline/cancel/end endpoints + guards
-│  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser (voice + call events)
+│  │  ├─ realtime.ts          # ticket WS client, backoff/reconnect, tolerant event parser (channel/friend/voice/call + DM events), typing commands
 │  │  ├─ useMediaQuery.ts     # tiny matchMedia hook (desktop vs compact workspace switch)
 │  │  ├─ pwa.ts               # production SW registration + install prompt / iOS hint state (in-memory)
 │  │  ├─ push.ts              # Web Push client: config, subscribe/unsubscribe, auto-sync, logout detach, status store
@@ -1072,11 +1231,14 @@ apps/desktop/
 │  │                          # RegisterForm, AuthScreen (centered auth card + tabs), SplashScreen, RestoreFailedScreen,
 │  │                          # SessionPersistenceNote, validation, error-copy
 │  ├─ features/realtime/      # RealtimeProvider/useRealtime (session-bound client, presence, voiceStates)
-│  ├─ features/communities/   # useWorkspace store, Workspace orchestrator, WorkspaceSidebar (single 256px sidebar),
-│  │                          # ChannelContent, CompactWorkspace, Create/Join dialogs, ChannelDialogs,
+│  ├─ features/communities/   # useWorkspace store, Workspace orchestrator (community/friends/dms views + URL seeds),
+│  │                          # WorkspaceSidebar (single 256px sidebar + Messages entry), ChannelContent,
+│  │                          # CompactWorkspace, Create/Join dialogs, ChannelDialogs,
 │  │                          # CommunitySettingsDialog (General/Invites/Members/Channels), validation
-│  ├─ features/chat/          # useMessages, TextChannelView, MessageLedger, MessageComposer, TypingIndicator, DateDivider
-│  ├─ features/friends/       # useFriends, FriendsView, AddFriendSearch
+│  ├─ features/chat/          # useMessages, TextChannelView, MessageLedger, MessageComposer (shared with DMs), TypingIndicator, DateDivider
+│  ├─ features/friends/       # useFriends, FriendsView (Voice/Video/Message actions), AddFriendSearch
+│  ├─ features/dms/           # useDms (list/history/unread/read/typing/sync/sound), DmWorkspace, DmConversationList,
+│  │                          # DmChat, DmMessageRow (1:1 friends-only direct messages, desktop + compact)
 │  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine), roster, VoiceChannelView,
 │  │                          # VoiceControls, VoiceBar (sidebar On Air card, compact voice strip)
 │  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
@@ -1093,7 +1255,8 @@ apps/desktop/
 │  │  ├─ chat.css             # message rows, rounded composer card, typing, unread, presence, banners
 │  │  ├─ friends.css          # centered Friends panel, filter rows, add card, friend/request/block rows
 │  │  ├─ voice.css            # voice pane, tiles, sidebar On Air card, compact voice strip
-│  │  └─ calls.css            # call overlay stage/cards/controls, video stage + PiP, friend call buttons
+│  │  ├─ calls.css            # call overlay stage/cards/controls, video stage + PiP, friend call buttons
+│  │  └─ dms.css              # DM sidebar entry, conversation list, chat header, compact list→chat, touch/safe-area tweaks
 │  └─ assets/fonts/
 │     ├─ instrument-sans-latin-wght-normal.woff2  # Instrument Sans variable (Latin, 30,092 bytes)
 │     ├─ instrument-sans-OFL.txt                   # SIL OFL 1.1 for Instrument Sans
@@ -1130,11 +1293,13 @@ in `index.html`); component CSS consumes semantic/component tokens and contains 
   splash, compact top bar, sidebar footer and state screens. Favicon, `src-tauri/icons/app-icon.svg`
   and generated Tauri icons all use the Meet V artwork. No numbering, stamps, droplets, seals,
   measure motifs or all-caps overlines remain.
-- **Layout:** desktop has one 256 px sidebar (community switcher, channels or Friends filters,
-  On Air card, footer with user status/wordmark). Chat is centered at `max-w-3xl` (768 px column,
-  720 px composer card); Friends is centered at `max-w-4xl` (896 px). Dialogs use 12/16 px radii,
-  quiet surface-low panels and the control-boundary input border. No dead Search, attach or emoji
-  controls are rendered.
+- **Layout:** desktop has one 256 px sidebar (community switcher, Messages entry with total unread
+  badge, channels or Friends filters, On Air card, footer with user status/wordmark). Chat is
+  centered at `max-w-3xl` (768 px column, 720 px composer card); Friends is centered at
+  `max-w-4xl` (896 px). Direct messages add a 280 px conversation list + chat pane on desktop and
+  a single-pane list → chat flow with Back on compact (see Direct messages above). Dialogs use
+  12/16 px radii, quiet surface-low panels and the control-boundary input border. No dead Search,
+  attach or emoji controls are rendered.
 - **Auth:** centered card with separate **Sign In** / **Create Account** tabs, Title Case actions
   (`Sign In`, `Create Account`), **Registration code** only on Create Account, and the Meet V
   lockup (`lg` on desktop, `md` with mobile stroke scaling on narrow viewports).
