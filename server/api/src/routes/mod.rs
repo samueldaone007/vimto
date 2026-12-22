@@ -21,6 +21,7 @@ use crate::{AppState, config::Config, error::AppError};
 pub mod auth;
 pub mod calls;
 pub mod communities;
+pub mod dms;
 pub mod messages;
 pub mod push;
 pub mod social;
@@ -117,6 +118,19 @@ pub fn router(state: AppState, config: &Config) -> Router {
             "/push/subscriptions",
             post(push::subscribe_push).delete(push::unsubscribe_push),
         )
+        .route(
+            "/dms",
+            get(dms::list_conversations).post(dms::open_conversation),
+        )
+        .route(
+            "/dms/{id}/messages",
+            get(dms::list_messages).post(dms::send_message),
+        )
+        .route(
+            "/dms/messages/{id}",
+            patch(dms::edit_message).delete(dms::delete_message),
+        )
+        .route("/dms/{id}/read", post(dms::mark_read))
         .route(
             "/messages/{id}",
             patch(messages::edit_message).delete(messages::delete_message),

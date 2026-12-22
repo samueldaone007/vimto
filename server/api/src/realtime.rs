@@ -10,10 +10,12 @@ use vimto_common::{
     CallAcceptedPayload, CallDeclinedPayload, CallEndReason, CallEndedPayload, CallRingPayload,
     Channel, ChannelCreatedPayload, ChannelDeletedPayload, ChannelUpdatedPayload,
     CommunityDeletedPayload, CommunityMemberJoinedPayload, CommunityMemberRemovedPayload,
-    CommunityMemberUpdatedPayload, CommunityUpdatedPayload, FriendRequestCreatedPayload,
-    Friendship, FriendshipCreatedPayload, FriendshipRemovedPayload, Message, MessageCreatedPayload,
-    MessageDeletedPayload, MessageUpdatedPayload, PresenceStatus, PresenceUpdatedPayload,
-    Role as DtoRole, ServerEvent, TypingStartedPayload, VoiceParticipant, VoiceStateUpdatedPayload,
+    CommunityMemberUpdatedPayload, CommunityUpdatedPayload, DirectMessage, DmMessageCreatedPayload,
+    DmMessageDeletedPayload, DmMessageUpdatedPayload, DmTypingStartedPayload,
+    FriendRequestCreatedPayload, Friendship, FriendshipCreatedPayload, FriendshipRemovedPayload,
+    Message, MessageCreatedPayload, MessageDeletedPayload, MessageUpdatedPayload, PresenceStatus,
+    PresenceUpdatedPayload, Role as DtoRole, ServerEvent, TypingStartedPayload, VoiceParticipant,
+    VoiceStateUpdatedPayload,
 };
 use vimto_communities::{CommunitiesService, Role as DomainRole};
 use vimto_presence::EventBus;
@@ -324,6 +326,84 @@ pub(crate) async fn publish_voice_state_updated(
         }),
     )
     .await;
+}
+
+/// Publish a DM event to both participants' connections.
+fn publish_to_dm_participants(
+    state: &AppState,
+    participant_a: Uuid,
+    participant_b: Uuid,
+    event: ServerEvent,
+) {
+    publish_to_recipients(state, vec![participant_a, participant_b], event);
+}
+
+/// Publish `dm.message.created` to both participants' connections.
+pub(crate) fn publish_dm_message_created(
+    state: &AppState,
+    participant_a: Uuid,
+    participant_b: Uuid,
+    message: DirectMessage,
+) {
+    publish_to_dm_participants(
+        state,
+        participant_a,
+        participant_b,
+        ServerEvent::DmMessageCreated(DmMessageCreatedPayload { message }),
+    );
+}
+
+/// Publish `dm.message.updated` to both participants' connections.
+pub(crate) fn publish_dm_message_updated(
+    state: &AppState,
+    participant_a: Uuid,
+    participant_b: Uuid,
+    message: DirectMessage,
+) {
+    publish_to_dm_participants(
+        state,
+        participant_a,
+        participant_b,
+        ServerEvent::DmMessageUpdated(DmMessageUpdatedPayload { message }),
+    );
+}
+
+/// Publish `dm.message.deleted` to both participants' connections.
+pub(crate) fn publish_dm_message_deleted(
+    state: &AppState,
+    participant_a: Uuid,
+    participant_b: Uuid,
+    id: Uuid,
+    conversation_id: Uuid,
+    deleted_at: DateTime<Utc>,
+) {
+    publish_to_dm_participants(
+        state,
+        participant_a,
+        participant_b,
+        ServerEvent::DmMessageDeleted(DmMessageDeletedPayload {
+            id,
+            conversation_id,
+            deleted_at,
+        }),
+    );
+}
+
+/// Publish `dm.typing.started` to the other participant's connections only.
+pub(crate) fn publish_dm_typing_started(
+    state: &AppState,
+    peer_id: Uuid,
+    conversation_id: Uuid,
+    user_id: Uuid,
+) {
+    publish_to_recipients(
+        state,
+        vec![peer_id],
+        ServerEvent::DmTypingStarted(DmTypingStartedPayload {
+            conversation_id,
+            user_id,
+        }),
+    );
 }
 
 /// Publish `call.ring` to all of the callee's connections only.

@@ -17,15 +17,17 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::time::{Instant as TokioInstant, MissedTickBehavior, interval_at, sleep_until};
 use uuid::Uuid;
 use vimto_common::{
-    PROTOCOL_VERSION, PresenceStatus, ReadyCommunity, ReadyPayload, ServerEvent,
-    TypingStartPayload, WsEnvelope, WsTicketResponse,
+    DmTypingStartPayload, PROTOCOL_VERSION, PresenceStatus, ReadyCommunity, ReadyPayload,
+    ServerEvent, TypingStartPayload, WsEnvelope, WsTicketResponse,
 };
 use vimto_communities::ChannelKind as DomainChannelKind;
 
 use crate::AppState;
 use crate::error::{AppError, AppResult};
 use crate::extract::{AuthUser, map_auth_error};
-use crate::realtime::{publish_presence_to_co_members, publish_typing_started};
+use crate::realtime::{
+    publish_dm_typing_started, publish_presence_to_co_members, publish_typing_started,
+};
 use crate::routes::auth::consume_rate_limit;
 use crate::routes::communities::{map_error as map_communities_error, to_channel, to_community};
 use crate::routes::messages::{map_error as map_messaging_error, to_channel_read};
@@ -195,22 +197,77 @@ async fn handle_client_text(state: &AppState, user_id: Uuid, text: &str) {
         );
         return;
     }
-    if envelope.kind != "typing.start" {
-        tracing::debug!(
-            %user_id,
-            kind = %envelope.kind,
-            "ignoring unknown WS client command"
-        );
-        return;
+    match envelope.kind.as_str() {
+        "typing.start" => {
+            let payload = match serde_json::from_value::<TypingStartPayload>(envelope.payload) {
+                Ok(payload) => payload,
+                Err(error) => {
+                    tracing::debug!(%user_id, %error, "ignoring typing.start with invalid payload");
+                    return;
+                }
+            };
+            handle_typing_start(state, user_id, payload.channel_id).await;
+        }
+        "dm.typing.start" => {
+            let payload = match serde_json::from_value::<DmTypingStartPayload>(envelope.payload) {
+                Ok(payload) => payload,
+                Err(error) => {
+                    tracing::debug!(%user_id, %error, "ignoring dm.typing.start with invalid payload");
+                    return;
+                }
+            };
+            handle_dm_typing_start(state, user_id, payload.conversation_id).await;
+        }
+        _ => {
+            tracing::debug!(
+                %user_id,
+                kind = %envelope.kind,
+                "ignoring unknown WS client command"
+            );
+        }
     }
-    let payload = match serde_json::from_value::<TypingStartPayload>(envelope.payload) {
-        Ok(payload) => payload,
+}
+
+/// Validate a `dm.typing.start` command (participant + still accepted friends
+/// with no block) and broadcast `dm.typing.started` to the other participant,
+/// coalesced per `(user, conversation)`.
+async fn handle_dm_typing_start(state: &AppState, user_id: Uuid, conversation_id: Uuid) {
+    let peer_id = match state
+        .direct
+        .participant_peer(conversation_id, user_id)
+        .await
+    {
+        Ok(Some(peer_id)) => peer_id,
+        Ok(None) => {
+            tracing::debug!(%user_id, %conversation_id, "ignoring dm.typing.start for unknown conversation");
+            return;
+        }
         Err(error) => {
-            tracing::debug!(%user_id, %error, "ignoring typing.start with invalid payload");
+            tracing::warn!(%error, %user_id, "failed to check DM participation for dm.typing.start");
             return;
         }
     };
-    handle_typing_start(state, user_id, payload.channel_id).await;
+    let are_friends = match state.social.are_friends(user_id, peer_id).await {
+        Ok(are_friends) => are_friends,
+        Err(error) => {
+            tracing::warn!(%error, %user_id, "failed to check friendship for dm.typing.start");
+            return;
+        }
+    };
+    let blocked = match state.social.is_blocked_between(user_id, peer_id).await {
+        Ok(blocked) => blocked,
+        Err(error) => {
+            tracing::warn!(%error, %user_id, "failed to check block for dm.typing.start");
+            return;
+        }
+    };
+    if !are_friends || blocked {
+        tracing::debug!(%user_id, %conversation_id, "ignoring dm.typing.start from non-friend/blocked user");
+        return;
+    }
+    if state.typing.allow(user_id, conversation_id) {
+        publish_dm_typing_started(state, peer_id, conversation_id, user_id);
+    }
 }
 
 /// Validate a `typing.start` command (member of a text channel's community)

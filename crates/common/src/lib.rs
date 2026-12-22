@@ -6,6 +6,7 @@
 pub mod auth;
 pub mod call;
 pub mod community;
+pub mod direct;
 pub mod friends;
 pub mod message;
 pub mod protocol;
@@ -27,6 +28,12 @@ pub use community::{
     CreateChannelRequest, CreateCommunityRequest, JoinCommunityRequest, Role, UpdateChannelRequest,
     UpdateCommunityRequest, UpdateMemberRoleRequest,
 };
+pub use direct::{
+    DirectConversation, DirectConversationListResponse, DirectConversationResponse, DirectMessage,
+    DirectMessageListResponse, DirectMessageResponse, DirectRead, DirectReadResponse,
+    EditDirectMessageRequest, MarkDirectReadRequest, OpenDirectConversationRequest,
+    SendDirectMessageRequest,
+};
 pub use friends::{
     BlockListResponse, FriendRequest, FriendRequestResponse, FriendRequestsResponse,
     FriendResponse, FriendsResponse, Friendship, SendFriendRequest, UserSearchResponse,
@@ -39,10 +46,12 @@ pub use protocol::{
     CallAcceptedPayload, CallDeclinedPayload, CallEndedPayload, CallRingPayload,
     ChannelCreatedPayload, ChannelDeletedPayload, ChannelUpdatedPayload, CommunityDeletedPayload,
     CommunityMemberJoinedPayload, CommunityMemberRemovedPayload, CommunityMemberUpdatedPayload,
-    CommunityUpdatedPayload, FriendRequestCreatedPayload, FriendshipCreatedPayload,
-    FriendshipRemovedPayload, MessageCreatedPayload, MessageDeletedPayload, MessageUpdatedPayload,
-    PresenceStatus, PresenceUpdatedPayload, ReadyCommunity, ReadyPayload, ServerEvent,
-    TypingStartPayload, TypingStartedPayload, VoiceStateUpdatedPayload, WsEnvelope,
+    CommunityUpdatedPayload, DmMessageCreatedPayload, DmMessageDeletedPayload,
+    DmMessageUpdatedPayload, DmTypingStartPayload, DmTypingStartedPayload,
+    FriendRequestCreatedPayload, FriendshipCreatedPayload, FriendshipRemovedPayload,
+    MessageCreatedPayload, MessageDeletedPayload, MessageUpdatedPayload, PresenceStatus,
+    PresenceUpdatedPayload, ReadyCommunity, ReadyPayload, ServerEvent, TypingStartPayload,
+    TypingStartedPayload, VoiceStateUpdatedPayload, WsEnvelope,
 };
 pub use push::{
     PushConfigResponse, PushSubscriptionEnvelope, PushSubscriptionKeys, PushSubscriptionRequest,

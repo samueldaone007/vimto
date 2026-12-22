@@ -24,7 +24,7 @@ use sqlx::PgPool;
 use vimto_auth::{AuthConfig, AuthService, SocialService};
 use vimto_common::PresenceStatus;
 use vimto_communities::CommunitiesService;
-use vimto_messaging::MessagingService;
+use vimto_messaging::{DirectService, MessagingService};
 use vimto_presence::{
     DEFAULT_EVENT_BUS_CAPACITY, EventBus, InMemoryEventBus, InMemoryPresenceStore,
     InMemoryTicketStore, OfflineCallback, PresenceStore, TicketStore,
@@ -59,6 +59,8 @@ pub struct AppState {
     pub communities: CommunitiesService,
     /// Messages and channel read-state domain service.
     pub messaging: MessagingService,
+    /// 1:1 direct conversations, messages, and read markers.
+    pub direct: DirectService,
     /// In-process rate limiter (trait object so Redis can replace it later).
     pub rate_limiter: Arc<dyn RateLimiter>,
     /// Route rate-limit rules.
@@ -145,6 +147,7 @@ impl AppState {
         let social = SocialService::new(pool.clone());
         let communities = CommunitiesService::new(pool.clone());
         let messaging = MessagingService::new(pool.clone());
+        let direct = DirectService::new(pool.clone());
         let typing = Arc::new(TypingCoalescer::new(config.typing_coalesce_window));
 
         let event_bus: Arc<dyn EventBus> =
@@ -195,6 +198,7 @@ impl AppState {
             social,
             communities,
             messaging,
+            direct,
             rate_limiter: Arc::new(InMemoryRateLimiter::new()),
             rate_limits: config.rate_limits,
             tickets,

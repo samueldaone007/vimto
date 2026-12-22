@@ -177,16 +177,28 @@ pub enum PushOutcome {
     Failed,
 }
 
-/// Plaintext JSON payload encrypted for Web Push. Phase scope: incoming call
-/// ring notifications only.
+/// Plaintext JSON payload encrypted for Web Push. Supports `call.ring` and
+/// `dm.message`; variant-specific fields are omitted from JSON when absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushPayload {
     #[serde(rename = "type")]
     pub event_type: String,
-    pub call_id: Uuid,
-    pub caller_id: Uuid,
-    pub caller_name: String,
-    pub video: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caller_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_name: Option<String>,
     pub url: String,
 }
 
@@ -200,14 +212,57 @@ impl PushPayload {
     ) -> Self {
         Self {
             event_type: "call.ring".to_owned(),
-            call_id,
-            caller_id,
-            caller_name: caller_name.into(),
-            video,
+            call_id: Some(call_id),
+            caller_id: Some(caller_id),
+            caller_name: Some(caller_name.into()),
+            video: Some(video),
+            conversation_id: None,
+            message_id: None,
+            sender_id: None,
+            sender_name: None,
             url: format!(
                 "/?call={call_id}&from={caller_id}&video={}",
                 if video { 1 } else { 0 }
             ),
+        }
+    }
+
+    /// Build the `dm.message` payload (no message content).
+    pub fn dm_message(
+        conversation_id: Uuid,
+        message_id: Uuid,
+        sender_id: Uuid,
+        sender_name: impl Into<String>,
+    ) -> Self {
+        Self {
+            event_type: "dm.message".to_owned(),
+            call_id: None,
+            caller_id: None,
+            caller_name: None,
+            video: None,
+            conversation_id: Some(conversation_id),
+            message_id: Some(message_id),
+            sender_id: Some(sender_id),
+            sender_name: Some(sender_name.into()),
+            url: format!("/?dm={conversation_id}"),
+        }
+    }
+
+    /// Push-service TTL header value: 60s for call rings, 3600s for DMs.
+    pub fn ttl(&self) -> u32 {
+        if self.event_type == "dm.message" {
+            3600
+        } else {
+            60
+        }
+    }
+
+    /// Push-service Urgency header value: high for call rings, normal for DMs.
+    pub fn urgency(&self) -> &'static str {
+        if self.event_type == "dm.message" {
+            "normal"
+        } else {
+            "high"
         }
     }
 }
@@ -293,8 +348,8 @@ async fn send_http_push(
     };
     let result = client
         .post(&subscription.endpoint)
-        .header("TTL", "60")
-        .header("Urgency", "high")
+        .header("TTL", payload.ttl().to_string())
+        .header("Urgency", payload.urgency())
         .header("Content-Encoding", "aes128gcm")
         .header("Content-Type", "application/octet-stream")
         .header("Authorization", authorization)
@@ -444,35 +499,27 @@ pub(crate) async fn list_subscriptions_for_user(
         .collect())
 }
 
-/// Spawn best-effort Web Push notifications for a newly ringing call.
+/// Spawn best-effort Web Push notifications to one user's subscriptions.
 ///
-/// Does nothing when Web Push is disabled. Loads the callee's subscriptions
-/// in a background task so REST latency is unaffected; failures are logged
-/// without payload/token material and never propagate.
-pub(crate) fn spawn_call_ring_push_notifications(
-    state: &AppState,
-    call_id: Uuid,
-    caller_id: Uuid,
-    callee_id: Uuid,
-    caller_name: String,
-    video: bool,
-) {
+/// Does nothing when Web Push is disabled. Loads subscriptions in a background
+/// task so REST latency is unaffected; failures are logged with ids only and
+/// never propagate. `Gone` subscriptions are deleted.
+pub(crate) fn spawn_push_to_user(state: &AppState, user_id: Uuid, payload: PushPayload) {
     if state.web_push.is_none() {
         return;
     }
     let state = state.clone();
     tokio::spawn(async move {
-        let subscriptions = match list_subscriptions_for_user(&state.pool, callee_id).await {
+        let subscriptions = match list_subscriptions_for_user(&state.pool, user_id).await {
             Ok(subscriptions) => subscriptions,
             Err(error) => {
-                tracing::warn!(%error, %callee_id, "failed to load web push subscriptions for call ring");
+                tracing::warn!(%error, %user_id, "failed to load web push subscriptions");
                 return;
             }
         };
         if subscriptions.is_empty() {
             return;
         }
-        let payload = PushPayload::call_ring(call_id, caller_id, caller_name, video);
         for subscription in subscriptions {
             let subscription_id = subscription.id;
             let outcome = state.push_sender.send(subscription, payload.clone()).await;
@@ -483,19 +530,51 @@ pub(crate) fn spawn_call_ring_push_notifications(
                         "DELETE FROM web_push_subscriptions WHERE id = $1 AND user_id = $2",
                     )
                     .bind(subscription_id)
-                    .bind(callee_id)
+                    .bind(user_id)
                     .execute(&state.pool)
                     .await
                     {
-                        tracing::warn!(%error, %subscription_id, %callee_id, "failed to delete gone web push subscription");
+                        tracing::warn!(%error, %subscription_id, %user_id, "failed to delete gone web push subscription");
                     }
                 }
                 PushOutcome::Failed => {
-                    tracing::warn!(%subscription_id, %callee_id, "web push call ring delivery failed");
+                    tracing::warn!(%subscription_id, %user_id, "web push delivery failed");
                 }
             }
         }
     });
+}
+
+/// Spawn best-effort Web Push notifications for a newly ringing call.
+pub(crate) fn spawn_call_ring_push_notifications(
+    state: &AppState,
+    call_id: Uuid,
+    caller_id: Uuid,
+    callee_id: Uuid,
+    caller_name: String,
+    video: bool,
+) {
+    spawn_push_to_user(
+        state,
+        callee_id,
+        PushPayload::call_ring(call_id, caller_id, caller_name, video),
+    );
+}
+
+/// Spawn best-effort Web Push notifications for a newly sent direct message.
+pub(crate) fn spawn_dm_message_push_notifications(
+    state: &AppState,
+    peer_id: Uuid,
+    conversation_id: Uuid,
+    message_id: Uuid,
+    sender_id: Uuid,
+    sender_name: String,
+) {
+    spawn_push_to_user(
+        state,
+        peer_id,
+        PushPayload::dm_message(conversation_id, message_id, sender_id, sender_name),
+    );
 }
 
 #[cfg(test)]
@@ -597,6 +676,27 @@ mod tests {
             format!("/?call={call_id}&from={caller_id}&video=1")
         );
         assert_eq!(value["video"], true);
+        assert_eq!(voice.ttl(), 60);
+        assert_eq!(voice.urgency(), "high");
+
+        let conversation_id = Uuid::from_u128(0x9abc);
+        let message_id = Uuid::from_u128(0xdef0);
+        let dm = PushPayload::dm_message(conversation_id, message_id, caller_id, "Alice");
+        let value = serde_json::to_value(&dm).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "type": "dm.message",
+                "conversation_id": conversation_id,
+                "message_id": message_id,
+                "sender_id": caller_id,
+                "sender_name": "Alice",
+                "url": format!("/?dm={conversation_id}")
+            })
+        );
+        assert!(value.get("content").is_none());
+        assert_eq!(dm.ttl(), 3600);
+        assert_eq!(dm.urgency(), "normal");
     }
 
     #[test]

@@ -152,6 +152,8 @@ fn test_config(tweak: impl FnOnce(&mut Config)) -> Config {
         voice_join_per_user: RateLimitConfig::new(10_000, 300),
         call_create_per_user: RateLimitConfig::new(10_000, 300),
         push_subscribe_per_user: RateLimitConfig::new(10_000, 3600),
+        dm_open_per_user: RateLimitConfig::new(10_000, 3600),
+        dm_send_per_user: RateLimitConfig::new(10_000, 60),
     };
     tweak(&mut config);
     config
@@ -568,10 +570,13 @@ async fn cancel_call(app: &Router, caller: &TestUser, call_id: &str) -> TestResp
 
 fn assert_ring_payload(payload: &PushPayload, call_id: &str, caller: &TestUser, video: bool) {
     assert_eq!(payload.event_type, "call.ring");
-    assert_eq!(payload.call_id.to_string(), call_id);
-    assert_eq!(payload.caller_id.to_string(), caller.id);
-    assert_eq!(payload.caller_name, caller.display_name);
-    assert_eq!(payload.video, video);
+    assert_eq!(payload.call_id.expect("call_id").to_string(), call_id);
+    assert_eq!(payload.caller_id.expect("caller_id").to_string(), caller.id);
+    assert_eq!(
+        payload.caller_name.as_deref(),
+        Some(caller.display_name.as_str())
+    );
+    assert_eq!(payload.video, Some(video));
     assert_eq!(
         payload.url,
         format!(
@@ -580,6 +585,8 @@ fn assert_ring_payload(payload: &PushPayload, call_id: &str, caller: &TestUser, 
             if video { 1 } else { 0 }
         )
     );
+    assert_eq!(payload.ttl(), 60);
+    assert_eq!(payload.urgency(), "high");
     let value = serde_json::to_value(payload).expect("serialize payload");
     assert_eq!(
         sorted_keys(&value),

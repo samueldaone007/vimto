@@ -146,6 +146,8 @@ fn test_config(tweak: impl FnOnce(&mut Config)) -> Config {
         voice_join_per_user: RateLimitConfig::new(10_000, 300),
         call_create_per_user: RateLimitConfig::new(10_000, 300),
         push_subscribe_per_user: RateLimitConfig::new(10_000, 3600),
+        dm_open_per_user: RateLimitConfig::new(10_000, 3600),
+        dm_send_per_user: RateLimitConfig::new(10_000, 60),
     };
     tweak(&mut config);
     config

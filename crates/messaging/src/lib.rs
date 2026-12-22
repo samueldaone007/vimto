@@ -5,11 +5,16 @@
 //! depend on other domain crates; `server/api` orchestrates membership/role
 //! authorization and realtime events.
 
+pub mod direct;
 pub mod error;
 pub mod models;
 pub mod service;
 pub mod validation;
 
+pub use direct::{
+    DirectConversationRecord, DirectDeleteOutcome, DirectMessagePage, DirectMessageRecord,
+    DirectReadRecord, DirectService, canonical_dm_pair, dm_pair_lock_key,
+};
 pub use error::MessagingError;
 pub use models::{
     ChannelReadRecord, DeleteOutcome, ListOptions, MessageAuthor, MessagePage, MessageRecord,

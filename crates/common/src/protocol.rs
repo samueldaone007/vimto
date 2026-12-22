@@ -20,6 +20,7 @@ use uuid::Uuid;
 use crate::PROTOCOL_VERSION;
 use crate::call::CallEndReason;
 use crate::community::{Channel, Community, Role};
+use crate::direct::DirectMessage;
 use crate::friends::Friendship;
 use crate::message::{ChannelRead, Message};
 use crate::user::PublicUser;
@@ -247,6 +248,39 @@ pub struct VoiceStateUpdatedPayload {
     pub participants: Vec<VoiceParticipant>,
 }
 
+/// Payload of `dm.message.created` (both participants' connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmMessageCreatedPayload {
+    pub message: DirectMessage,
+}
+
+/// Payload of `dm.message.updated` (both participants' connections).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmMessageUpdatedPayload {
+    pub message: DirectMessage,
+}
+
+/// Payload of `dm.message.deleted` (tombstone; both participants).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmMessageDeletedPayload {
+    pub id: Uuid,
+    pub conversation_id: Uuid,
+    pub deleted_at: DateTime<Utc>,
+}
+
+/// Payload of `dm.typing.started` (other participant's connections only).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmTypingStartedPayload {
+    pub conversation_id: Uuid,
+    pub user_id: Uuid,
+}
+
+/// Payload of the client command `dm.typing.start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DmTypingStartPayload {
+    pub conversation_id: Uuid,
+}
+
 /// Payload of `call.ring` (delivered to all of the callee's connections).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CallRingPayload {
@@ -315,6 +349,14 @@ pub enum ServerEvent {
     FriendshipRemoved(FriendshipRemovedPayload),
     /// A voice channel's participant list changed.
     VoiceStateUpdated(VoiceStateUpdatedPayload),
+    /// A direct message was sent (both participants).
+    DmMessageCreated(DmMessageCreatedPayload),
+    /// A direct message was edited (both participants).
+    DmMessageUpdated(DmMessageUpdatedPayload),
+    /// A direct message was tombstoned (both participants).
+    DmMessageDeleted(DmMessageDeletedPayload),
+    /// A direct conversation peer started typing (peer only).
+    DmTypingStarted(DmTypingStartedPayload),
     /// Incoming 1:1 call for the callee.
     CallRing(CallRingPayload),
     /// Callee accepted the call.
@@ -347,6 +389,10 @@ impl ServerEvent {
             Self::FriendshipCreated(_) => "friendship.created",
             Self::FriendshipRemoved(_) => "friendship.removed",
             Self::VoiceStateUpdated(_) => "voice.state.updated",
+            Self::DmMessageCreated(_) => "dm.message.created",
+            Self::DmMessageUpdated(_) => "dm.message.updated",
+            Self::DmMessageDeleted(_) => "dm.message.deleted",
+            Self::DmTypingStarted(_) => "dm.typing.started",
             Self::CallRing(_) => "call.ring",
             Self::CallAccepted(_) => "call.accepted",
             Self::CallDeclined(_) => "call.declined",
@@ -375,6 +421,10 @@ impl ServerEvent {
             Self::FriendshipCreated(payload) => serde_json::to_value(payload),
             Self::FriendshipRemoved(payload) => serde_json::to_value(payload),
             Self::VoiceStateUpdated(payload) => serde_json::to_value(payload),
+            Self::DmMessageCreated(payload) => serde_json::to_value(payload),
+            Self::DmMessageUpdated(payload) => serde_json::to_value(payload),
+            Self::DmMessageDeleted(payload) => serde_json::to_value(payload),
+            Self::DmTypingStarted(payload) => serde_json::to_value(payload),
             Self::CallRing(payload) => serde_json::to_value(payload),
             Self::CallAccepted(payload) => serde_json::to_value(payload),
             Self::CallDeclined(payload) => serde_json::to_value(payload),
@@ -442,6 +492,10 @@ impl Serialize for ServerEvent {
             Self::FriendshipCreated(payload) => serialize_envelope(serializer, kind, payload),
             Self::FriendshipRemoved(payload) => serialize_envelope(serializer, kind, payload),
             Self::VoiceStateUpdated(payload) => serialize_envelope(serializer, kind, payload),
+            Self::DmMessageCreated(payload) => serialize_envelope(serializer, kind, payload),
+            Self::DmMessageUpdated(payload) => serialize_envelope(serializer, kind, payload),
+            Self::DmMessageDeleted(payload) => serialize_envelope(serializer, kind, payload),
+            Self::DmTypingStarted(payload) => serialize_envelope(serializer, kind, payload),
             Self::CallRing(payload) => serialize_envelope(serializer, kind, payload),
             Self::CallAccepted(payload) => serialize_envelope(serializer, kind, payload),
             Self::CallDeclined(payload) => serialize_envelope(serializer, kind, payload),
@@ -536,6 +590,19 @@ mod tests {
                 name: Some("Ada".to_owned()),
                 joined_at: DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp"),
             }],
+        }
+    }
+
+    fn sample_dm_message() -> DirectMessage {
+        DirectMessage {
+            id: Uuid::from_u128(6),
+            conversation_id: Uuid::from_u128(7),
+            author_id: sample_user().id,
+            author: sample_user(),
+            content: Some("hello dm".to_owned()),
+            created_at: DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp"),
+            edited_at: None,
+            deleted_at: None,
         }
     }
 
@@ -730,6 +797,37 @@ mod tests {
                 vec!["channel_id", "participants"],
             ),
             (
+                ServerEvent::DmMessageCreated(DmMessageCreatedPayload {
+                    message: sample_dm_message(),
+                }),
+                "dm.message.created",
+                vec!["message"],
+            ),
+            (
+                ServerEvent::DmMessageUpdated(DmMessageUpdatedPayload {
+                    message: sample_dm_message(),
+                }),
+                "dm.message.updated",
+                vec!["message"],
+            ),
+            (
+                ServerEvent::DmMessageDeleted(DmMessageDeletedPayload {
+                    id: Uuid::from_u128(6),
+                    conversation_id: Uuid::from_u128(7),
+                    deleted_at: DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp"),
+                }),
+                "dm.message.deleted",
+                vec!["conversation_id", "deleted_at", "id"],
+            ),
+            (
+                ServerEvent::DmTypingStarted(DmTypingStartedPayload {
+                    conversation_id: Uuid::from_u128(7),
+                    user_id: Uuid::from_u128(1),
+                }),
+                "dm.typing.started",
+                vec!["conversation_id", "user_id"],
+            ),
+            (
                 ServerEvent::CallRing(CallRingPayload {
                     call_id: Uuid::from_u128(5),
                     caller_id: Uuid::from_u128(1),
@@ -867,6 +965,58 @@ mod tests {
         let payload: TypingStartPayload =
             serde_json::from_value(json!({ "channel_id": Uuid::from_u128(2) })).expect("valid");
         assert_eq!(payload.channel_id, Uuid::from_u128(2));
+
+        // DM event payload shapes and command parsing.
+        let value = serde_json::to_value(ServerEvent::DmMessageCreated(DmMessageCreatedPayload {
+            message: sample_dm_message(),
+        }))
+        .expect("serialize");
+        assert_eq!(sorted_keys(&value["payload"]), vec!["message"]);
+        let message = &value["payload"]["message"];
+        assert_eq!(
+            sorted_keys(message),
+            vec![
+                "author",
+                "author_id",
+                "content",
+                "conversation_id",
+                "created_at",
+                "deleted_at",
+                "edited_at",
+                "id"
+            ]
+        );
+        assert_eq!(message["author_id"], sample_user().id.to_string());
+        let value = serde_json::to_value(ServerEvent::DmMessageDeleted(DmMessageDeletedPayload {
+            id: Uuid::from_u128(6),
+            conversation_id: Uuid::from_u128(7),
+            deleted_at: DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp"),
+        }))
+        .expect("serialize");
+        assert_eq!(
+            value["payload"],
+            json!({
+                "id": Uuid::from_u128(6),
+                "conversation_id": Uuid::from_u128(7),
+                "deleted_at": DateTime::from_timestamp(1_800_000_000, 0).expect("timestamp")
+            })
+        );
+        let value = serde_json::to_value(ServerEvent::DmTypingStarted(DmTypingStartedPayload {
+            conversation_id: Uuid::from_u128(7),
+            user_id: Uuid::from_u128(1),
+        }))
+        .expect("serialize");
+        assert_eq!(
+            value["payload"],
+            json!({
+                "conversation_id": Uuid::from_u128(7),
+                "user_id": Uuid::from_u128(1)
+            })
+        );
+        let payload: DmTypingStartPayload =
+            serde_json::from_value(json!({ "conversation_id": Uuid::from_u128(7) }))
+                .expect("valid dm typing command");
+        assert_eq!(payload.conversation_id, Uuid::from_u128(7));
 
         // Call event payload shapes and lowercase ended reasons.
         let value = serde_json::to_value(ServerEvent::CallRing(CallRingPayload {

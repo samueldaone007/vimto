@@ -68,6 +68,10 @@ pub struct RateLimits {
     pub call_create_per_user: RateLimitConfig,
     /// `POST /v1/push/subscriptions`: 20 per 1 hour per user.
     pub push_subscribe_per_user: RateLimitConfig,
+    /// `POST /v1/dms`: 60 per 1 hour per user.
+    pub dm_open_per_user: RateLimitConfig,
+    /// `POST /v1/dms/{id}/messages`: 60 per 1 minute per user.
+    pub dm_send_per_user: RateLimitConfig,
 }
 
 impl Default for RateLimits {
@@ -85,6 +89,8 @@ impl Default for RateLimits {
             voice_join_per_user: RateLimitConfig::new(30, 5 * 60),
             call_create_per_user: RateLimitConfig::new(30, 5 * 60),
             push_subscribe_per_user: RateLimitConfig::new(20, 60 * 60),
+            dm_open_per_user: RateLimitConfig::new(60, 60 * 60),
+            dm_send_per_user: RateLimitConfig::new(60, 60),
         }
     }
 }
@@ -421,5 +427,7 @@ mod tests {
             limits.push_subscribe_per_user,
             RateLimitConfig::new(20, 3600)
         );
+        assert_eq!(limits.dm_open_per_user, RateLimitConfig::new(60, 3600));
+        assert_eq!(limits.dm_send_per_user, RateLimitConfig::new(60, 60));
     }
 }
