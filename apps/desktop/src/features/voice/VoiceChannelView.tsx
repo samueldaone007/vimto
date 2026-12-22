@@ -13,6 +13,7 @@ import { rateLimitMessage } from '../auth/error-copy';
 import { useCalls } from '../calls/CallsProvider';
 import { useVoiceContext } from './VoiceProvider';
 import { VoiceControls } from './VoiceControls';
+import { VoiceScreenStage } from './VoiceScreenStage';
 import type { VoiceRosterMember } from './roster';
 
 export interface VoiceChannelViewProps {
@@ -74,6 +75,10 @@ export function VoiceChannelView({ community, channel, compact = false }: VoiceC
             </p>
           </div>
         </header>
+
+        {connectedHere && (voice.localSharingScreen || voice.remoteScreenSharing) ? (
+          <VoiceScreenStage voice={voice} compact={compact} channelName={channel.name} />
+        ) : null}
 
         {roster.length === 0 ? (
           <div className="voice-stage__empty">
@@ -286,6 +291,12 @@ export function VoiceParticipantTile({ member }: { member: VoiceRosterMember }) 
           {member.isMuted || member.isDeafened ? <Icon name="mic-off" size={14} /> : null}
           {statusLabel}
         </p>
+        {member.isSharingScreen ? (
+          <p className="voice-tile__sharing">
+            <Icon name="screen-share" size={14} />
+            Sharing screen
+          </p>
+        ) : null}
       </div>
     </li>
   );

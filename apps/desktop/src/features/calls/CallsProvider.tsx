@@ -27,6 +27,16 @@ import {
 } from 'react';
 import { ConnectionState, Room, RoomEvent, Track } from 'livekit-client';
 import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
+import {
+  getLocalScreenShare,
+  isScreenShareAudio,
+  isScreenShareCancelError,
+  isScreenShareSupported,
+  listRemoteScreenShares,
+  localWinsScreenShareRace,
+  SCREEN_SHARE_CAPTURE_OPTIONS,
+  stopLocalScreenShareBestEffort,
+} from '../../lib/screenShare';
 import { playSound, setCallActive, startCallTone } from '../../lib/sounds';
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
@@ -107,6 +117,22 @@ export interface CallsController {
   remoteMuted: boolean;
   remoteVideoTrack: Track | null;
   localVideoTrack: Track | null;
+  /** True when the browser exposes getDisplayMedia (start control hidden otherwise). */
+  screenShareSupported: boolean;
+  /** Local participant is publishing a screen share. */
+  localScreenSharing: boolean;
+  /** The 1:1 peer is publishing a screen share (even before the track subscribes). */
+  remoteScreenSharing: boolean;
+  localScreenTrack: Track | null;
+  remoteScreenTrack: Track | null;
+  /** Peer display name while remote screen sharing is active. */
+  remoteScreenSharerName: string | null;
+  /** A start request / browser screen picker is in flight. */
+  screenShareStarting: boolean;
+  /** Explicit user-gesture screen share start (video-only capture). */
+  startScreenShare: () => void;
+  /** Stop the local screen share (unpublish + stop capture). */
+  stopScreenShare: () => void;
   /** Element focused before the outgoing call opened (for focus return). */
   invokerFocus: HTMLElement | null;
   startCall: (peer: PublicUser, video: boolean) => Promise<void>;
@@ -213,6 +239,16 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const [remoteMuted, setRemoteMuted] = useState(false);
   const [remoteVideoTrack, setRemoteVideoTrack] = useState<Track | null>(null);
   const [localVideoTrack, setLocalVideoTrack] = useState<Track | null>(null);
+  const [localScreenSharing, setLocalScreenSharing] = useState(false);
+  const localScreenSharingRef = useRef(false);
+  const [remoteScreenSharing, setRemoteScreenSharing] = useState(false);
+  const remoteScreenSharingRef = useRef(false);
+  const [localScreenTrack, setLocalScreenTrack] = useState<Track | null>(null);
+  const [remoteScreenTrack, setRemoteScreenTrack] = useState<Track | null>(null);
+  const [screenShareStarting, setScreenShareStarting] = useState(false);
+  const screenShareStartingRef = useRef(false);
+  const screenShareOpRef = useRef(0);
+  const raceRevokeRef = useRef(false);
 
   const roomRef = useRef<Room | null>(null);
   const unregisterAudioRoomRef = useRef<(() => void) | null>(null);
@@ -335,6 +371,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     (room: Room, track: Track, trackSid: string, identity: string): void => {
       if (roomRef.current !== room) return;
       if (track.kind !== Track.Kind.Audio) return;
+      if (isScreenShareAudio(undefined, track)) return;
       const key = trackSid || `${identity}:audio`;
       if (audioEntriesRef.current.has(key)) return;
       const element = track.attach();
@@ -379,6 +416,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   }, []);
 
   const disposeRoom = useCallback((room: Room, disconnect: boolean): void => {
+    stopLocalScreenShareBestEffort(room);
     try {
       room.removeAllListeners();
     } catch {
@@ -395,6 +433,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
 
   const clearMediaState = useCallback((): void => {
     connectedAtRef.current = null;
+    localScreenSharingRef.current = false;
+    remoteScreenSharingRef.current = false;
+    screenShareStartingRef.current = false;
+    raceRevokeRef.current = false;
+    screenShareOpRef.current += 1;
     commitMuted(false);
     commitCameraOn(false);
     commitCameraAvailable(true);
@@ -404,6 +447,11 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       setRemoteMuted(false);
       setRemoteVideoTrack(null);
       setLocalVideoTrack(null);
+      setLocalScreenSharing(false);
+      setRemoteScreenSharing(false);
+      setLocalScreenTrack(null);
+      setRemoteScreenTrack(null);
+      setScreenShareStarting(false);
       setDurationSeconds(0);
     }
   }, [commitCameraAvailable, commitCameraOn, commitMuted]);
@@ -452,9 +500,12 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
 
   // ---- media state helpers ----
 
+  // Camera tracks only — screen-share publications are tracked separately so
+  // they never masquerade as the camera feed / "camera off" placeholder.
   const readRemoteVideoTrack = (room: Room): Track | null => {
     for (const remote of room.remoteParticipants.values()) {
       for (const publication of remote.videoTrackPublications.values()) {
+        if (publication.source !== Track.Source.Camera) continue;
         const track = publication.track;
         if (track && track.kind === Track.Kind.Video && !track.isMuted) return track;
       }
@@ -464,32 +515,80 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
 
   const readLocalVideoTrack = (room: Room): Track | null => {
     for (const publication of room.localParticipant.videoTrackPublications.values()) {
+      if (publication.source !== Track.Source.Camera) continue;
       const track = publication.track;
       if (track && track.kind === Track.Kind.Video && !track.isMuted) return track;
     }
     return null;
   };
 
-  const refreshMediaState = useCallback(
-    (room: Room): void => {
-      if (roomRef.current !== room || !mountedRef.current) return;
-      const remoteVideo = readRemoteVideoTrack(room);
-      setRemoteVideoTrack((previous) => (previous === remoteVideo ? previous : remoteVideo));
-      const localVideo = readLocalVideoTrack(room);
-      setLocalVideoTrack((previous) => (previous === localVideo ? previous : localVideo));
-      const remote = room.remoteParticipants.values().next().value;
-      const nextRemoteMuted = remote ? !remote.isMicrophoneEnabled : false;
-      setRemoteMuted((previous) => (previous === nextRemoteMuted ? previous : nextRemoteMuted));
-      if (videoRef.current && cameraAvailableRef.current && phaseRef.current === 'active') {
-        const liveCam = room.localParticipant.isCameraEnabled;
-        if (liveCam !== cameraOnRef.current) {
-          cameraOnRef.current = liveCam;
-          setCameraOnState(liveCam);
-        }
+  const revokeRaceRef = useRef<(room: Room) => void>(() => undefined);
+
+  const refreshMediaState = useCallback((room: Room, skipRaceCheck = false): void => {
+    if (roomRef.current !== room || !mountedRef.current) return;
+    const remoteVideo = readRemoteVideoTrack(room);
+    setRemoteVideoTrack((previous) => (previous === remoteVideo ? previous : remoteVideo));
+    const localVideo = readLocalVideoTrack(room);
+    setLocalVideoTrack((previous) => (previous === localVideo ? previous : localVideo));
+
+    // Screen share: local publication + deterministic smallest-identity remote.
+    const localShare = getLocalScreenShare(room);
+    const localSharingNow = localShare !== null;
+    localScreenSharingRef.current = localSharingNow;
+    const remoteShares = listRemoteScreenShares(room.remoteParticipants.values());
+    const remoteWinner = remoteShares[0] ?? null;
+    const remoteSharingNow = remoteWinner !== null;
+    remoteScreenSharingRef.current = remoteSharingNow;
+    const localShareTrack = localShare?.track ?? null;
+    const remoteShareTrack = remoteWinner?.track ?? null;
+    setLocalScreenSharing((previous) => (previous === localSharingNow ? previous : localSharingNow));
+    setLocalScreenTrack((previous) => (previous === localShareTrack ? previous : localShareTrack));
+    setRemoteScreenSharing((previous) => (previous === remoteSharingNow ? previous : remoteSharingNow));
+    setRemoteScreenTrack((previous) => (previous === remoteShareTrack ? previous : remoteShareTrack));
+
+    const remote = room.remoteParticipants.values().next().value;
+    const nextRemoteMuted = remote ? !remote.isMicrophoneEnabled : false;
+    setRemoteMuted((previous) => (previous === nextRemoteMuted ? previous : nextRemoteMuted));
+    if (videoRef.current && cameraAvailableRef.current && phaseRef.current === 'active') {
+      const liveCam = room.localParticipant.isCameraEnabled;
+      if (liveCam !== cameraOnRef.current) {
+        cameraOnRef.current = liveCam;
+        setCameraOnState(liveCam);
       }
+    }
+
+    // Single-sharer race: smaller identity wins. A local sharer that loses
+    // stops its capture and gets one calm toast; the winner keeps sharing.
+    if (
+      !skipRaceCheck &&
+      localSharingNow &&
+      remoteWinner &&
+      !localWinsScreenShareRace(room.localParticipant.identity, remoteWinner.identity)
+    ) {
+      revokeRaceRef.current(room);
+    }
+  }, []);
+
+  const revokeLocalScreenShareForRace = useCallback(
+    (room: Room): void => {
+      if (raceRevokeRef.current) return;
+      raceRevokeRef.current = true;
+      void (async () => {
+        try {
+          await room.localParticipant.setScreenShareEnabled(false);
+        } catch {
+          /* best-effort stop; state refresh below reflects reality */
+        } finally {
+          raceRevokeRef.current = false;
+        }
+        if (roomRef.current !== room || !mountedRef.current) return;
+        refreshMediaState(room, true);
+        pushToastRef.current('info', 'Someone else is already sharing.');
+      })();
     },
-    [],
+    [refreshMediaState],
   );
+  revokeRaceRef.current = revokeLocalScreenShareForRace;
 
   // ---- call finished / connection lost helpers (stable, ref-driven) ----
 
@@ -600,14 +699,28 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (!stillCurrent()) return;
         if (track.kind === Track.Kind.Audio) {
-          attachRemoteAudio(room, track, publication.trackSid ?? track.sid ?? '', participant.identity);
+          if (!isScreenShareAudio(publication, track)) {
+            attachRemoteAudio(room, track, publication.trackSid ?? track.sid ?? '', participant.identity);
+          }
         }
         refreshMediaState(room);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track, publication) => {
         if (!stillCurrent()) return;
-        if (track.kind === Track.Kind.Audio) detachRemoteAudio(track, publication.trackSid ?? track.sid);
-        refreshMediaState(room);
+        if (track.kind === Track.Kind.Audio && !isScreenShareAudio(publication, track)) {
+          detachRemoteAudio(track, publication.trackSid ?? track.sid);
+        }
+        if (publication.source === Track.Source.ScreenShare) {
+          if (mountedRef.current) {
+            setRemoteScreenTrack((previous) => (previous === track ? null : previous));
+          }
+          // LiveKit clears publication.track around this event; reconcile next tick.
+          window.setTimeout(() => {
+            if (roomRef.current === room) refreshMediaState(room);
+          }, 0);
+        } else {
+          refreshMediaState(room);
+        }
       });
       room.on(RoomEvent.TrackMuted, () => {
         if (stillCurrent()) refreshMediaState(room);
@@ -1032,6 +1145,57 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
     })();
   }, [commitCameraOn, refreshMediaState]);
 
+  // ---- screen share (explicit user gesture only; video-only capture) ----
+
+  const startScreenShare = useCallback((): void => {
+    const room = roomRef.current;
+    if (!room || phaseRef.current !== 'active') return;
+    if (!isScreenShareSupported()) return;
+    if (screenShareStartingRef.current || localScreenSharingRef.current) return;
+    if (remoteScreenSharingRef.current) return;
+    screenShareStartingRef.current = true;
+    const op = ++screenShareOpRef.current;
+    if (mountedRef.current) setScreenShareStarting(true);
+    // Called synchronously inside the click gesture so getDisplayMedia keeps
+    // the user activation it requires.
+    void (async () => {
+      try {
+        await room.localParticipant.setScreenShareEnabled(true, SCREEN_SHARE_CAPTURE_OPTIONS);
+        if (roomRef.current !== room) {
+          stopLocalScreenShareBestEffort(room);
+          return;
+        }
+        refreshMediaState(room);
+      } catch (err) {
+        if (roomRef.current !== room || isSessionExpiredError(err)) return;
+        if (isScreenShareCancelError(err)) return;
+        pushToastRef.current('error', "Couldn't share your screen. Try again.");
+        refreshMediaState(room);
+      } finally {
+        if (op === screenShareOpRef.current) {
+          screenShareStartingRef.current = false;
+          if (mountedRef.current) setScreenShareStarting(false);
+        }
+      }
+    })();
+  }, [refreshMediaState]);
+
+  const stopScreenShare = useCallback((): void => {
+    const room = roomRef.current;
+    if (!room || !localScreenSharingRef.current) return;
+    screenShareOpRef.current += 1;
+    screenShareStartingRef.current = false;
+    if (mountedRef.current) setScreenShareStarting(false);
+    void (async () => {
+      try {
+        await room.localParticipant.setScreenShareEnabled(false);
+      } catch {
+        /* best-effort stop; refreshMediaState below reflects reality */
+      }
+      if (roomRef.current === room && mountedRef.current) refreshMediaState(room);
+    })();
+  }, [refreshMediaState]);
+
   // ---- realtime call events (best-effort; REST/local actions are source of truth) ----
 
   function handleRealtimeEvent(event: RealtimeClientEvent): void {
@@ -1383,6 +1547,7 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
   const inProgress =
     phase === 'incoming' || phase === 'outgoing' || phase === 'connecting' || phase === 'active' || phase === 'reconnecting';
   const blocksVoice = inProgress || starting;
+  const screenShareSupported = isScreenShareSupported();
   const cooldownRemaining =
     cooldownUntil === null ? 0 : Math.max(0, Math.ceil((cooldownUntil - clockNow) / 1000));
 
@@ -1411,6 +1576,15 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       remoteMuted,
       remoteVideoTrack,
       localVideoTrack,
+      screenShareSupported,
+      localScreenSharing,
+      remoteScreenSharing,
+      localScreenTrack,
+      remoteScreenTrack,
+      remoteScreenSharerName: remoteScreenSharing ? (peer?.displayName ?? 'Someone') : null,
+      screenShareStarting,
+      startScreenShare,
+      stopScreenShare,
       invokerFocus: invokerFocusRef.current,
       startCall,
       accept,
@@ -1447,6 +1621,14 @@ export function CallsProvider({ user, pushToast, children }: CallsProviderProps)
       remoteMuted,
       remoteVideoTrack,
       localVideoTrack,
+      screenShareSupported,
+      localScreenSharing,
+      remoteScreenSharing,
+      localScreenTrack,
+      remoteScreenTrack,
+      screenShareStarting,
+      startScreenShare,
+      stopScreenShare,
       startCall,
       accept,
       decline,

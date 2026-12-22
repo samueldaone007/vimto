@@ -29,6 +29,16 @@ import {
 import type { PublicUser } from '../../lib/auth-api';
 import { parseUserEnvelope } from '../../lib/auth-api';
 import { buildAudioRoomOptions, registerActiveAudioRoom } from '../../lib/audioDevices';
+import {
+  getLocalScreenShare,
+  isScreenShareAudio,
+  isScreenShareCancelError,
+  isScreenShareSupported,
+  listRemoteScreenShares,
+  localWinsScreenShareRace,
+  SCREEN_SHARE_CAPTURE_OPTIONS,
+  stopLocalScreenShareBestEffort,
+} from '../../lib/screenShare';
 import { playSound } from '../../lib/sounds';
 import { authedRequest } from '../auth/session';
 import {
@@ -48,6 +58,7 @@ import type { ToastTone } from '../../components/Toast';
 import { useRealtime } from '../realtime/RealtimeProvider';
 import {
   buildVoiceRoster,
+  shortIdentity,
   type VoiceLiveParticipant,
   type VoiceRosterMember,
 } from './roster';
@@ -77,6 +88,17 @@ export interface VoiceController {
   cooldownRemaining: number;
   /** True while an attempt/connection is active (includes error + target). */
   isVoiceActive: boolean;
+  /** True when this browser exposes getDisplayMedia (share control hidden otherwise). */
+  screenShareSupported: boolean;
+  localSharingScreen: boolean;
+  remoteScreenSharing: boolean;
+  localScreenTrack: Track | null;
+  remoteScreenTrack: Track | null;
+  remoteScreenSharerName: string | null;
+  remoteScreenSharerIdentity: string | null;
+  screenShareStarting: boolean;
+  startScreenShare: () => void;
+  stopScreenShare: () => void;
   join: (
     channel: { id: string; name: string },
     community: { id: string; name: string },
@@ -106,6 +128,14 @@ function isAbortLike(error: unknown): boolean {
   );
 }
 
+function sameIdentitySet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) {
+    if (!b.has(value)) return false;
+  }
+  return true;
+}
+
 export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceController {
   const { voiceStates, subscribe } = useRealtime();
 
@@ -126,6 +156,21 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
   const [knownUsers, setKnownUsers] = useState<Record<string, PublicUser>>({});
   const knownUsersRef = useRef<Record<string, PublicUser>>({});
   knownUsersRef.current = knownUsers;
+
+  const [localSharingScreen, setLocalSharingScreen] = useState(false);
+  const localSharingRef = useRef(false);
+  const [localScreenTrack, setLocalScreenTrack] = useState<Track | null>(null);
+  const [remoteScreenSharing, setRemoteScreenSharing] = useState(false);
+  const remoteScreenSharingRef = useRef(false);
+  const [remoteScreenTrack, setRemoteScreenTrack] = useState<Track | null>(null);
+  const [remoteScreenSharerName, setRemoteScreenSharerName] = useState<string | null>(null);
+  const [remoteScreenSharerIdentity, setRemoteScreenSharerIdentity] = useState<string | null>(null);
+  const [sharingScreenIds, setSharingScreenIds] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const sharingScreenIdsRef = useRef<ReadonlySet<string>>(new Set<string>());
+  const [screenShareStarting, setScreenShareStarting] = useState(false);
+  const screenShareStartingRef = useRef(false);
+  const screenShareOpRef = useRef(0);
+  const raceRevokeRef = useRef(false);
 
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null);
   const cooldownUntilRef = useRef<number | null>(null);
@@ -206,7 +251,8 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
   const attachRemoteAudio = useCallback(
     (room: Room, track: Track, trackSid: string, identity: string): void => {
       if (roomRef.current !== room) return;
-      if (track.kind !== Track.Kind.Audio) return; // remote video is never attached in v1
+      if (track.kind !== Track.Kind.Audio) return; // remote video is never attached as audio
+      if (isScreenShareAudio(undefined, track)) return; // screen share is video-only
       const key = trackSid || `${identity}:audio`;
       if (audioEntriesRef.current.has(key)) return;
       const element = track.attach();
@@ -283,6 +329,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
   );
 
   const disposeRoom = useCallback((room: Room, disconnect: boolean): void => {
+    stopLocalScreenShareBestEffort(room);
     try {
       room.removeAllListeners();
     } catch {
@@ -302,6 +349,102 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     unregisterAudioRoomRef.current = null;
   }, []);
 
+  // ---- screen share state (single sharer; smallest identity wins races) ----
+
+  const clearScreenShareState = useCallback((): void => {
+    localSharingRef.current = false;
+    remoteScreenSharingRef.current = false;
+    screenShareStartingRef.current = false;
+    raceRevokeRef.current = false;
+    screenShareOpRef.current += 1;
+    sharingScreenIdsRef.current = new Set<string>();
+    if (mountedRef.current) {
+      setLocalSharingScreen(false);
+      setLocalScreenTrack(null);
+      setRemoteScreenSharing(false);
+      setRemoteScreenTrack(null);
+      setRemoteScreenSharerName(null);
+      setRemoteScreenSharerIdentity(null);
+      setSharingScreenIds(sharingScreenIdsRef.current);
+      setScreenShareStarting(false);
+    }
+  }, []);
+
+  const resolveParticipantName = useCallback((participant: Participant): string => {
+    const known = knownUsersRef.current[participant.identity]?.display_name;
+    const trimmed = participant.name?.trim();
+    if (known) return known;
+    if (trimmed) return trimmed;
+    return `Member ${shortIdentity(participant.identity)}`;
+  }, []);
+
+  const revokeRaceRef = useRef<(room: Room) => void>(() => undefined);
+
+  const refreshScreenShareState = useCallback(
+    (room: Room, skipRaceCheck = false): void => {
+      if (roomRef.current !== room) return;
+      const localShare = getLocalScreenShare(room);
+      const localSharingNow = localShare !== null;
+      const localTrack = localShare?.track ?? null;
+      const remoteShares = listRemoteScreenShares(room.remoteParticipants.values());
+      const winner = remoteShares[0] ?? null;
+      const remoteSharingNow = winner !== null;
+      const remoteTrack = winner?.track ?? null;
+      const remoteName = winner ? resolveParticipantName(winner.participant) : null;
+      const remoteIdentity = winner?.identity ?? null;
+
+      const ids = new Set<string>();
+      if (localSharingNow) ids.add(room.localParticipant.identity);
+      for (const share of remoteShares) ids.add(share.identity);
+      const idsChanged = !sameIdentitySet(sharingScreenIdsRef.current, ids);
+      if (idsChanged) sharingScreenIdsRef.current = ids;
+
+      localSharingRef.current = localSharingNow;
+      remoteScreenSharingRef.current = remoteSharingNow;
+      if (mountedRef.current) {
+        setLocalSharingScreen((previous) => (previous === localSharingNow ? previous : localSharingNow));
+        setLocalScreenTrack((previous) => (previous === localTrack ? previous : localTrack));
+        setRemoteScreenSharing((previous) => (previous === remoteSharingNow ? previous : remoteSharingNow));
+        setRemoteScreenTrack((previous) => (previous === remoteTrack ? previous : remoteTrack));
+        setRemoteScreenSharerName((previous) => (previous === remoteName ? previous : remoteName));
+        setRemoteScreenSharerIdentity((previous) => (previous === remoteIdentity ? previous : remoteIdentity));
+        if (idsChanged) setSharingScreenIds(sharingScreenIdsRef.current);
+      }
+
+      if (
+        !skipRaceCheck &&
+        localSharingNow &&
+        winner &&
+        !localWinsScreenShareRace(room.localParticipant.identity, winner.identity)
+      ) {
+        revokeRaceRef.current(room);
+      }
+    },
+    [resolveParticipantName],
+  );
+
+  const revokeScreenShareForRace = useCallback(
+    (room: Room): void => {
+      if (raceRevokeRef.current) return;
+      raceRevokeRef.current = true;
+      void (async () => {
+        try {
+          await room.localParticipant.setScreenShareEnabled(false);
+        } catch {
+          /* best-effort stop; refresh below reflects reality */
+        } finally {
+          raceRevokeRef.current = false;
+        }
+        if (roomRef.current !== room || !mountedRef.current) return;
+        refreshScreenShareState(room, true);
+        syncRoomParticipants(room);
+        pushToastRef.current('info', 'Someone else is already sharing.');
+      })();
+    },
+    [refreshScreenShareState, syncRoomParticipants],
+  );
+  revokeRaceRef.current = revokeScreenShareForRace;
+
   const stopActiveConnection = useCallback((): void => {
     detachAudioRoomControl();
     abortRef.current?.abort();
@@ -309,12 +452,13 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     const room = roomRef.current;
     roomRef.current = null;
     clearAudioElements();
+    clearScreenShareState();
     if (room) disposeRoom(room, true);
     if (mountedRef.current) {
       setLiveParticipants([]);
       setActiveSpeakerIds(new Set());
     }
-  }, [clearAudioElements, detachAudioRoomControl, disposeRoom]);
+  }, [clearAudioElements, clearScreenShareState, detachAudioRoomControl, disposeRoom]);
 
   const resetMediaFlags = useCallback((): void => {
     previousMutedRef.current = false;
@@ -368,6 +512,14 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
   const attachRoomListeners = useCallback(
     (room: Room, seq: number): void => {
       const stillCurrent = (): boolean => roomRef.current === room && opSeqRef.current === seq;
+      // Publication maps can settle just after an event; reconcile now and next tick.
+      const refreshScreenSoon = (): void => {
+        if (!stillCurrent()) return;
+        refreshScreenShareState(room);
+        window.setTimeout(() => {
+          if (roomRef.current === room) refreshScreenShareState(room);
+        }, 0);
+      };
 
       room.on(RoomEvent.ParticipantConnected, (participant) => {
         if (!stillCurrent()) return;
@@ -375,6 +527,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
           playSound('voice.participant.join');
         }
         syncRoomParticipants(room);
+        refreshScreenSoon();
       });
       room.on(RoomEvent.ParticipantDisconnected, (participant) => {
         if (!stillCurrent()) return;
@@ -383,28 +536,62 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
           playSound('voice.participant.leave');
         }
         syncRoomParticipants(room);
+        refreshScreenSoon();
       });
       room.on(RoomEvent.TrackSubscribed, (track, publication, participant) => {
         if (!stillCurrent()) return;
-        attachRemoteAudio(room, track, publication.trackSid ?? track.sid ?? '', participant.identity);
+        if (track.kind === Track.Kind.Audio && !isScreenShareAudio(publication, track)) {
+          attachRemoteAudio(room, track, publication.trackSid ?? track.sid ?? '', participant.identity);
+        }
         syncRoomParticipants(room);
+        refreshScreenShareState(room);
       });
       room.on(RoomEvent.TrackUnsubscribed, (track, publication) => {
         if (!stillCurrent()) return;
-        detachRemoteAudio(track, publication.trackSid ?? track.sid);
+        if (track.kind === Track.Kind.Audio && !isScreenShareAudio(publication, track)) {
+          detachRemoteAudio(track, publication.trackSid ?? track.sid);
+        }
+        if (publication.source === Track.Source.ScreenShare) {
+          if (mountedRef.current) {
+            setRemoteScreenTrack((previous) => (previous === track ? null : previous));
+          }
+          window.setTimeout(() => {
+            if (roomRef.current === room) refreshScreenShareState(room);
+          }, 0);
+        } else {
+          refreshScreenShareState(room);
+        }
         syncRoomParticipants(room);
       });
+      room.on(RoomEvent.TrackPublished, () => {
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenSoon();
+      });
+      room.on(RoomEvent.TrackUnpublished, () => {
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenSoon();
+      });
       room.on(RoomEvent.TrackMuted, () => {
-        if (stillCurrent()) syncRoomParticipants(room);
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenShareState(room);
       });
       room.on(RoomEvent.TrackUnmuted, () => {
-        if (stillCurrent()) syncRoomParticipants(room);
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenShareState(room);
       });
       room.on(RoomEvent.LocalTrackPublished, () => {
-        if (stillCurrent()) syncRoomParticipants(room);
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenSoon();
       });
       room.on(RoomEvent.LocalTrackUnpublished, () => {
-        if (stillCurrent()) syncRoomParticipants(room);
+        if (!stillCurrent()) return;
+        syncRoomParticipants(room);
+        refreshScreenSoon();
       });
       room.on(RoomEvent.ActiveSpeakersChanged, (speakers) => {
         if (!stillCurrent() || !mountedRef.current) return;
@@ -422,6 +609,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         if (statusRef.current === 'reconnecting') {
           commitStatus('connected');
           syncRoomParticipants(room);
+          refreshScreenShareState(room);
         }
       });
       room.on(RoomEvent.ConnectionStateChanged, (state) => {
@@ -432,6 +620,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         } else if (state === ConnectionState.Connected && statusRef.current === 'reconnecting') {
           commitStatus('connected');
           syncRoomParticipants(room);
+          refreshScreenShareState(room);
         }
       });
       room.on(RoomEvent.Disconnected, () => {
@@ -439,6 +628,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         roomRef.current = null;
         detachAudioRoomControl();
         clearAudioElements();
+        clearScreenShareState();
         disposeRoom(room, false);
         if (!mountedRef.current) return;
         setActiveSpeakerIds(new Set());
@@ -455,11 +645,13 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     [
       attachRemoteAudio,
       clearAudioElements,
+      clearScreenShareState,
       commitStatus,
       detachAudioForIdentity,
       detachAudioRoomControl,
       detachRemoteAudio,
       disposeRoom,
+      refreshScreenShareState,
       resetMediaFlags,
       syncRoomParticipants,
       user.id,
@@ -620,6 +812,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         commitDeafened(false);
         commitStatus('connected');
         syncRoomParticipants(room);
+        refreshScreenShareState(room);
         playSound('voice.join');
         if (switching) pushToastRef.current('info', `Switched to ${channel.name}.`);
       } catch (err) {
@@ -656,6 +849,7 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       detachAudioRoomControl,
       disposeRoom,
       resetMediaFlags,
+      refreshScreenShareState,
       setCooldown,
       syncRoomParticipants,
     ],
@@ -749,6 +943,61 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     })();
   }, [applyDeafenToAudio, commitDeafened, commitMuted, syncRoomParticipants]);
 
+  // ---- screen share (explicit user gesture only; video-only capture) ----
+
+  const startScreenShare = useCallback((): void => {
+    const room = roomRef.current;
+    if (!room || statusRef.current !== 'connected') return;
+    if (!isScreenShareSupported()) return;
+    if (screenShareStartingRef.current || localSharingRef.current || remoteScreenSharingRef.current) return;
+    screenShareStartingRef.current = true;
+    const op = ++screenShareOpRef.current;
+    if (mountedRef.current) setScreenShareStarting(true);
+    // Called synchronously inside the click gesture so getDisplayMedia keeps
+    // its user activation.
+    void (async () => {
+      try {
+        await room.localParticipant.setScreenShareEnabled(true, SCREEN_SHARE_CAPTURE_OPTIONS);
+        if (roomRef.current !== room) {
+          stopLocalScreenShareBestEffort(room);
+          return;
+        }
+        refreshScreenShareState(room);
+        syncRoomParticipants(room);
+      } catch (err) {
+        if (roomRef.current !== room || isSessionExpiredError(err)) return;
+        if (isScreenShareCancelError(err)) return;
+        pushToastRef.current('error', "Couldn't share your screen. Try again.");
+        refreshScreenShareState(room);
+      } finally {
+        if (op === screenShareOpRef.current) {
+          screenShareStartingRef.current = false;
+          if (mountedRef.current) setScreenShareStarting(false);
+        }
+      }
+    })();
+  }, [refreshScreenShareState, syncRoomParticipants]);
+
+  const stopScreenShare = useCallback((): void => {
+    const room = roomRef.current;
+    if (!room || !localSharingRef.current) return;
+    if (statusRef.current !== 'connected' && statusRef.current !== 'reconnecting') return;
+    screenShareOpRef.current += 1;
+    screenShareStartingRef.current = false;
+    if (mountedRef.current) setScreenShareStarting(false);
+    void (async () => {
+      try {
+        await room.localParticipant.setScreenShareEnabled(false);
+      } catch {
+        /* best-effort stop; refresh below reflects reality */
+      }
+      if (roomRef.current === room && mountedRef.current) {
+        refreshScreenShareState(room);
+        syncRoomParticipants(room);
+      }
+    })();
+  }, [refreshScreenShareState, syncRoomParticipants]);
+
   // ---- realtime events: force disconnect on deleted channels/communities ----
 
   useEffect(() => {
@@ -788,9 +1037,10 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
       roomRef.current = null;
       detachAudioRoomControl();
       clearAudioElements();
+      clearScreenShareState();
       if (room) disposeRoom(room, true);
     };
-  }, [clearAudioElements, detachAudioRoomControl, disposeRoom]);
+  }, [clearAudioElements, clearScreenShareState, detachAudioRoomControl, disposeRoom]);
 
   // ---- cooldown countdown ----
 
@@ -866,6 +1116,14 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     }
   }, [liveParticipants, voiceStates, user.id]);
 
+  // Refresh the sharer's display name if the identity cache resolves while a
+  // remote screen share is already on stage.
+  useEffect(() => {
+    const room = roomRef.current;
+    if (!room || (!localSharingRef.current && !remoteScreenSharingRef.current)) return;
+    refreshScreenShareState(room);
+  }, [knownUsers, refreshScreenShareState]);
+
   // ---- derived roster + counts ----
 
   const getRoster = useCallback(
@@ -879,13 +1137,14 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
         liveParticipants: useLive ? liveParticipants : [],
         serverParticipants: voiceStates[channelId] ?? [],
         speakingIds: useLive ? activeSpeakerIds : new Set<string>(),
+        sharingScreenIds: useLive ? sharingScreenIds : new Set<string>(),
         viewerId: user.id,
         viewerMuted: muted,
         viewerDeafened: deafened,
         usersById: knownUsers,
       });
     },
-    [target, status, liveParticipants, activeSpeakerIds, voiceStates, user.id, muted, deafened, knownUsers],
+    [target, status, liveParticipants, activeSpeakerIds, sharingScreenIds, voiceStates, user.id, muted, deafened, knownUsers],
   );
 
   const cooldownRemaining =
@@ -899,6 +1158,16 @@ export function useVoice({ user, friends, pushToast }: UseVoiceOptions): VoiceCo
     deafened,
     cooldownRemaining,
     isVoiceActive: status !== 'idle' && target !== null,
+    screenShareSupported: isScreenShareSupported(),
+    localSharingScreen,
+    remoteScreenSharing,
+    localScreenTrack,
+    remoteScreenTrack,
+    remoteScreenSharerName,
+    remoteScreenSharerIdentity,
+    screenShareStarting,
+    startScreenShare,
+    stopScreenShare,
     join,
     leave,
     retry,

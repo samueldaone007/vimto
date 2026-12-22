@@ -21,6 +21,7 @@ import { Alert } from '../../components/Alert';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Icon } from '../../components/Icon';
+import { ScreenShareVideo } from '../../components/ScreenShareVideo';
 import type { CallPhase } from './CallsProvider';
 import { useCalls, type CallsController } from './CallsProvider';
 import { CallAudioDevicesControl } from './CallAudioDevicesControl';
@@ -47,10 +48,15 @@ function liveAnnouncement(calls: CallsController): string {
       const extras: string[] = [];
       if (calls.muted) extras.push('you are muted');
       if (calls.cameraNotice) extras.push('camera unavailable, audio only');
+      if (calls.localScreenSharing) extras.push('you are sharing your screen');
+      else if (calls.remoteScreenSharing) extras.push(`${name} is sharing their screen`);
       return `Connected to ${name}${extras.length > 0 ? ` — ${extras.join(', ')}` : ''}`;
     }
-    case 'reconnecting':
+    case 'reconnecting': {
+      if (calls.localScreenSharing) return 'Reconnecting call… You are sharing your screen';
+      if (calls.remoteScreenSharing) return `Reconnecting call… ${name} is sharing their screen`;
       return 'Reconnecting call…';
+    }
     case 'error':
       return calls.error ? `${calls.error.title} ${calls.error.message}` : 'Call error';
     case 'ended':
@@ -78,6 +84,14 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
   const titleId = 'call-overlay-title';
   const descId = 'call-overlay-desc';
   const phase = calls.phase;
+  // Video stage (remote camera + self-view) is unmounted while a screen-share
+  // stage replaces it; include visibility in the attach-effect deps so tracks
+  // re-attach into the freshly mounted containers when the video stage returns.
+  const videoStageVisible =
+    (phase === 'active' || phase === 'reconnecting') &&
+    calls.video &&
+    !calls.localScreenSharing &&
+    !calls.remoteScreenSharing;
 
   // Mount: capture invoker focus, make the shell inert, and restore on close.
   useEffect(() => {
@@ -116,6 +130,18 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       headingRef.current?.focus({ preventScroll: true });
     }
   }, [phase]);
+
+  // Screen-share stage swaps replace the footer/controls DOM; if the focused
+  // control was unmounted, land focus on the new stage heading instead of body.
+  const screenStage = calls.localScreenSharing ? 'local' : calls.remoteScreenSharing ? 'remote' : 'none';
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || !dialog.contains(active)) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [screenStage]);
 
   // Keyboard: focus trap + Escape semantics (contract).
   useEffect(() => {
@@ -200,7 +226,7 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       }
       element.remove();
     };
-  }, [calls.remoteVideoTrack]);
+  }, [calls.remoteVideoTrack, videoStageVisible]);
 
   // Local self-view: muted mirrored preview; camera-off placeholder lives in JSX.
   useEffect(() => {
@@ -227,12 +253,16 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
       }
       element.remove();
     };
-  }, [calls.localVideoTrack]);
+  }, [calls.localVideoTrack, videoStageVisible]);
 
   const peerName = calls.peer?.displayName ?? 'Unknown caller';
   const peerUsername = calls.peer?.username ?? null;
   const peerAvatar = calls.peer?.avatarUrl ?? null;
   const timer = formatCallDuration(calls.durationSeconds);
+  const livePhase = phase === 'active' || phase === 'reconnecting';
+  const localScreenStage = livePhase && calls.localScreenSharing;
+  const remoteScreenStage = livePhase && !calls.localScreenSharing && calls.remoteScreenSharing;
+  const remoteSharerName = calls.remoteScreenSharerName ?? peerName;
 
   return createPortal(
     <div
@@ -376,7 +406,7 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
         </div>
       ) : null}
 
-      {(phase === 'active' || phase === 'reconnecting') && !calls.video ? (
+      {livePhase && !localScreenStage && !remoteScreenStage && !calls.video ? (
         <div className="call-stage call-stage--voice">
           <header className="call-stage__header">
             <div className="call-stage__who">
@@ -438,7 +468,141 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
         </div>
       ) : null}
 
-      {(phase === 'active' || phase === 'reconnecting') && calls.video ? (
+      {localScreenStage ? (
+        <div className="call-stage call-stage--screen-local">
+          <header className="call-stage__header">
+            <div className="call-stage__who">
+              <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-stage__name">
+                {peerName}
+              </h2>
+              <p className="call-stage__meta type-mono">
+                <span>1:1 Call</span>
+                <span aria-hidden="true"> · </span>
+                <span className="call-timer">{timer}</span>
+              </p>
+            </div>
+            <span className="call-pill">
+              <Icon name="screen-share" size={14} />
+              Screen sharing
+            </span>
+          </header>
+
+          <div className="call-stage__center">
+            <div className="call-screen-local" role="group" aria-label="Screen sharing">
+              <span className="call-screen-local__badge" aria-hidden="true">
+                <Icon name="screen-share" size={28} />
+              </span>
+              <h3 className="call-screen-local__title">You&apos;re sharing your screen</h3>
+              <p id={descId} className="call-screen-local__status">
+                {phase === 'reconnecting'
+                  ? 'Reconnecting call… Your screen share will resume automatically.'
+                  : 'Everyone in this call can see your screen.'}
+              </p>
+              <div className="call-screen-local__actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="md"
+                  iconLeft="screen-share-off"
+                  onClick={calls.stopScreenShare}
+                >
+                  Stop sharing
+                </Button>
+              </div>
+            </div>
+            {calls.muted ? (
+              <div className="call-stage__flags">
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  You are muted
+                </span>
+                {phase === 'reconnecting' ? (
+                  <span className="call-flag call-flag--warning">
+                    <Icon name="loader-circle" size={14} className="spinner" />
+                    Reconnecting call…
+                  </span>
+                ) : null}
+              </div>
+            ) : phase === 'reconnecting' ? (
+              <div className="call-stage__flags">
+                <span className="call-flag call-flag--warning">
+                  <Icon name="loader-circle" size={14} className="spinner" />
+                  Reconnecting call…
+                </span>
+              </div>
+            ) : null}
+          </div>
+
+          <footer className="call-stage__footer">
+            <CallControls video={calls.video} phase={phase} />
+          </footer>
+        </div>
+      ) : null}
+
+      {remoteScreenStage ? (
+        <div className="call-screen-stage">
+          <header className="call-screen-stage__bar">
+            <div className="call-stage__who">
+              <h2 id={titleId} ref={headingRef} tabIndex={-1} className="call-video__name">
+                {peerName}
+              </h2>
+              <p id={descId} className="call-screen-stage__sharing">
+                <Icon name="screen-share" size={14} />
+                <span>{remoteSharerName} is sharing their screen</span>
+              </p>
+              <p className="call-video__status type-mono">
+                <span>{phase === 'reconnecting' ? 'Reconnecting call…' : '1:1 Call'}</span>
+                <span aria-hidden="true"> · </span>
+                <span className="call-timer">{timer}</span>
+              </p>
+            </div>
+            <div className="call-video__signals">
+              <span className="call-pill">
+                <Icon name="screen-share" size={14} />
+                Screen share
+              </span>
+              {calls.remoteMuted ? (
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  Muted
+                </span>
+              ) : null}
+              {calls.muted ? (
+                <span className="call-flag">
+                  <Icon name="mic-off" size={14} />
+                  You are muted
+                </span>
+              ) : null}
+              {phase === 'reconnecting' ? (
+                <span className="call-flag call-flag--warning">
+                  <Icon name="loader-circle" size={14} className="spinner" />
+                  Reconnecting
+                </span>
+              ) : null}
+            </div>
+          </header>
+
+          <div className="call-screen-stage__video">
+            <ScreenShareVideo
+              track={calls.remoteScreenTrack}
+              label={`${remoteSharerName}'s shared screen`}
+              className="call-screen-stage__screen"
+            />
+            {!calls.remoteScreenTrack ? (
+              <div className="call-screen-stage__pending" role="status" aria-live="polite">
+                <Icon name="loader-circle" size={20} className="spinner" />
+                <span>Connecting shared screen…</span>
+              </div>
+            ) : null}
+          </div>
+
+          <footer className="call-video-footer">
+            <CallControls video={calls.video} phase={phase} />
+          </footer>
+        </div>
+      ) : null}
+
+      {livePhase && !localScreenStage && !remoteScreenStage && calls.video ? (
         <div className="call-video-stage">
           <div ref={remoteVideoContainerRef} className="call-remote-video" aria-hidden="true" />
           {!calls.remoteVideoTrack ? (
@@ -628,6 +792,20 @@ function CallControls({ video, phase }: { video: boolean; phase: CallPhase }) {
     : !calls.cameraAvailable
       ? 'Camera unavailable — audio only.'
       : cameraLabel;
+  const peerName = calls.peer?.displayName ?? 'The other person';
+  const screenLabel = calls.localScreenSharing ? 'Stop sharing' : 'Share screen';
+  const screenDisabled = calls.localScreenSharing
+    ? false
+    : reconnecting || calls.remoteScreenSharing || calls.screenShareStarting;
+  const screenTitle = calls.localScreenSharing
+    ? 'Stop sharing'
+    : calls.remoteScreenSharing
+      ? `${peerName} is sharing their screen.`
+      : reconnecting
+        ? 'Reconnecting call…'
+        : calls.screenShareStarting
+          ? 'Choose a screen to share…'
+          : 'Share screen';
 
   return (
     <div className="call-controls" role="group" aria-label="Call controls">
@@ -655,6 +833,21 @@ function CallControls({ video, phase }: { video: boolean; phase: CallPhase }) {
           onClick={calls.toggleCamera}
         >
           <Icon name={calls.cameraOn ? 'video' : 'video-off'} size={20} />
+        </button>
+      ) : null}
+
+      {calls.screenShareSupported ? (
+        <button
+          type="button"
+          className={calls.localScreenSharing ? 'call-control call-control--pressed' : 'call-control'}
+          aria-label={screenLabel}
+          aria-pressed={calls.localScreenSharing}
+          aria-busy={calls.screenShareStarting || undefined}
+          title={screenTitle}
+          disabled={screenDisabled}
+          onClick={calls.localScreenSharing ? calls.stopScreenShare : calls.startScreenShare}
+        >
+          <Icon name={calls.localScreenSharing ? 'screen-share-off' : 'screen-share'} size={20} />
         </button>
       ) : null}
 

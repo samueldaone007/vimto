@@ -29,6 +29,8 @@ export interface VoiceRosterMember {
   isDeafened: boolean;
   /** True when LiveKit supplied live state (speaking / mute) for this member. */
   hasLiveState: boolean;
+  /** True while this member is publishing a screen share in the active room. */
+  isSharingScreen: boolean;
   joinedAt: string | null;
 }
 
@@ -39,6 +41,8 @@ export interface BuildVoiceRosterInput {
   liveParticipants: VoiceLiveParticipant[];
   serverParticipants: VoiceParticipant[];
   speakingIds: ReadonlySet<string>;
+  /** Identities currently publishing (or seen publishing) a screen share. */
+  sharingScreenIds?: ReadonlySet<string>;
   viewerId: string;
   viewerMuted: boolean;
   viewerDeafened: boolean;
@@ -74,7 +78,7 @@ function compareJoined(a: string | null, b: string | null): number {
 }
 
 export function buildVoiceRoster(input: BuildVoiceRosterInput): VoiceRosterMember[] {
-  const { channelId, liveChannelId, liveParticipants, serverParticipants, speakingIds, viewerId, usersById } = input;
+  const { channelId, liveChannelId, liveParticipants, serverParticipants, speakingIds, sharingScreenIds, viewerId, usersById } = input;
   const useLive = liveChannelId === channelId;
   const serverByIdentity = new Map<string, VoiceParticipant>();
   for (const participant of serverParticipants) serverByIdentity.set(participant.identity, participant);
@@ -99,6 +103,7 @@ export function buildVoiceRoster(input: BuildVoiceRosterInput): VoiceRosterMembe
         isMuted,
         isDeafened: isLocal && input.viewerDeafened,
         hasLiveState: true,
+        isSharingScreen: Boolean(sharingScreenIds?.has(live.identity)),
         joinedAt: live.joinedAt ?? server?.joined_at ?? null,
       });
     }
@@ -120,6 +125,7 @@ export function buildVoiceRoster(input: BuildVoiceRosterInput): VoiceRosterMembe
       isMuted: false,
       isDeafened: false,
       hasLiveState: false,
+      isSharingScreen: false,
       joinedAt: server.joined_at,
     });
   }

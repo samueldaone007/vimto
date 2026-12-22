@@ -54,6 +54,8 @@ export type IconName =
   | 'phone'
   | 'video'
   | 'video-off'
+  | 'screen-share'
+  | 'screen-share-off'
   | 'chevron-up'
   | 'menu'
   | 'download'
@@ -408,6 +410,26 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196" />
       <path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
       <path d="m2 2 20 20" />
+    </>
+  ),
+  // Lucide "ScreenShare"
+  'screen-share': (
+    <>
+      <path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+      <path d="m17 8 5-5" />
+      <path d="M17 3h5v5" />
+    </>
+  ),
+  // Lucide "ScreenShareOff"
+  'screen-share-off': (
+    <>
+      <path d="M13 3H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-3" />
+      <path d="M8 21h8" />
+      <path d="M12 17v4" />
+      <path d="m22 3-5 5" />
+      <path d="m17 3 5 5" />
     </>
   ),
   // Lucide "ChevronUp"

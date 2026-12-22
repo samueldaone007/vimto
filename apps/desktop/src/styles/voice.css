@@ -721,6 +721,193 @@ body:has(.voice-sheet) .toast-region {
   margin-top: 2px;
 }
 
+/* ---------- Screen sharing (voice room pane + compact sheet) ---------- */
+
+.voice-tile__sharing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-high);
+  color: var(--color-on-surface);
+  font: var(--type-label-sm);
+  letter-spacing: 0;
+  max-width: 100%;
+}
+
+.voice-sheet-row__flag--sharing {
+  color: var(--color-on-surface);
+}
+
+.onair-card__sharing {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font: var(--type-body-sm);
+  color: var(--color-on-surface-variant);
+}
+
+.onair-card__sharing svg {
+  flex: none;
+}
+
+.onair-card__sharing span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-screen {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-stage-border);
+  background: var(--color-stage-bg);
+  color: var(--color-stage-text);
+}
+
+.voice-screen--local {
+  padding: var(--space-4);
+}
+
+.voice-screen .button--secondary {
+  background: var(--color-stage-surface-high);
+  color: var(--color-stage-text);
+  border-color: var(--color-stage-border);
+}
+
+.voice-screen .button--secondary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--color-stage-surface-highest);
+}
+
+.voice-screen__local {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.voice-screen__local-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-full);
+  background: var(--color-stage-surface-high);
+  color: var(--color-stage-text);
+}
+
+.voice-screen__local-text {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.voice-screen__title {
+  font: var(--type-title-md);
+  letter-spacing: var(--type-title-md-tracking);
+  color: var(--color-stage-text);
+}
+
+.voice-screen__hint {
+  font: var(--type-body-sm);
+  color: var(--color-stage-text-variant);
+}
+
+.voice-screen__stop {
+  flex: none;
+}
+
+.voice-screen__bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-stage-surface);
+  border-bottom: 1px solid var(--color-stage-border);
+}
+
+.voice-screen__sharing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: var(--type-label-sm);
+  letter-spacing: 0;
+  color: var(--color-stage-text);
+}
+
+.voice-screen__sharing svg {
+  flex: none;
+}
+
+.voice-screen__sharing span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-screen__viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 52vh;
+  min-height: 140px;
+  background: var(--color-stage-bg);
+}
+
+.voice-screen__video {
+  position: absolute;
+  inset: 0;
+}
+
+.voice-screen__pending {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  text-align: center;
+  font: var(--type-body-sm);
+  color: var(--color-stage-text-variant);
+  background: var(--color-stage-surface);
+}
+
+.voice-screen--compact {
+  border-radius: var(--radius-md);
+}
+
+.voice-screen--compact.voice-screen--local {
+  padding: 12px;
+}
+
+.voice-screen--compact .voice-screen__stop {
+  flex: 1 1 100%;
+  min-height: var(--layout-touch-min);
+}
+
+.voice-sheet .voice-screen {
+  flex: none;
+}
+
 /* ---------- Compact voice pane adjustments ---------- */
 
 .voice-view--compact .voice-participants {
@@ -729,6 +916,23 @@ body:has(.voice-sheet) .toast-region {
 
 .voice-view--compact .voice-tile {
   padding: 16px 10px;
+}
+
+.voice-view--compact .voice-screen__stop {
+  min-height: var(--layout-touch-min);
+}
+
+.voice-view--compact .voice-ctrls--pane .button {
+  min-height: var(--layout-touch-min);
+}
+
+.voice-sheet .voice-ctrls--sheet .button {
+  min-height: var(--layout-touch-min);
+}
+
+.voice-ctrls--bar-compact .voice-icon-btn {
+  width: var(--layout-touch-min);
+  height: var(--layout-touch-min);
 }
 
 @media (max-width: 767px) {

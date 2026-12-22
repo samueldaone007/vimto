@@ -1114,6 +1114,135 @@ accepted_at|null }`; `media` has the same shape as Phase 6 voice join (`url`, `t
 `room_name: "call:<id>"`, `expires_at`, `expires_in`). WS events: `call.ring`,
 `call.accepted`, `call.declined`, `call.ended { call_id, reason }`.
 
+## Screen sharing (1:1 calls + voice channels)
+
+Single-sharer screen sharing (video-only, no system/tab audio) for 1:1 voice/video calls and
+voice channels, built against the installed `livekit-client` 2.26.3. Frontend-only; the backend
+teammate is concurrently adding `screen_share` to LiveKit token `canPublishSources`
+(`["microphone","screen_share"]` for voice channels/voice calls, `["microphone","camera",
+"screen_share"]` for video calls). Until that lands, a server without the grant rejects the
+screen publish; the UI shows the non-cancel failure toast and keeps the call/room connected.
+
+- **LiveKit API verified in installed 2.26.3:** `Room` installs the `video` extension
+  (`fullExtensions`), which provides `room.localParticipant.setScreenShareEnabled(enabled,
+  options?, publishOptions?)` → `Promise<LocalTrackPublication | undefined>` via
+  `setTrackEnabled(Track.Source.ScreenShare, ...)`; `Track.Source.ScreenShare = "screen_share"`
+  and `Track.Source.ScreenShareAudio = "screen_share_audio"`. `ScreenShareCaptureOptions`
+  resolution maps to `getDisplayMedia` constraints (`audio: false`, `video: { width: { ideal },
+  height: { ideal }, frameRate }`). Remote subscriptions arrive through
+  `RoomEvent.TrackPublished` / `TrackSubscribed` / `TrackUnsubscribed` / `TrackUnpublished`;
+  local publish/unpublish emits `RoomEvent.LocalTrackPublished` / `LocalTrackUnpublished`
+  (including the browser Stop-sharing bar). Participants expose
+  `getTrackPublication(Track.Source.ScreenShare)`.
+- **Capture (`src/lib/screenShare.ts`):** `isScreenShareSupported()` checks
+  `typeof navigator.mediaDevices?.getDisplayMedia === 'function'`;
+  `SCREEN_SHARE_CAPTURE_OPTIONS` is `{ audio: false, video: true, resolution: { width: 1280,
+  height: 720, frameRate: 24 }, systemAudio: 'exclude' }`. Capture only starts from an explicit
+  Share screen click (the async call begins synchronously inside the click handler before any
+  await so user activation is kept); nothing captures on join/connect/mount. Screen-share audio
+  tracks (`Track.Source.ScreenShareAudio`) are ignored on purpose.
+- **Controls & support gating:**
+  - **Calls (`CallControls` in `CallOverlay.tsx`):** 44 px `call-control` button with
+    `screen-share` / `screen-share-off` icons and `aria-label`/`title` swapping **Share screen**
+    ↔ **Stop sharing**, `aria-pressed` reflecting local sharing, `aria-busy` while the picker is
+    pending. Hidden entirely when unsupported (iOS/Android/unsupported browsers; remote screens
+    still render). Start is disabled while `reconnecting`, while the peer is already sharing
+    (title `{peerName} is sharing their screen.`), or while starting; Stop stays enabled while
+    sharing, including during reconnect.
+  - **Voice channels (`VoiceControls`):** pane and sheet use labelled secondary buttons
+    (`Share screen`/`Stop sharing`, `aria-pressed`, explanatory title); On Air (`bar-desktop`)
+    and compact mini-bar (`bar-compact`) use `IconButton`s with the same labels/pressed/title;
+    all hidden when unsupported. Start is disabled when not `connected`, while
+    reconnecting/joining, while another participant shares (title `{displayName} is sharing
+    their screen.`), or while starting; Stop remains available while sharing (including
+    reconnecting). Compact pane/sheet/mini-bar controls use 44 px targets.
+- **1:1 call stage (`CallsProvider.tsx`, `CallOverlay.tsx`, `calls.css`):**
+  - `CallsController` adds `screenShareSupported`, `localScreenSharing`, `remoteScreenSharing`,
+    `localScreenTrack`, `remoteScreenTrack`, `remoteScreenSharerName`, `screenShareStarting`,
+    `startScreenShare`, `stopScreenShare`. `refreshMediaState` scans local + remote
+    `videoTrackPublications` by source; camera reads now only consider `Track.Source.Camera`, so
+    screen tracks never appear as camera/self-view or trigger the “camera is off” placeholder.
+  - **Remote screen (voice-only or video call):** full dark `.call-screen-stage` with header
+    (peer name, timer, muted / you-muted / reconnecting flags), a `{peerName} is sharing their
+    screen` badge/status, and a `ScreenShareVideo` host (`muted`, `playsinline`, unmirrored,
+    `object-fit: contain`, autoplay) with a “Connecting shared screen…” pending state until the
+    first subscription arrives. Remote camera + self-view PiP are intentionally hidden while the
+    screen stage is primary; when sharing stops they re-attach once into the restored video
+    stage (attach effects depend on video-stage visibility, so no stale/duplicate `<video>`).
+  - **Local sharing:** clean Modern Cordial status stage — “You're sharing your screen”
+    (reconnect hint when reconnecting), a visible **Stop sharing** button, and the Stop sharing
+    call control; Mute, Camera (video calls), Audio devices and End Call remain available. The
+    overlay’s hidden `role=status` live region includes local/remote screen-sharing state; stage
+    swaps keep keyboard focus inside the dialog (focus moves to the new stage heading if the
+    pressed control unmounted), and existing Escape semantics (ignored during active calls) and
+    focus trap are unchanged.
+  - **Cleanup:** browser Stop-sharing bar (`LocalTrackUnpublished`), End Call, remote call
+    end/decline, disconnect, connection-lost, error teardown, sign-out/unmount and race
+    revocation all clear screen state and detach/remove video elements; `disposeRoom` calls
+    `stopLocalScreenShareBestEffort(room)` before `room.disconnect(true)`.
+- **Voice channel stage (`useVoice.ts`, `VoiceChannelView.tsx`, `VoiceScreenStage.tsx`,
+  `VoiceBar.tsx`, `voice.css`):**
+  - `VoiceController` adds the same support/local/remote/track/sharer/starting fields plus
+    `startScreenShare` / `stopScreenShare`; `VoiceRosterMember.isSharingScreen` drives a quiet
+    “Sharing screen” pill on participant tiles and sheet rows (roster recomputed on track and
+    participant events).
+  - **Remote sharing:** prominent 16:9 dark `VoiceScreenStage` inside the voice room pane and
+    the compact expanded voice sheet, with a `{name} is sharing their screen` bar,
+    `ScreenShareVideo` (same muted/inline/contain/unmirrored host) and pending “Connecting shared
+    screen…” state. **Local sharing:** “You're sharing your screen” with a visible Stop sharing
+    button (44 px compact). The desktop On Air card gains a quiet sharing line; live
+    `role=status` text on On Air/mini-bar/sheet announces local/remote sharing. When nobody
+    shares, the normal stage/roster returns.
+  - Sharing survives participants joining/leaving (late joiners subscribe to the existing track
+    via `TrackSubscribed`; roster and screen winner recompute). Leaving, switching channels (join
+    tears down the old room first), forced disconnect (`channel.deleted`, community removal,
+    ready reconciliation, error dismiss), and workspace unmount/sign-out stop local capture
+    best-effort, clear screen state and remove video elements; silent leaves are included.
+  - **Compact 390 px:** pane stage, mini-bar and sheet fit with no horizontal overflow; the mini
+    bar shows the Share/Stop button (44 px) and the sheet shows the same stage + controls (44 px).
+- **Single-sharer rule & race arbitration (identical in calls + voice):**
+  - Any remote `Track.Source.ScreenShare` publication disables the local start button (copy uses
+    the sharer’s resolved display name: LiveKit `participant.name`, known-user cache/roster, or
+    `Member <short identity>` fallback). Multiple remote sharers during a race window display
+    the lexicographically **smallest** LiveKit identity (`participant.identity`, raw string `<`
+    comparison, normally lowercase user UUIDs).
+  - If a remote screen publication appears while local is sharing: compare
+    `room.localParticipant.identity` with the remote identity. The lexicographically **smaller**
+    identity wins (`localWinsScreenShareRace` keeps local on `<=`; equal identities are not
+    expected). The losing side calls `setScreenShareEnabled(false)` once and shows the calm info
+    toast **“Someone else is already sharing.”**; its local stage clears, the winner’s screen
+    becomes the stage, and its Share button becomes disabled with the winner’s copy. The winner
+    keeps sharing unchanged. Normally the disabled control prevents the race; this is the
+    deterministic fallback (also covers a picker resolving after a remote share appears).
+- **Lifecycle & errors:** picker cancellation (`NotAllowedError`, `AbortError`, `NotFoundError`,
+  including a `cause` chain) is silent — no toast, no state change, call/room stays connected.
+  Other failures show **“Couldn't share your screen. Try again.”**, refresh screen state, keep
+  the call/room/mic/camera/audio-device state intact and re-enable start for retry. The browser
+  Stop-sharing bar / track ended (`LocalTrackUnpublished`) exits sharing cleanly. No
+  `localStorage`/`sessionStorage`; `sounds.ts`, audio-device logic and Web Push/service worker
+  are unchanged.
+- **Verification status:** `pnpm --dir apps/desktop typecheck` pass; default-env `pnpm --dir
+  apps/desktop build` pass; `node --check apps/desktop/dist/sw.js` pass. A temporary test build
+  aliased `livekit-client` to a faithful fake room/participant/track module (the production
+  bundle still uses real livekit-client 2.26.3) and ran headless Edge/CDP against the built UI
+  with mocked `/v1/*`, WebSocket, `getDisplayMedia` and AudioContext: **131/131 checks** across
+  nine flows — call voice local share start/stop, picker cancel ×3 silent, non-cancel error
+  toast + Mute/End/focus regressions, call video remote screen precedence over remote camera/PiP,
+  pending publication → subscription, local sharing + camera toggle + reconnect disabled/
+  reattach, voice-call remote screen + `ScreenShareAudio` ignored + remote-wins race (toast +
+  local unpublish), local-wins race (Mei's `c…` identity sorts before Sam's `d…`) + reconnect while sharing + server disconnect
+  cleanup, unsupported call view-only, desktop voice local/remote stage + roster/On Air
+  indicators + Mute/Deafen + multiple-remote winner + remote leave + Leave/Switch/forced-
+  disconnect cleanup, compact 390 px pane/mini/sheet no-overflow, iOS UA + no
+  `getDisplayMedia` view-only rendering, sign-out/unmount cleanup for voice and call, zero
+  storage, zero console errors/uncaught exceptions. Tests also asserted `getDisplayMedia`
+  received video-only 1280×720@24 constraints and 44 px targets.
+  **Not verified headlessly (real-device/lead required):** real browser screen picker/capture
+  and audio/video content, WebView2/Tauri `getDisplayMedia` behavior, real LiveKit SFU
+  publish/subscribe/remote viewing and multi-client race timing, iOS Safari remote video
+  playback, real backend token grants (backend teammate adding `screen_share` concurrently),
+  and real audible/visual quality. No backend/crates/docs/root edits.
+
 ## Prerequisites
 
 | Tool | Notes |
@@ -1221,11 +1350,12 @@ apps/desktop/
 │  │  ├─ push.ts              # Web Push client: config, subscribe/unsubscribe, auto-sync, logout detach, status store
 │  │  ├─ audioDevices.ts      # in-memory mic/speaker prefs, enumeration/devicechange, label permission, Room options + live switch registry
 │  │  ├─ sounds.ts            # Cordial Tones Web Audio engine: settings store, synthesized events, call-tone loops, unlock
+│  │  ├─ screenShare.ts       # screen-share support/capture options, cancel-error helpers, single-sharer identity rule, remote scan + best-effort stop
 │  │  └─ secure-store.ts      # serialized Tauri invoke wrapper + in-memory browser-dev fallback
-│  ├─ components/             # LogoMark, Wordmark, Brand, Icon, Button, IconButton, TextField,
+│  ├─ components/             # LogoMark, Wordmark, Brand, Icon (incl. screen-share/screen-share-off), Button, IconButton, TextField,
 │  │                          # Alert, Avatar, Dialog/ConfirmDialog, Menu, Tabs, Toast, EmptyState,
 │  │                          # ErrorState, Skeleton, ChannelRow, CopyField, RoleBadge, PwaInstallHint,
-│  │                          # AudioDeviceFields, MemberRow, MessageRow, ConnectionStatus, ConnectionBanner,
+│  │                          # AudioDeviceFields, MemberRow, MessageRow, ScreenShareVideo, ConnectionStatus, ConnectionBanner,
 │  │                          # PresenceIndicator
 │  ├─ features/auth/          # AuthProvider, session (single-flight refresh; cookie/native modes), LoginForm,
 │  │                          # RegisterForm, AuthScreen (centered auth card + tabs), SplashScreen, RestoreFailedScreen,
@@ -1239,10 +1369,11 @@ apps/desktop/
 │  ├─ features/friends/       # useFriends, FriendsView (Voice/Video/Message actions), AddFriendSearch
 │  ├─ features/dms/           # useDms (list/history/unread/read/typing/sync/sound), DmWorkspace, DmConversationList,
 │  │                          # DmChat, DmMessageRow (1:1 friends-only direct messages, desktop + compact)
-│  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine), roster, VoiceChannelView,
-│  │                          # VoiceControls, VoiceBar (sidebar On Air card, compact voice strip)
-│  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media), CallOverlay (ringing,
-│  │                          # connecting, active voice/video, reconnecting, error, ended), CallAudioDevicesControl
+│  ├─ features/voice/         # VoiceProvider/useVoice (LiveKit state machine + screen-share state/race/cleanup), roster (sharing flag),
+│  │                          # VoiceChannelView, VoiceControls (Mute/Deafen/Share/Leave), VoiceScreenStage,
+│  │                          # VoiceBar (sidebar On Air card + sharing line, compact voice strip/sheet + screen stage)
+│  ├─ features/calls/         # CallsProvider (1:1 call state machine + LiveKit media + screen-share state/race), CallOverlay (ringing,
+│  │                          # connecting, active voice/video/screen-share stages, reconnecting, error, ended), CallAudioDevicesControl
 │  ├─ features/shell/         # AuthenticatedShell (hosts CommunitiesWorkspace), ProfileDialog, ProfileEditor,
 │  │                          # CallNotificationsRow, AudioDevicesSection, SoundSettingsSection, HealthIndicator
 │  ├─ styles/
@@ -1254,9 +1385,10 @@ apps/desktop/
 │  │  ├─ workspace.css        # single sidebar, compact stack, dialogs/sheets, menus, settings, toasts
 │  │  ├─ chat.css             # message rows, rounded composer card, typing, unread, presence, banners
 │  │  ├─ friends.css          # centered Friends panel, filter rows, add card, friend/request/block rows
-│  │  ├─ voice.css            # voice pane, tiles, sidebar On Air card, compact voice strip
-│  │  ├─ calls.css            # call overlay stage/cards/controls, video stage + PiP, friend call buttons
-│  │  └─ dms.css              # DM sidebar entry, conversation list, chat header, compact list→chat, touch/safe-area tweaks
+│  │  ├─ voice.css            # voice pane, tiles + Sharing screen pill, sidebar On Air card + sharing line, compact voice strip, sheet, screen stage
+│  │  ├─ calls.css            # call overlay stage/cards/controls, video stage + PiP, screen-share stages, friend call buttons
+│  │  ├─ dms.css              # DM sidebar entry, conversation list, chat header, compact list→chat, touch/safe-area tweaks
+│  │  └─ screen-share.css     # remote screen video host (muted, contain, never mirrored, dark stage)
 │  └─ assets/fonts/
 │     ├─ instrument-sans-latin-wght-normal.woff2  # Instrument Sans variable (Latin, 30,092 bytes)
 │     ├─ instrument-sans-OFL.txt                   # SIL OFL 1.1 for Instrument Sans
@@ -1297,9 +1429,12 @@ in `index.html`); component CSS consumes semantic/component tokens and contains 
   badge, channels or Friends filters, On Air card, footer with user status/wordmark). Chat is
   centered at `max-w-3xl` (768 px column, 720 px composer card); Friends is centered at
   `max-w-4xl` (896 px). Direct messages add a 280 px conversation list + chat pane on desktop and
-  a single-pane list → chat flow with Back on compact (see Direct messages above). Dialogs use
-  12/16 px radii, quiet surface-low panels and the control-boundary input border. No dead Search,
-  attach or emoji controls are rendered.
+  a single-pane list → chat flow with Back on compact (see Direct messages above). Screen sharing
+  uses fixed-dark stages: call remote screen (`.call-screen-stage`) or local status
+  (`.call-stage--screen-local`), and a 16:9 voice room/sheet stage (`.voice-screen`); all remote
+  tracks mount through `ScreenShareVideo` with `object-fit: contain`, muted, unmirrored video.
+  Dialogs use 12/16 px radii, quiet surface-low panels and the control-boundary input border. No
+  dead Search, attach or emoji controls are rendered.
 - **Auth:** centered card with separate **Sign In** / **Create Account** tabs, Title Case actions
   (`Sign In`, `Create Account`), **Registration code** only on Create Account, and the Meet V
   lockup (`lg` on desktop, `md` with mobile stroke scaling on narrow viewports).

@@ -19,6 +19,7 @@ import { rateLimitMessage } from '../auth/error-copy';
 import { useCalls } from '../calls/CallsProvider';
 import { useVoiceContext } from './VoiceProvider';
 import { VoiceControls } from './VoiceControls';
+import { VoiceScreenStage } from './VoiceScreenStage';
 import type { VoiceRosterMember } from './roster';
 import type { VoiceController } from './useVoice';
 
@@ -32,7 +33,12 @@ function statusAnnouncement(voice: VoiceController, channelName: string): string
       return `Joining ${channelName}…`;
     case 'connected': {
       const suffix = voice.deafened ? ' — deafened' : voice.muted ? ' — you are muted' : '';
-      return `Connected to ${channelName}${suffix}`;
+      const sharing = voice.localSharingScreen
+        ? ' — you are sharing your screen'
+        : voice.remoteScreenSharing
+          ? ` — ${voice.remoteScreenSharerName ?? 'Someone'} is sharing their screen`
+          : '';
+      return `Connected to ${channelName}${suffix}${sharing}`;
     }
     case 'reconnecting':
       return 'Reconnecting voice…';
@@ -186,6 +192,16 @@ export function DesktopVoiceBar({ onNavigate, channels, community }: DesktopVoic
               </Button>
             ) : null}
           </div>
+          {isCurrent && (voice.localSharingScreen || voice.remoteScreenSharing) ? (
+            <p className="onair-card__sharing">
+              <Icon name="screen-share" size={14} />
+              <span>
+                {voice.localSharingScreen
+                  ? "You're sharing your screen"
+                  : `${voice.remoteScreenSharerName ?? 'Someone'} is sharing their screen`}
+              </span>
+            </p>
+          ) : null}
           {isCurrent ? <VoiceControls variant="bar-desktop" /> : null}
         </>
       )}
@@ -425,6 +441,7 @@ function CompactVoiceSheet({ onClose, onNavigate }: { onClose: () => void; onNav
           </Alert>
         ) : (
           <>
+            <VoiceScreenStage voice={voice} compact channelName={target.channelName} />
             {roster.length === 0 ? (
               <p className="voice-sheet__empty">No one&apos;s here yet.</p>
             ) : (
@@ -488,6 +505,12 @@ function VoiceSheetRow({ member }: { member: VoiceRosterMember }) {
             {member.isMuted || member.isDeafened ? <Icon name="mic-off" size={14} /> : null}
             {stateLabel}
           </span>
+          {member.isSharingScreen ? (
+            <span className="voice-sheet-row__flag voice-sheet-row__flag--sharing">
+              <Icon name="screen-share" size={14} />
+              Sharing screen
+            </span>
+          ) : null}
         </span>
       </div>
     </li>
