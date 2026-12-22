@@ -1054,7 +1054,10 @@ adds `voice_states: [{ channel_id, participants }]` (only non-empty channels).
   “Connected” + mono `mm:ss` timer under “1:1 Call · mm:ss”, muted flags, and circular neutral
   Mute/Camera toggles + solid carmine labelled **End Call** button. Active video call fills the
   viewport with remote video or camera-off avatar/copy, top header (name, “1:1 Call · mm:ss”,
-  signals, kind pill) and bottom control cluster; self-view PiP is 192×108 (12 px radius, 1 px
+  signals, kind pill) and bottom control cluster; remote video and the self-view PiP both use
+  `object-fit: contain` (centered) so aspect ratio is preserved — a portrait phone renders tall
+  and centered over the dark stage with side bars instead of being cropped, and a landscape
+  webcam letterboxes top/bottom; self-view PiP is 192×108 (12 px radius, 1 px
   control boundary), mirrored, `aria-hidden`; compact 390 px has no horizontal overflow and
   controls stay ≥44–60 px inside safe areas. Toggle semantics: Mute aria-label swaps “Mute
   microphone”/“Unmute microphone” with `aria-pressed` = muted; Camera aria-label swaps “Turn

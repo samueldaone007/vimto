@@ -215,7 +215,8 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
     element.muted = true;
     element.style.width = '100%';
     element.style.height = '100%';
-    element.style.objectFit = 'cover';
+    element.style.objectFit = 'contain';
+    element.style.objectPosition = 'center';
     container.replaceChildren(element);
     void (element as HTMLMediaElement).play?.().catch(() => undefined);
     return () => {
@@ -241,7 +242,8 @@ function CallOverlaySurface({ calls }: { calls: CallsController }) {
     element.muted = true;
     element.style.width = '100%';
     element.style.height = '100%';
-    element.style.objectFit = 'cover';
+    element.style.objectFit = 'contain';
+    element.style.objectPosition = 'center';
     element.style.transform = 'scaleX(-1)';
     container.replaceChildren(element);
     void (element as HTMLMediaElement).play?.().catch(() => undefined);

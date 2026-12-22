@@ -294,9 +294,12 @@
 }
 
 .call-remote-video__el {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
+  background: transparent;
 }
 
 .call-remote-off {
@@ -373,6 +376,16 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* Preserve self-view aspect ratio inside the PiP surface (mirroring stays inline). */
+.call-selfview__el {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  background: transparent;
 }
 
 .call-selfview__video--off {
