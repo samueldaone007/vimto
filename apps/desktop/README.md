@@ -1,4 +1,4 @@
-# Vimto Desktop
+﻿# Vimto Desktop
 
 Vimto's desktop client: a single **React 19 + TypeScript + Vite** frontend wrapped in a **Tauri 2** shell, styled with the **Modern Cordial** direction (deep warm charcoal, carmine primary, quiet surfaces, Instrument Sans + JetBrains Mono, and the **Meet V** brand mark; see `docs/design/BRAND.md` and `docs/design/DESIGN_TOKENS.md`).
 
@@ -1117,10 +1117,12 @@ accepted_at|null }`; `media` has the same shape as Phase 6 voice join (`url`, `t
 ## Screen sharing (1:1 calls + voice channels)
 
 Single-sharer screen sharing (video-only, no system/tab audio) for 1:1 voice/video calls and
-voice channels, built against the installed `livekit-client` 2.26.3. Frontend-only; the backend
-teammate is concurrently adding `screen_share` to LiveKit token `canPublishSources`
-(`["microphone","screen_share"]` for voice channels/voice calls, `["microphone","camera",
-"screen_share"]` for video calls). Until that lands, a server without the grant rejects the
+voice channels, built against the installed `livekit-client` 2.26.3. Backend token grants are
+implemented (commit `00e38aa`): `screen_share` is in LiveKit `canPublishSources` (`["microphone","screen_share"]`
+for voice channels/voice calls, `["microphone","camera","screen_share"]` for video calls) with the
+other claims unchanged. A server without the grant would reject the screen publish; the UI shows the
+non-cancel failure toast and keeps the call/room connected (covered by backend tests and mocked UI;
+live capture pending).
 screen publish; the UI shows the non-cancel failure toast and keeps the call/room connected.
 
 - **LiveKit API verified in installed 2.26.3:** `Room` installs the `video` extension
@@ -1240,8 +1242,13 @@ screen publish; the UI shows the non-cancel failure toast and keeps the call/roo
   **Not verified headlessly (real-device/lead required):** real browser screen picker/capture
   and audio/video content, WebView2/Tauri `getDisplayMedia` behavior, real LiveKit SFU
   publish/subscribe/remote viewing and multi-client race timing, iOS Safari remote video
-  playback, real backend token grants (backend teammate adding `screen_share` concurrently),
-  and real audible/visual quality. No backend/crates/docs/root edits.
+playback, live capture against the real backend grant path (token grants are covered by
+server/api/tests/{calls,voice}.rs),
+  and real audible/visual quality. The frontend pass made no backend/docs/root edits; the
+  backend `screen_share` grants landed separately in commit `00e38aa`. Deployed: API image run
+  `51029682846`; hosted web `index-DRYavxuf.js` / `index-DiEwLHDH.css` / `sw.js`
+  `BUILD_ID = 73bf3068276b`; desktop installers MSI 3.06 MiB / NSIS 2.17 MiB (2026-12-22 11:28
+  local).
 
 ## Prerequisites
 
