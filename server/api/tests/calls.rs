@@ -572,6 +572,36 @@ fn assert_media_token(
     assert!(claims.video.can_subscribe);
     assert!(claims.video.can_publish_data);
     assert_eq!(claims.video.can_publish_sources, sources);
+    assert!(
+        claims
+            .video
+            .can_publish_sources
+            .iter()
+            .any(|s| s == "screen_share"),
+        "call tokens must allow screen sharing"
+    );
+    assert_eq!(
+        claims
+            .video
+            .can_publish_sources
+            .iter()
+            .any(|s| s == "camera"),
+        sources.contains(&"camera"),
+        "camera is only granted for video calls"
+    );
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.validate_exp = false;
+    let wire = decode::<Value>(
+        token,
+        &DecodingKey::from_secret(TEST_LIVEKIT_API_SECRET.as_bytes()),
+        &validation,
+    )
+    .expect("raw call token decode")
+    .claims;
+    assert_eq!(wire["video"]["canPublishData"], true);
+    assert!(wire["video"].get("roomAdmin").is_none());
+    assert!(wire["video"].get("roomRecord").is_none());
+    assert!(wire["video"].get("roomCreate").is_none());
     let expires_at =
         DateTime::parse_from_rfc3339(media["expires_at"].as_str().expect("expires_at"))
             .expect("expires_at RFC3339")
@@ -822,7 +852,14 @@ async fn create_voice_call_response_token_and_ring_targeting() {
     let media = &response.body["media"];
     assert_media_shape(media, &call_id);
     assert_eq!(media["expires_in"], 600);
-    assert_media_token(media, &call_id, &caller, &["microphone"], before, after);
+    assert_media_token(
+        media,
+        &call_id,
+        &caller,
+        &["microphone", "screen_share"],
+        before,
+        after,
+    );
     assert!(
         env.media_admin.calls().is_empty(),
         "create must not delete room"
@@ -858,7 +895,7 @@ async fn create_video_call_ring_and_tokens_include_camera() {
         &response.body["media"],
         &call_id,
         &caller,
-        &["microphone", "camera"],
+        &["microphone", "camera", "screen_share"],
         before,
         after,
     );
@@ -877,7 +914,7 @@ async fn create_video_call_ring_and_tokens_include_camera() {
         &accepted.body["media"],
         &call_id,
         &callee,
-        &["microphone", "camera"],
+        &["microphone", "camera", "screen_share"],
         accept_before,
         accept_after,
     );
@@ -1023,7 +1060,7 @@ async fn accept_flow_roles_and_accepted_at() {
         &accept.body["media"],
         &call_id,
         &callee,
-        &["microphone"],
+        &["microphone", "screen_share"],
         before,
         after,
     );

@@ -2,8 +2,8 @@
 //!
 //! Client join tokens are HS256 JWTs signed with the LiveKit API secret:
 //! `iss` = API key, `sub` = user UUID identity, `name` = display name, plus
-//! `video` grants scoped to room `ch:<channel_id>` with microphone-only
-//! publishing.
+//! `video` grants scoped to room `ch:<channel_id>` with microphone and
+//! screen-share publishing.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -171,7 +171,7 @@ pub fn mint_voice_token(
         display_name,
         room_name(channel_id),
         format!(r#"{{"user_id":"{user_id}"}}"#),
-        vec!["microphone".to_owned()],
+        vec!["microphone".to_owned(), "screen_share".to_owned()],
         ttl,
         now,
     )
@@ -179,9 +179,9 @@ pub fn mint_voice_token(
 
 /// Mint a LiveKit join token for a 1:1 call room `call:<call_id>`.
 ///
-/// Audio-only calls grant only `microphone` publishing; video calls grant
-/// `microphone` and `camera`. The grant list is fixed by the call's `video`
-/// flag at mint time.
+/// Audio-only calls grant `microphone` and `screen_share` publishing; video
+/// calls grant `microphone`, `camera`, and `screen_share`. The grant list is
+/// fixed by the call's `video` flag at mint time.
 #[allow(clippy::too_many_arguments)]
 pub fn mint_call_token(
     api_key: &str,
@@ -194,9 +194,13 @@ pub fn mint_call_token(
     now: DateTime<Utc>,
 ) -> Result<MintedVoiceToken, VoiceError> {
     let publish_sources = if video {
-        vec!["microphone".to_owned(), "camera".to_owned()]
+        vec![
+            "microphone".to_owned(),
+            "camera".to_owned(),
+            "screen_share".to_owned(),
+        ]
     } else {
-        vec!["microphone".to_owned()]
+        vec!["microphone".to_owned(), "screen_share".to_owned()]
     };
     mint_token_for_room(
         api_key,
@@ -310,7 +314,17 @@ mod tests {
         assert!(video.can_publish);
         assert!(video.can_subscribe);
         assert!(video.can_publish_data);
-        assert_eq!(video.can_publish_sources, vec!["microphone".to_owned()]);
+        assert_eq!(
+            video.can_publish_sources,
+            vec!["microphone".to_owned(), "screen_share".to_owned()]
+        );
+        assert!(
+            video
+                .can_publish_sources
+                .iter()
+                .any(|s| s == "screen_share")
+        );
+        assert!(!video.can_publish_sources.iter().any(|s| s == "camera"));
 
         // Wire-level JSON uses LiveKit's camelCase grant names.
         let value = serde_json::to_value(&claims).expect("serialize claims");
@@ -320,9 +334,12 @@ mod tests {
         assert_eq!(value["video"]["canPublishData"], true);
         assert_eq!(
             value["video"]["canPublishSources"],
-            serde_json::json!(["microphone"])
+            serde_json::json!(["microphone", "screen_share"])
         );
         assert!(value["video"].get("canPublishCamera").is_none());
+        assert!(value["video"].get("roomAdmin").is_none());
+        assert!(value["video"].get("roomRecord").is_none());
+        assert!(value["video"].get("roomCreate").is_none());
     }
 
     #[test]
@@ -430,7 +447,27 @@ mod tests {
         assert!(claims.video.can_publish);
         assert!(claims.video.can_subscribe);
         assert!(claims.video.can_publish_data);
-        assert_eq!(claims.video.can_publish_sources, vec!["microphone"]);
+        assert_eq!(
+            claims.video.can_publish_sources,
+            vec!["microphone", "screen_share"]
+        );
+        assert!(
+            claims
+                .video
+                .can_publish_sources
+                .iter()
+                .any(|s| s == "screen_share")
+        );
+        assert!(
+            !claims
+                .video
+                .can_publish_sources
+                .iter()
+                .any(|s| s == "camera")
+        );
+        let audio_wire = serde_json::to_value(&claims).expect("serialize audio call claims");
+        assert!(audio_wire["video"].get("roomAdmin").is_none());
+        assert!(audio_wire["video"].get("roomRecord").is_none());
         let metadata: serde_json::Value =
             serde_json::from_str(claims.metadata.as_deref().expect("metadata")).expect("json");
         assert_eq!(
@@ -454,9 +491,20 @@ mod tests {
         assert_eq!(claims.video.room, format!("call:{call_id}"));
         assert_eq!(
             claims.video.can_publish_sources,
-            vec!["microphone", "camera"]
+            vec!["microphone", "camera", "screen_share"]
         );
+        assert!(
+            claims
+                .video
+                .can_publish_sources
+                .iter()
+                .any(|s| s == "screen_share")
+        );
+        assert!(claims.video.can_publish_data);
         assert_eq!(claims.exp - claims.iat, 30);
+        let wire = serde_json::to_value(&claims).expect("serialize call claims");
+        assert!(wire["video"].get("roomAdmin").is_none());
+        assert!(wire["video"].get("roomRecord").is_none());
     }
 
     #[test]

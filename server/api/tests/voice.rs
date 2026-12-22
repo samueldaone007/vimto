@@ -821,7 +821,24 @@ async fn join_response_token_claims_grants_expiry_and_freshness() {
     assert!(claims.video.can_publish);
     assert!(claims.video.can_subscribe);
     assert!(claims.video.can_publish_data);
-    assert_eq!(claims.video.can_publish_sources, vec!["microphone"]);
+    assert_eq!(
+        claims.video.can_publish_sources,
+        vec!["microphone", "screen_share"]
+    );
+    assert!(
+        claims
+            .video
+            .can_publish_sources
+            .iter()
+            .any(|s| s == "screen_share")
+    );
+    assert!(
+        !claims
+            .video
+            .can_publish_sources
+            .iter()
+            .any(|s| s == "camera")
+    );
 
     let expires_at = DateTime::parse_from_rfc3339(
         first.body["expires_at"]
@@ -832,7 +849,7 @@ async fn join_response_token_claims_grants_expiry_and_freshness() {
     .with_timezone(&Utc);
     assert_eq!(expires_at.timestamp(), claims.exp);
 
-    // Raw wire JSON grant names and mic-only publishing (no camera/screen).
+    // Raw wire JSON grant names: microphone + screen share, no camera/admin.
     let wire: Value = {
         let mut validation = Validation::new(Algorithm::HS256);
         validation.validate_exp = false;
@@ -848,7 +865,27 @@ async fn join_response_token_claims_grants_expiry_and_freshness() {
     assert_eq!(wire["video"]["canPublish"], true);
     assert_eq!(wire["video"]["canSubscribe"], true);
     assert_eq!(wire["video"]["canPublishData"], true);
-    assert_eq!(wire["video"]["canPublishSources"], json!(["microphone"]));
+    assert_eq!(
+        wire["video"]["canPublishSources"],
+        json!(["microphone", "screen_share"])
+    );
+    assert!(
+        wire["video"]["canPublishSources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source == "screen_share")
+    );
+    assert!(
+        !wire["video"]["canPublishSources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|source| source == "camera")
+    );
+    assert!(wire["video"].get("roomAdmin").is_none());
+    assert!(wire["video"].get("roomRecord").is_none());
+    assert!(wire["video"].get("roomCreate").is_none());
 
     // Repeated joins mint distinct fresh tokens with distinct jti.
     let second = join_voice(&env.app, Some(&owner.access), &voice_id).await;
